@@ -380,6 +380,48 @@ extend<T> ArrayList<T> <: JoyBindable<ArrayList<T>> where T <: JoyBindable<T> {
 }
 
 /**
+ * 按可选格式解析日期时间文本。
+ *
+ * @param text 日期时间文本
+ * @param timeformat 日期时间格式，为 None 时使用默认格式
+ * @return 解析得到的日期时间
+ */
+private func parseDateTimeWithFormat(text: String, timeformat: ?String): ?DateTime {
+    match (timeformat) {
+        case Some(f) => DateTime.parse(text, f)
+        case _ => DateTime.parse(text)
+    }
+}
+
+/**
+ * 解析绑定源中的日期时间，源值非法时回退到默认值。
+ *
+ * @param str 绑定源中的字符串值
+ * @param defaultValue 默认值
+ * @param timeformat 日期时间格式
+ * @return 解析得到的日期时间，无法解析时返回 None
+ */
+private func parseDateTimeValue(str: ?ToString, defaultValue: ?String, timeformat: ?String): ?DateTime {
+    match (str) {
+        case Some(v) =>
+            let parsed: ?DateTime = try {
+                parseDateTimeWithFormat(v.toString(), timeformat)
+            } catch (_: Exception) {
+                // 非法日期回退到默认值
+                None
+            }
+            if (let Some(p) <- parsed) {
+                return p
+            }
+            match (defaultValue) {
+                case Some(d) => parseDateTimeWithFormat(d, timeformat)
+                case _ => None
+            }
+        case _ => None
+    }
+}
+
+/**
  * 扩展 DateTime 类型：将绑定源绑定到 DateTime 类型
  */
 extend DateTime <: JoyBindable<DateTime> {
@@ -393,34 +435,14 @@ extend DateTime <: JoyBindable<DateTime> {
      * @return 日期时间值，如果未找到则返回 None
      */
     public static func bind(source: JoyBindSource, name: String, defaultValue: ?String, timeformat: ?String): ?DateTime {
-        func parse(str: ?ToString): ?DateTime {
-            match (str) {
-                case Some(v) => try {
-                    match (timeformat) {
-                        case Some(f) => DateTime.parse(v.toString(), f)
-                        case _ => DateTime.parse(v.toString())
-                    }
-                } catch (_: Exception) {
-                    // 非法日期回退到默认值
-                    match (defaultValue) {
-                        case Some(d) => match (timeformat) {
-                            case Some(f) => DateTime.parse(d, f)
-                            case _ => DateTime.parse(d)
-                        }
-                        case _ => None
-                    }
-                }
-                case _ => None
-            }
-        }
         match (defaultValue) {
             case Some(dv) =>
                 let str = getString(source.getOne<ToString>(name), dv)
                 match (str) {
-                    case Some(v) => parse(v)
+                    case Some(v) => parseDateTimeValue(v, defaultValue, timeformat)
                     case _ => None
                 }
-            case _ => parse(source.getOne<ToString>(name))
+            case _ => parseDateTimeValue(source.getOne<ToString>(name), defaultValue, timeformat)
         }
     }
 }

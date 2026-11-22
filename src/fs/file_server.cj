@@ -13,12 +13,11 @@ package cjoy.fs
 
 import std.collection.ArrayList
 import std.fs.{Path, exists, File, OpenMode, FileInfo, Directory}
-import std.io.{SeekPosition, OutputStream}
-import std.time.{DateTime, DateTimeFormat}
+import std.io.SeekPosition
+import std.time.DateTime
 import stdx.net.http.{HttpStatusCode, HttpResponseWriter}
 import cjoy.framework.{JoyContext, JoyHttpConsts}
 import cjoy.multipart.{getMimeTypeByExt, JoyMultiPartWriter}
-import cjoy.utils.{trimString}
 
 /**
  * HTTP 条件结果
@@ -207,27 +206,17 @@ public class JoyFileServer {
             return
         }
 
-        // 解析Range头
-        var ranges: JoyHttpRangs
-        try {
-            ranges = JoyHttpRange.parse(rangeStr, size)
-        } catch (e: IllegalArgumentException) {
-            // Range解析失败
-            if (e.message.indexOf("overlap").isSome()) {
-                // 一些客户端会在所有请求中添加Range头限制响应大小。如果文件为空忽略范围头部，直接以200响应而非416。
-                ranges = JoyHttpRangs()
-            } else {
-                ctx.header(JoyHttpConsts.HEADER_CONTENT_RANGE, "bytes */${size}")
-                writeError(ctx, "Requested Range Not Satisfiable", HttpStatusCode.STATUS_REQUESTED_RANGE_NOT_SATISFIABLE)
-                return
-            }
+        // 解析 Range 头；解析失败且已写入 416 响应时直接返回
+        let parsed = parseRanges(ctx, rangeStr, size)
+        if (parsed.isNone()) {
+            return
         }
+        var ranges = parsed.getOrThrow()
 
         if (ranges.sumSize() > size) {
-            // 所有范围的总字节数大于文件的大小本身，因此这很可能是一次攻击，或一次客户端。忽略范围请求。
+            // 所有范围的总字节数大于文件本身，可能是攻击或异常客户端，忽略 Range 请求
             ranges = JoyHttpRangs()
         }
-
         if (ranges.isEmpty()) {
             // 越界范围或总大小异常时按 RFC 忽略 Range，返回 200 完整文件
             sendWholeFile(ctx, filePath, size, contentType)
@@ -235,47 +224,108 @@ public class JoyFileServer {
         }
 
         if (ranges.size == 1) {
-            // 单个Range请求
-            // RFC 7233, Section 4.1:
-            // 如果仅传输单个部件，服务器生成206响应必须生成一个Content-Range 头部字段，用于描述范围
-            // 所选表示的封装内容，以及一个负载包含范围数据。
-            // 服务器必须不生成多部分响应请求单个范围，因为客户端不请求多个部分可能不支持多部分响应
-            let r = ranges[0]
-            ctx.header(JoyHttpConsts.HEADER_CONTENT_TYPE, contentType)
-            ctx.header(JoyHttpConsts.HEADER_CONTENT_LENGTH, "${r.length}")
-            ctx.header(JoyHttpConsts.HEADER_ACCEPT_RANGES, "bytes")
-            ctx.header(JoyHttpConsts.HEADER_CONTENT_RANGE, r.contentRange(size))
-            ctx.status(HttpStatusCode.STATUS_PARTIAL_CONTENT)
-            if (ctx.method != JoyHttpConsts.METHOD_HEAD) {
-                sendFile(ctx, filePath, r.start, r.length)
-            }
+            sendSingleRange(ctx, filePath, ranges[0], size, contentType)
         } else {
-            // 多个Range请求，返回multipart/byteranges
-            // 先确定边界，使 Content-Length（mimeSize）与 Content-Type 使用同一个边界值
-            let boundaryWriter = JoyMultiPartWriter(CountingWriter())
-            let boundary = boundaryWriter.boundary
-            let sendSize = ranges.mimeSize(contentType, size, boundary: boundary)
-            // HEAD 必须与 GET 返回相同的响应头
-            ctx.header(JoyHttpConsts.HEADER_CONTENT_LENGTH, "${sendSize}")
-            ctx.header(JoyHttpConsts.HEADER_ACCEPT_RANGES, "bytes")
-            ctx.header(JoyHttpConsts.HEADER_CONTENT_TYPE, "multipart/byteranges; boundary=" + boundary)
-            ctx.status(HttpStatusCode.STATUS_PARTIAL_CONTENT)
-            if (ctx.method != JoyHttpConsts.METHOD_HEAD) {
-                let writer = JoyHttpResponseWriter(ctx)
-                let mw = JoyMultiPartWriter(writer, boundry: boundary)
-                func write(buf: Array<Byte>): Unit {
-                    mw.writePartData(buf)
-                }
+            sendMultiRange(ctx, filePath, ranges, size, contentType)
+        }
+    }
 
-                try (file = File(filePath, OpenMode.Read)) {
-                    for (ra in ranges) {
-                        mw.createPart(ra.mimeHeaders(contentType, size))
-                        readFileToWriter(file, ra.start, ra.length, write)
-                    }
-                    // Close multipart writer to write final boundary
-                    mw.close()
-                }
+    /**
+     * 解析 Range 头；越界范围按 RFC 忽略，非法格式写入 416 响应
+     *
+     * @param ctx joy 上下文
+     * @param rangeStr Range 头字符串
+     * @param size 文件大小
+     * @return 范围列表；已写入错误响应时返回 None
+     */
+    private static func parseRanges(ctx: JoyContext, rangeStr: String, size: Int64): Option<JoyHttpRangs> {
+        try {
+            return Some(JoyHttpRange.parse(rangeStr, size))
+        } catch (e: IllegalArgumentException) {
+            if (e.message.indexOf("overlap").isSome()) {
+                // 一些客户端会在所有请求中添加 Range 头限制响应大小，此时忽略范围头部
+                return Some(JoyHttpRangs())
             }
+            ctx.header(JoyHttpConsts.HEADER_CONTENT_RANGE, "bytes */${size}")
+            writeError(ctx, "Requested Range Not Satisfiable", HttpStatusCode.STATUS_REQUESTED_RANGE_NOT_SATISFIABLE)
+            return None
+        }
+    }
+
+    /**
+     * 发送单部分 206 响应
+     *
+     * @param ctx joy 上下文
+     * @param filePath 文件路径
+     * @param r 字节范围
+     * @param size 文件大小
+     * @param contentType 内容类型
+     */
+    private static func sendSingleRange(ctx: JoyContext, filePath: Path, r: JoyHttpRange, size: Int64,
+        contentType: String): Unit {
+        // RFC 7233, Section 4.1:
+        // 仅传输单个部件时，206 响应必须生成 Content-Range 头描述所选表示，
+        // 且不能生成 multipart 响应，因为客户端可能不支持多部分响应。
+        ctx.header(JoyHttpConsts.HEADER_CONTENT_TYPE, contentType)
+        ctx.header(JoyHttpConsts.HEADER_CONTENT_LENGTH, "${r.length}")
+        ctx.header(JoyHttpConsts.HEADER_ACCEPT_RANGES, "bytes")
+        ctx.header(JoyHttpConsts.HEADER_CONTENT_RANGE, r.contentRange(size))
+        ctx.status(HttpStatusCode.STATUS_PARTIAL_CONTENT)
+        if (ctx.method != JoyHttpConsts.METHOD_HEAD) {
+            sendFile(ctx, filePath, r.start, r.length)
+        }
+    }
+
+    /**
+     * 发送多部分 multipart/byteranges 响应头，并在非 HEAD 请求时写入响应体
+     *
+     * @param ctx joy 上下文
+     * @param filePath 文件路径
+     * @param ranges 字节范围列表
+     * @param size 文件大小
+     * @param contentType 内容类型
+     */
+    private static func sendMultiRange(ctx: JoyContext, filePath: Path, ranges: JoyHttpRangs, size: Int64,
+        contentType: String): Unit {
+        // 先确定边界，使 Content-Length（mimeSize）与 Content-Type 使用同一个边界值
+        let boundaryWriter = JoyMultiPartWriter(CountingWriter())
+        let boundary = boundaryWriter.boundary
+        let sendSize = ranges.mimeSize(contentType, size, boundary: boundary)
+        // HEAD 必须与 GET 返回相同的响应头
+        ctx.header(JoyHttpConsts.HEADER_CONTENT_LENGTH, "${sendSize}")
+        ctx.header(JoyHttpConsts.HEADER_ACCEPT_RANGES, "bytes")
+        ctx.header(JoyHttpConsts.HEADER_CONTENT_TYPE, "multipart/byteranges; boundary=" + boundary)
+        ctx.status(HttpStatusCode.STATUS_PARTIAL_CONTENT)
+        if (ctx.method != JoyHttpConsts.METHOD_HEAD) {
+            writeMultiPartBody(ctx, filePath, ranges, size, contentType, boundary)
+        }
+    }
+
+    /**
+     * 写入多部分响应体
+     *
+     * @param ctx joy 上下文
+     * @param filePath 文件路径
+     * @param ranges 字节范围列表
+     * @param size 文件大小
+     * @param contentType 内容类型
+     * @param boundary multipart 边界值
+     */
+    private static func writeMultiPartBody(ctx: JoyContext, filePath: Path, ranges: JoyHttpRangs, size: Int64,
+        contentType: String, boundary: String): Unit {
+        let writer = JoyHttpResponseWriter(ctx)
+        let mw = JoyMultiPartWriter(writer, boundry: boundary)
+        func write(buf: Array<Byte>): Unit {
+            mw.writePartData(buf)
+        }
+
+        try (file = File(filePath, OpenMode.Read)) {
+            for (ra in ranges) {
+                mw.createPart(ra.mimeHeaders(contentType, size))
+                readFileToWriter(file, ra.start, ra.length, write)
+            }
+            // 关闭 multipart 写入器以写入结束边界
+            mw.close()
         }
     }
 
@@ -319,318 +369,6 @@ public class JoyFileServer {
             writer(buf[..actualRead])
             remaining -= actualRead
         }
-    }
-
-    /**
-     * 检查预条件（If-Match、If-None-Match、If-Modified-Since 等）
-     *
-     * @param ctx joy 上下文
-     * @param modTime 修改时间
-     * @param eTag ETag
-     * @return (done, rangeHeader) - done 表示响应已发送
-     */
-    private static func checkPreconditions(ctx: JoyContext, modTime: DateTime, eTag: String): (Bool, String) {
-        // 检查If-Match
-        let ifMatchResult = checkIfMatch(ctx, eTag)
-        match (ifMatchResult) {
-            case MatchNone =>
-                // 检查If-Unmodified-Since
-                let ifUnmodifiedSinceResult = checkIfUnmodifiedSince(ctx, modTime)
-                match (ifUnmodifiedSinceResult) {
-                    case MatchFalse =>
-                        ctx.status(HttpStatusCode.STATUS_PRECONDITION_FAILED)
-                        return (true, "")
-                    case _ => ()
-                }
-            case MatchFalse =>
-                ctx.status(HttpStatusCode.STATUS_PRECONDITION_FAILED)
-                return (true, "")
-            case _ => ()
-        }
-
-        // 检查If-None-Match
-        let ifNoneMatchResult = checkIfNoneMatch(ctx, eTag)
-        match (ifNoneMatchResult) {
-            case MatchFalse =>
-                if (ctx.method == JoyHttpConsts.METHOD_GET || ctx.method == JoyHttpConsts.METHOD_HEAD) {
-                    writeNotModified(ctx)
-                    return (true, "")
-                } else {
-                    ctx.status(HttpStatusCode.STATUS_PRECONDITION_FAILED)
-                    return (true, "")
-                }
-            case MatchNone =>
-                // 检查If-Modified-Since
-                let ifModifiedSinceResult = checkIfIfModifiedSince(ctx, modTime)
-                match (ifModifiedSinceResult) {
-                    case MatchFalse =>
-                        writeNotModified(ctx)
-                        return (true, "")
-                    case _ => ()
-                }
-            case _ => ()
-        }
-
-        // 检查If-Range
-        let rangeHeader = ctx.getHeader(JoyHttpConsts.HEADER_RANGE) ?? ""
-        if (!rangeHeader.isEmpty()) {
-            let ifRangeResult = checkIfRange(ctx, modTime, eTag)
-            match (ifRangeResult) {
-                case MatchFalse => return (false, "") // If-Range 不匹配，忽略 Range 头
-                case _ => ()
-            }
-        }
-        return (false, rangeHeader)
-    }
-
-    /**
-     * 检查 If-Match 头
-     *
-     * @param ctx joy 上下文
-     * @param eTag 要检查的 ETag
-     * @return 条件结果
-     */
-    private static func checkIfMatch(ctx: JoyContext, eTag: String): JoyCondResult {
-        let ifMatch = ctx.getHeader(JoyHttpConsts.HEADER_IF_MATCH)
-        if (ifMatch.isNone() || ifMatch.getOrThrow().isEmpty()) {
-            return JoyCondResult.MatchNone
-        }
-
-        var value = trimString(ifMatch.getOrThrow())
-        // 解析ETag列表
-        while (true) {
-            if (value.isEmpty()) {
-                break
-            }
-            if (value[0] == b',') {
-                value = value[1..]
-                continue
-            }
-            // 检查是否为*
-            if (value[0] == b'*') {
-                return JoyCondResult.MatchTrue
-            }
-            // 扫描ETag
-            let (tag, remain) = JoyHttpEtag.scan(value)
-            if (tag.isEmpty()) {
-                break
-            }
-            if (JoyHttpEtag.strongMatch(tag, eTag)) {
-                return JoyCondResult.MatchTrue
-            }
-            value = remain
-        }
-
-        return JoyCondResult.MatchFalse
-    }
-
-    /**
-     * 检查 If-None-Match 头
-     *
-     * @param ctx joy 上下文
-     * @param eTag 要检查的 ETag
-     * @return 条件结果
-     */
-    private static func checkIfNoneMatch(ctx: JoyContext, eTag: String): JoyCondResult {
-        let ifNoneMatch = ctx.getHeader(JoyHttpConsts.HEADER_IF_NONE_MATCH)
-        if (ifNoneMatch.isNone() || ifNoneMatch.getOrThrow().isEmpty()) {
-            return JoyCondResult.MatchNone
-        }
-
-        var value = trimString(ifNoneMatch.getOrThrow())
-        // 解析ETag列表
-        while (true) {
-            if (value.isEmpty()) {
-                break
-            }
-            if (value[0] == b',') {
-                value = value[1..]
-                continue
-            }
-            // 检查是否为*
-            if (value[0] == b'*') {
-                return JoyCondResult.MatchFalse
-            }
-
-            // 扫描ETag
-            let (tag, remain) = JoyHttpEtag.scan(value)
-            if (tag.isEmpty()) {
-                break
-            }
-            if (JoyHttpEtag.weakMatch(tag, eTag)) {
-                return JoyCondResult.MatchFalse
-            }
-            value = remain
-        }
-
-        return JoyCondResult.MatchTrue
-    }
-
-    /**
-     * 检查 If-Modified-Since 头
-     *
-     * @param ctx joy 上下文
-     * @param modTime 修改时间
-     * @return 条件结果
-     */
-    private static func checkIfIfModifiedSince(ctx: JoyContext, modTime: DateTime): JoyCondResult {
-        if (ctx.method != JoyHttpConsts.METHOD_GET && ctx.method != JoyHttpConsts.METHOD_HEAD) {
-            return JoyCondResult.MatchNone
-        }
-
-        let ifModifiedSince = ctx.getHeader(JoyHttpConsts.HEADER_IF_MODIFIED_SINCE)
-        if (ifModifiedSince.isNone()) {
-            return JoyCondResult.MatchNone
-        }
-
-        let headerValue = ifModifiedSince.getOrThrow()
-        if (headerValue.isEmpty()) {
-            return JoyCondResult.MatchNone
-        }
-
-        // 解析HTTP时间格式
-        let parsedTime = tryParseHttpTime(headerValue)
-        if (parsedTime.isNone()) {
-            return JoyCondResult.MatchNone
-        }
-
-        // 比较时间（忽略秒以下精度）
-        let pt = parsedTime.getOrThrow()
-        if (modTime.toUnixTimeStamp().toSeconds() <= pt.toUnixTimeStamp().toSeconds()) {
-            return JoyCondResult.MatchFalse
-        }
-
-        return JoyCondResult.MatchTrue
-    }
-
-    /**
-     * 检查 If-Unmodified-Since 头
-     *
-     * @param ctx joy 上下文
-     * @param modTime 修改时间
-     * @return 条件结果
-     */
-    private static func checkIfUnmodifiedSince(ctx: JoyContext, modTime: DateTime): JoyCondResult {
-        let ifUnmodifiedSince = ctx.getHeader(JoyHttpConsts.HEADER_IF_UNMODIFIED_SINCE)
-        if (ifUnmodifiedSince.isNone()) {
-            return JoyCondResult.MatchNone
-        }
-
-        let headerValue = ifUnmodifiedSince.getOrThrow()
-        if (headerValue.isEmpty()) {
-            return JoyCondResult.MatchNone
-        }
-
-        // 解析HTTP时间格式
-        let parsedTime = tryParseHttpTime(headerValue)
-        if (parsedTime.isNone()) {
-            return JoyCondResult.MatchNone
-        }
-
-        // （忽略秒以下精度）
-        let pt = parsedTime.getOrThrow()
-        if (modTime.toUnixTimeStamp().toSeconds() <= pt.toUnixTimeStamp().toSeconds()) {
-            return JoyCondResult.MatchTrue
-        }
-
-        return JoyCondResult.MatchFalse
-    }
-
-    /**
-     * 检查 If-Range 头
-     *
-     * @param ctx joy 上下文
-     * @param modTime 修改时间
-     * @param eTag ETag
-     * @return 条件结果
-     */
-    private static func checkIfRange(ctx: JoyContext, modTime: DateTime, eTag: String): JoyCondResult {
-        if (ctx.method != JoyHttpConsts.METHOD_GET && ctx.method != JoyHttpConsts.METHOD_HEAD) {
-            return JoyCondResult.MatchNone
-        }
-
-        let ifRange = ctx.getHeader(JoyHttpConsts.HEADER_IF_RANGE)
-        if (ifRange.isNone() || ifRange.getOrThrow().isEmpty()) {
-            return JoyCondResult.MatchNone
-        }
-
-        let headerValue = ifRange.getOrThrow()
-
-        // 尝试解析为ETag
-        let (tag, _) = JoyHttpEtag.scan(headerValue)
-        if (!tag.isEmpty()) {
-            if (JoyHttpEtag.strongMatch(tag, eTag)) {
-                return JoyCondResult.MatchTrue
-            } else {
-                return JoyCondResult.MatchFalse
-            }
-        }
-
-        // 尝试解析为时间
-        let parsedTime = tryParseHttpTime(headerValue)
-        if (parsedTime.isNone()) {
-            return JoyCondResult.MatchFalse
-        }
-
-        let pt = parsedTime.getOrThrow()
-        // HTTP 日期只有秒级精度，必须使用秒进行比较
-        if (modTime.toUnixTimeStamp().toSeconds() == pt.toUnixTimeStamp().toSeconds()) {
-            return JoyCondResult.MatchTrue
-        }
-
-        return JoyCondResult.MatchFalse
-    }
-
-    /**
-     * 设置 Last-Modified 头
-     *
-     * @param ctx joy 上下文
-     * @param modTime 修改时间
-     */
-    private static func setLastLastModified(ctx: JoyContext, modTime: DateTime): Unit {
-        let timeStr = formatHttpTime(modTime)
-        ctx.header(JoyHttpConsts.HEADER_LAST_MODIFIED, timeStr)
-    }
-
-    /**
-     * 将 DateTime 格式化为 HTTP 时间格式
-     *
-     * @param time 本地日期时间
-     * @return 格式化的 HTTP 时间字符串
-     */
-    private static func formatHttpTime(time: DateTime): String {
-        time.format(DateTimeFormat.RFC1123)
-    }
-
-    /**
-     * 写入 304 Not Modified 响应
-     *
-     * @param ctx joy 上下文
-     */
-    private static func writeNotModified(ctx: JoyContext): Unit {
-        // RFC 7232 section 4.1:
-        // a sender SHOULD NOT generate representation metadata other than
-        // above listed fields unless said metadata exists for purpose of
-        // guiding cache updates (e.g., Last-Modified might be useful if
-        // response does not have an ETag field).
-
-        // 清除Content-Type, Content-Length, Content-Encoding
-        // 注意：仓颉的HTTP响应可能不允许直接删除头，这里需要特殊处理
-        // 简化实现：直接返回304状态码
-
-        ctx.status(HttpStatusCode.STATUS_NOT_MODIFIED)
-    }
-
-    /**
-     * 写入错误响应
-     *
-     * @param ctx joy 上下文
-     * @param text 错误文本
-     * @param code HTTP 状态码
-     */
-    private static func writeError(ctx: JoyContext, text: String, code: UInt16): Unit {
-        ctx.status(code)
-        ctx.string(JoyHttpConsts.MIME_TEXT_PLAIN_UTF8, text)
     }
 
     /**
@@ -718,16 +456,5 @@ public class JoyFileServer {
      */
     private static func escapeHtml(str: String): String {
         str.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;")
-    }
-}
-
-class JoyHttpResponseWriter <: OutputStream {
-    let _writer: HttpResponseWriter
-    public init(ctx: JoyContext) {
-        _writer = HttpResponseWriter(ctx.httpContext)
-    }
-
-    public func write(buffer: Array<Byte>): Unit {
-        _writer.write(buffer)
     }
 }

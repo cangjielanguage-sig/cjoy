@@ -191,34 +191,60 @@ class ToolFuncInfo <: FuncInfo {
         let (vars, rjson, params, schame) = declVars()
         let callfunc = callFunc(params)
         let initFunc = getInitFunc(schame)
+        let fieldsLoop = genFieldsLoop(rjson)
+        let parseLoop = genParseLoop(fieldsLoop)
         let handleFunc = quote(
             public func handle(ctx: JoyContext, arguments_: Array<Byte>): Any {
                 let buffer_ = ByteBuffer()
                 buffer_.write(arguments_)
                 let reader_ = JsonReader(buffer_)
                 $(vars)
-                while (let Some(v) <- reader_.peek()) {
-                    match (v) {
-                        case BeginObject =>
-                            reader_.startObject()
-                            while (reader_.peek() != EndObject) {
-                                let name = reader_.readName()
-                                match (name) {
-                                    $(rjson)
-                                    case _ => reader_.skip()
-                                }
-                            }
-                            reader_.endObject()
-                            break
-                        case _ => throw JSONRPCException(
-                            JSONRPCError(code: JSONRPCConsts.ERR_PARSE_ERROR, message: "not start json object"))
-                    }
-                }
+                $(parseLoop)
 
                 $(callfunc)
             }
         )
         initFunc + handleFunc
+    }
+
+    /**
+     * 生成解析 JSON-RPC 请求体的最外层循环代码
+     *
+     * @param fieldsLoop 字段读取循环的代码片段
+     * @return 最外层循环的代码片段
+     */
+    private func genParseLoop(fieldsLoop: Tokens): Tokens {
+        quote(
+            while (let Some(v) <- reader_.peek()) {
+                match (v) {
+                    case BeginObject =>
+                        reader_.startObject()
+                        $(fieldsLoop)
+                        reader_.endObject()
+                        break
+                    case _ => throw JSONRPCException(
+                        JSONRPCError(code: JSONRPCConsts.ERR_PARSE_ERROR, message: "not start json object"))
+                }
+            }
+        )
+    }
+
+    /**
+     * 生成逐个读取 JSON 对象字段的循环代码
+     *
+     * @param rjson 各字段的读取代码片段
+     * @return 字段读取循环的代码片段
+     */
+    private func genFieldsLoop(rjson: Tokens): Tokens {
+        quote(
+            while (reader_.peek() != EndObject) {
+                let name = reader_.readName()
+                match (name) {
+                    $(rjson)
+                    case _ => reader_.skip()
+                }
+            }
+        )
     }
 
     private func genFuncsBody(): Tokens {

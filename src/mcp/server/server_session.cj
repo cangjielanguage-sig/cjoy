@@ -502,60 +502,70 @@ class DefaultMcpServerSession <: McpServerSession & McpRequestHandler & McpRespo
      * @param message 要处理的 JSON-RPC 请求
      */
     public func onRequest(ctx: JoyContext, message: JSONRPCRequest): Unit {
-        var jsonResp: Bool = false
+        let state = JsonRespState()
         try {
-            let result: Any = match (message.method) {
-                case "ping" =>
-                    @JoyLogInfo("[MCP] recv `ping` request")
-                    "pong"
-                case "initialize" =>
-                    let request: InitializeRequest = JSONRPCTool.deserializeParams(message.params)
-                    @JoyLogInfo("[MCP] recv `initialize` request: ${request}, sessionId: ${_sessionId}")
-                    jsonResp = _streamable
-                    onRecvInitRequest(request)
-                case "tools/list" =>
-                    let page: PaginatedRequest = JSONRPCTool.deserializeParams(message.params)
-                    @JoyLogInfo("[MCP] recv `tools/list` request: ${page}, sessionId: ${_sessionId}")
-                    McpServer.TOOLS.listTools(page)
-                case "tools/call" =>
-                    let req: CallToolRequest = JSONRPCTool.deserializeParams(message.params)
-                    @JoyLogDebug("[MCP] recv `tools/call` request: ${req}, sessionId: ${_sessionId}")
-                    McpServer.TOOLS.callTool(ctx, req)
-                case "resources/list" =>
-                    let page: PaginatedRequest = JSONRPCTool.deserializeParams(message.params)
-                    @JoyLogInfo("[MCP] recv `resources/list` request: ${page}, sessionId: ${_sessionId}")
-                    McpServer.RESOURCES.listResources(page)
-                case "resources/templates/list" =>
-                    let page: PaginatedRequest = JSONRPCTool.deserializeParams(message.params)
-                    @JoyLogInfo("[MCP] recv `resources/templates/list` request: ${page}, sessionId: ${_sessionId}")
-                    McpServer.RESOURCES.listResourceTemplates(page)
-                case "resources/read" =>
-                    let req: ReadResourceRequest = JSONRPCTool.deserializeParams(message.params)
-                    @JoyLogDebug("[MCP] recv `resources/read` request: ${req}, sessionId: ${_sessionId}")
-                    McpServer.RESOURCES.readResource(ctx, req)
-                case "prompts/list" =>
-                    let page: PaginatedRequest = JSONRPCTool.deserializeParams(message.params)
-                    @JoyLogInfo("[MCP] recv `prompts/list` request: ${page}, sessionId: ${_sessionId}")
-                    McpServer.PROMPTS.listPrompt(page)
-                case "prompts/get" =>
-                    let req: GetPromptRequest = JSONRPCTool.deserializeParams(message.params)
-                    @JoyLogDebug("[MCP] recv `prompts/get` request: ${req}, sessionId: ${_sessionId}")
-                    McpServer.PROMPTS.getPrompt(ctx, req)
-                case _ =>
-                    @JoyLogError("[MCP] recv unknown `${message.method}` request, sessionId: ${_sessionId}")
-                    let error = JSONRPCError(code: JSONRPCConsts.ERR_METHOD_NOT_FOUND, message: "not found method")
-                    let resp = JSONRPCResponse(id: message.id, error: error)
-                    return sendResp(ctx, resp, false)
-            }
+            let result = dispatchMethod(ctx, message, state)
             let resp = JSONRPCResponse(id: message.id, result: result)
-            sendResp(ctx, resp, jsonResp)
+            sendResp(ctx, resp, state.value)
         } catch (e: JSONRPCException) {
             let resp = JSONRPCResponse(id: message.id, error: e.error)
-            sendResp(ctx, resp, jsonResp)
+            sendResp(ctx, resp, state.value)
         } catch (e: Exception) {
             let error = JSONRPCError(code: JSONRPCConsts.ERR_INTERNAL_ERROR, message: e.message)
             let resp = JSONRPCResponse(id: message.id, error: error)
-            sendResp(ctx, resp, jsonResp)
+            sendResp(ctx, resp, state.value)
+        }
+    }
+
+    /**
+     * 按方法名分发 JSON-RPC 请求并返回结果
+     *
+     * @param ctx 请求的 JoyContext
+     * @param message 要处理的 JSON-RPC 请求
+     * @param state 直接返回 JSON 响应的标志
+     * @return 方法执行结果
+     */
+    private func dispatchMethod(ctx: JoyContext, message: JSONRPCRequest, state: JsonRespState): Any {
+        match (message.method) {
+            case "ping" =>
+                @JoyLogInfo("[MCP] recv `ping` request")
+                "pong"
+            case "initialize" =>
+                let request: InitializeRequest = JSONRPCTool.deserializeParams(message.params)
+                @JoyLogInfo("[MCP] recv `initialize` request: ${request}, sessionId: ${_sessionId}")
+                state.value = _streamable
+                onRecvInitRequest(request)
+            case "tools/list" =>
+                let page: PaginatedRequest = JSONRPCTool.deserializeParams(message.params)
+                @JoyLogInfo("[MCP] recv `tools/list` request: ${page}, sessionId: ${_sessionId}")
+                McpServer.TOOLS.listTools(page)
+            case "tools/call" =>
+                let req: CallToolRequest = JSONRPCTool.deserializeParams(message.params)
+                @JoyLogDebug("[MCP] recv `tools/call` request: ${req}, sessionId: ${_sessionId}")
+                McpServer.TOOLS.callTool(ctx, req)
+            case "resources/list" =>
+                let page: PaginatedRequest = JSONRPCTool.deserializeParams(message.params)
+                @JoyLogInfo("[MCP] recv `resources/list` request: ${page}, sessionId: ${_sessionId}")
+                McpServer.RESOURCES.listResources(page)
+            case "resources/templates/list" =>
+                let page: PaginatedRequest = JSONRPCTool.deserializeParams(message.params)
+                @JoyLogInfo("[MCP] recv `resources/templates/list` request: ${page}, sessionId: ${_sessionId}")
+                McpServer.RESOURCES.listResourceTemplates(page)
+            case "resources/read" =>
+                let req: ReadResourceRequest = JSONRPCTool.deserializeParams(message.params)
+                @JoyLogDebug("[MCP] recv `resources/read` request: ${req}, sessionId: ${_sessionId}")
+                McpServer.RESOURCES.readResource(ctx, req)
+            case "prompts/list" =>
+                let page: PaginatedRequest = JSONRPCTool.deserializeParams(message.params)
+                @JoyLogInfo("[MCP] recv `prompts/list` request: ${page}, sessionId: ${_sessionId}")
+                McpServer.PROMPTS.listPrompt(page)
+            case "prompts/get" =>
+                let req: GetPromptRequest = JSONRPCTool.deserializeParams(message.params)
+                @JoyLogDebug("[MCP] recv `prompts/get` request: ${req}, sessionId: ${_sessionId}")
+                McpServer.PROMPTS.getPrompt(ctx, req)
+            case _ =>
+                @JoyLogError("[MCP] recv unknown `${message.method}` request, sessionId: ${_sessionId}")
+                throw JSONRPCException(JSONRPCError(code: JSONRPCConsts.ERR_METHOD_NOT_FOUND, message: "not found method"))
         }
     }
 

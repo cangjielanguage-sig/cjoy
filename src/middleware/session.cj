@@ -18,6 +18,12 @@ import cjoy.session.*
 
 private const SESSION_CTX_KEY: String = "__session__"
 
+// 会话解析结果：会话对象及是否需要写入 Cookie 的标记
+private class SessionResolution {
+    SessionResolution(let session: JoySession, let newCookie: Bool) {
+    }
+}
+
 /**
  * 会话配置
  */
@@ -97,64 +103,70 @@ public class SessionManager <: JoyMiddlewareHandler {
 
     public func handle(ctx: JoyContext, chain: JoyRequestHandlerChain): Unit {
         let sid = ctx.getCookie(_config.cookieName)
-        var newCookie = false
-        let session = if (let Some(id) <- sid) {
-            let sess = _storage.getOrCreate(id, Int32(_config.idLength / 2))
-            ctx.setCtxParam(SESSION_CTX_KEY, sess)
-            if (sess.id != id) {
-                newCookie = true
-            }
-            sess
-        } else {
-            synchronized(_lock) {
-                let existed = ctx.getCtxParam<JoySession>(SESSION_CTX_KEY)
-                if (let Some(s) <- existed) {
-                    if (!_storage.exists(s.id)) {
-                        s.invalidate()
-                        // overrides session which created by last SessionManager
-                        newCookie = true
-                        createNewSession(ctx)
-                    } else {
-                        s
-                    }
-                } else {
-                    newCookie = true
-                    createNewSession(ctx)
-                }
-            }
-        }
-
+        let resolved = resolveSession(ctx, sid)
         try {
             chain.next(ctx)
         } finally {
             // 处理器中可能显式调用了 regenerateId()（例如登录成功后），
             // 此时会话 ID 已更换，需要将新 ID 写回 Cookie，否则客户端仍持有已失效的旧 ID
-            if (let Some(originalId) <- sid) {
-                if (session.id != originalId) {
-                    newCookie = true
-                }
+            writeSessionCookie(ctx, sid, resolved)
+        }
+    }
+
+    // 解析请求中的会话；没有 Cookie 时在锁内复用或创建新会话
+    private func resolveSession(ctx: JoyContext, sid: ?String): SessionResolution {
+        if (let Some(id) <- sid) {
+            let sess = _storage.getOrCreate(id, Int32(_config.idLength / 2))
+            ctx.setCtxParam(SESSION_CTX_KEY, sess)
+            return SessionResolution(sess, sess.id != id)
+        }
+        synchronized(_lock) {
+            resolveSessionLocked(ctx)
+        }
+    }
+
+    // 锁内处理：已有会话失效则重建，否则复用上一次 SessionManager 创建的会话
+    private func resolveSessionLocked(ctx: JoyContext): SessionResolution {
+        let existed = ctx.getCtxParam<JoySession>(SESSION_CTX_KEY)
+        if (let Some(s) <- existed) {
+            if (!_storage.exists(s.id)) {
+                s.invalidate()
+                // overrides session which created by last SessionManager
+                return SessionResolution(createNewSession(ctx), true)
             }
-            // set-cookie
-            var maxAge = _config.cookieMaxAge
-            if (session.isInvalidated) {
+            return SessionResolution(s, false)
+        }
+        SessionResolution(createNewSession(ctx), true)
+    }
+
+    // 会话 ID 变化或会话失效时写入（或删除）Cookie
+    private func writeSessionCookie(ctx: JoyContext, sid: ?String, resolved: SessionResolution): Unit {
+        let session = resolved.session
+        var newCookie = resolved.newCookie
+        if (let Some(originalId) <- sid) {
+            if (session.id != originalId) {
                 newCookie = true
-                maxAge = -1 // delete the cookie 
-            } else {
-                session.flush()
-            }
-
-            if (newCookie) {
-                let c = if (maxAge == -1) {
-                    Cookie(_config.cookieName, "", expires: DateTime.UnixEpoch, domain: _config.cookieDomain,
-                        path: _config.cookiePath, secure: _config.cookieSecure, httpOnly: _config.cookieHttpOnly)
-                } else {
-                    Cookie(_config.cookieName, session.id, maxAge: maxAge, domain: _config.cookieDomain,
-                        path: _config.cookiePath, secure: _config.cookieSecure, httpOnly: _config.cookieHttpOnly)
-                }
-
-                ctx.cookie(c)
             }
         }
+        var maxAge = _config.cookieMaxAge
+        if (session.isInvalidated) {
+            newCookie = true
+            maxAge = -1 // delete the cookie
+        } else {
+            session.flush()
+        }
+        if (newCookie) {
+            ctx.cookie(createSessionCookie(session.id, maxAge))
+        }
+    }
+
+    private func createSessionCookie(id: String, maxAge: Int): Cookie {
+        if (maxAge == -1) {
+            return Cookie(_config.cookieName, "", expires: DateTime.UnixEpoch, domain: _config.cookieDomain,
+                path: _config.cookiePath, secure: _config.cookieSecure, httpOnly: _config.cookieHttpOnly)
+        }
+        Cookie(_config.cookieName, id, maxAge: maxAge, domain: _config.cookieDomain,
+            path: _config.cookiePath, secure: _config.cookieSecure, httpOnly: _config.cookieHttpOnly)
     }
 
     private func createNewSession(ctx: JoyContext): JoySession {

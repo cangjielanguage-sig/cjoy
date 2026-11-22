@@ -105,26 +105,39 @@ public class InMemoryEventStore <: EventStore {
             let streamIter = streamEventsMap.iterator()
             while (let Some((streamId, events)) <- streamIter.next()) {
                 synchronized(_storeLock) {
-                    // 收集过期事件的索引
-                    var expiredIndices = ArrayList<Int>()
-                    var i = 0
-                    while (i < events.size) {
-                        let (timestamp, _) = events[i]
-                        if (timestamp < expiredTime) {
-                            expiredIndices.add(i)
-                        }
-                        i += 1
-                    }
-
-                    // 用哨兵占位替换过期事件，而不是从列表中删除：
-                    // 事件索引（Last-Event-ID）必须保持单调，否则 GC 后新事件会复用旧 ID
-                    if (!expiredIndices.isEmpty()) {
-                        @JoyLogInfo("[EventStore] Removing ${expiredIndices.size} expired events from session: ${sessionId}, stream: ${streamId}")
-                        for (index in expiredIndices) {
-                            events[index] = (DateTime.UnixEpoch, ByteBuffer())
-                        }
-                    }
+                    cleanExpiredEvents(events, expiredTime, sessionId, streamId)
                 }
+            }
+        }
+    }
+
+    /**
+     * 清理单个流中的过期事件：用哨兵占位替换，保持事件索引单调
+     *
+     * @param events 流中的事件列表
+     * @param expiredTime 早于此时间的事件视为过期
+     * @param sessionId 唯一会话标识符
+     * @param streamId 唯一流标识符
+     */
+    private func cleanExpiredEvents(events: ArrayList<(DateTime, ByteBuffer)>, expiredTime: DateTime,
+        sessionId: String, streamId: String): Unit {
+        // 收集过期事件的索引
+        var expiredIndices = ArrayList<Int>()
+        var i = 0
+        while (i < events.size) {
+            let (timestamp, _) = events[i]
+            if (timestamp < expiredTime) {
+                expiredIndices.add(i)
+            }
+            i += 1
+        }
+
+        // 用哨兵占位替换过期事件，而不是从列表中删除：
+        // 事件索引（Last-Event-ID）必须保持单调，否则 GC 后新事件会复用旧 ID
+        if (!expiredIndices.isEmpty()) {
+            @JoyLogInfo("[EventStore] Removing ${expiredIndices.size} expired events from session: ${sessionId}, stream: ${streamId}")
+            for (index in expiredIndices) {
+                events[index] = (DateTime.UnixEpoch, ByteBuffer())
             }
         }
     }
@@ -198,28 +211,36 @@ public class InMemoryEventStore <: EventStore {
     }
 
     public func after(sessionId: String, streamId: String, lastIndex: Int64): Iterator<(Int64, ByteBuffer)> {
-        match (_events.get(sessionId)) {
-            case None => ArrayList<(Int64, ByteBuffer)>().iterator()
-            case Some(sessionEvents) => match (sessionEvents.get(streamId)) {
-                case None => ArrayList<(Int64, ByteBuffer)>().iterator()
-                case Some(streamEvents) =>
-                    var result = ArrayList<(Int64, ByteBuffer)>()
-
-                    synchronized(_storeLock) {
-                        var i = lastIndex + 1
-                        while (i < streamEvents.size) {
-                            let (timestamp, data) = streamEvents[i]
-                            // 跳过 GC 留下的占位项，但保留原始索引
-                            if (timestamp != DateTime.UnixEpoch) {
-                                result.add((i, data))
-                            }
-                            i += 1
-                        }
-                    }
-
-                    result.iterator()
+        let empty = ArrayList<(Int64, ByteBuffer)>().iterator()
+        if (let Some(sessionEvents) <- _events.get(sessionId)) {
+            if (let Some(streamEvents) <- sessionEvents.get(streamId)) {
+                return collectAfter(streamEvents, lastIndex).iterator()
             }
         }
+        empty
+    }
+
+    /**
+     * 收集指定索引之后的事件（调用方需保证已定位到目标流）
+     *
+     * @param streamEvents 流中的事件列表
+     * @param lastIndex 起始索引（不含）
+     * @return 事件索引与数据的列表
+     */
+    private func collectAfter(streamEvents: ArrayList<(DateTime, ByteBuffer)>, lastIndex: Int64): ArrayList<(Int64, ByteBuffer)> {
+        var result = ArrayList<(Int64, ByteBuffer)>()
+        synchronized(_storeLock) {
+            var i = lastIndex + 1
+            while (i < streamEvents.size) {
+                let (timestamp, data) = streamEvents[i]
+                // 跳过 GC 留下的占位项，但保留原始索引
+                if (timestamp != DateTime.UnixEpoch) {
+                    result.add((i, data))
+                }
+                i += 1
+            }
+        }
+        result
     }
 
     /**

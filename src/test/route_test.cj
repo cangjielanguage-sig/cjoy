@@ -45,104 +45,114 @@ public class RouteTestCaseSuit {
             let joy = Joy.default()
             let router = joy.router
             router.use(JoyTestMiddleware()).use(JoyTestMiddleware())
-
-            // string
-            router.get(
-                "/users/{name}",
-                {
-                    ctx: JoyContext =>
-                        let name = ctx.getParam("name") ?? "no name"
-                        ctx.string("/users/${name}")
-                }
-            )
-            router.get(
-                "/users/{name}/posts/{postid}",
-                {
-                    ctx: JoyContext =>
-                        let name = ctx.getParam("name") ?? "no name"
-                        let postid = ctx.getParam("postid") ?? "no post id"
-                        ctx.string("/users/${name}/posts/${postid}")
-                }
-            )
-            router.get(
-                "/users",
-                {
-                    ctx: JoyContext =>
-                        let name = ctx.getQuery("name", "no name")
-                        ctx.string("/users?name=${name}")
-                }
-            )
-            router.get(
-                "/posts",
-                {
-                    ctx: JoyContext =>
-                        let ids = ctx.getQueryList("id")
-                        let str = String.join(ids.toArray(), delimiter: "&id=")
-                        ctx.string("/posts?id=${str}")
-                }
-            )
-            router.post(
-                "/form",
-                {
-                    ctx: JoyContext =>
-                        let id = ctx.getPostForm("id", "no id")
-                        ctx.string("id=${id}")
-                }
-            )
-
-            // json
-            router.post(
-                "/json",
-                {
-                    ctx: JoyContext =>
-                        let userInfo = ctx.readJson<UserInfo>().getOrThrow()
-                        ctx.json(userInfo)
-                }
-            )
-
-            // Middleware
-            router.apply(JoyTestMiddleware()).get(
-                "/mw-num-inline",
-                {
-                    ctx: JoyContext =>
-                        let num = ctx.getCtxParam<Int>("num").getOrThrow()
-                        ctx.string("${num}")
-                }
-            )
-            router.get(
-                "/mw-num",
-                {
-                    ctx: JoyContext =>
-                        let num = ctx.getCtxParam<Int>("num").getOrThrow()
-                        ctx.string("${num}")
-                }
-            )
-
-            // group
-            let group = router.group("/group")
-            group.use(JoyTestMiddleware())
-            group.get(
-                "/",
-                {
-                    ctx: JoyContext =>
-                        let num = ctx.getCtxParam<Int>("num").getOrThrow()
-                        ctx.string("/group/,${num}")
-                }
-            )
-
-            group.apply(JoyTestMiddleware()).get(
-                "/path",
-                {
-                    ctx: JoyContext =>
-                        let num = ctx.getCtxParam<Int>("num").getOrThrow()
-                        ctx.string("/group/path,${num}")
-                }
-            )
-
+            registerStringRoutes(router)
+            registerJsonRoute(router)
+            registerMiddlewareRoutes(router)
+            registerGroupRoutes(router)
             _instance = joy
             joy.run("127.0.0.1", 18881)
         }
         sleep(Duration.second)
+    }
+
+    // 字符串与表单相关路由
+    private func registerStringRoutes(router: JoyRouters): Unit {
+        router.get(
+            "/users/{name}",
+            {
+                ctx: JoyContext =>
+                    let name = ctx.getParam("name") ?? "no name"
+                    ctx.string("/users/${name}")
+            }
+        )
+        router.get(
+            "/users/{name}/posts/{postid}",
+            {
+                ctx: JoyContext =>
+                    let name = ctx.getParam("name") ?? "no name"
+                    let postid = ctx.getParam("postid") ?? "no post id"
+                    ctx.string("/users/${name}/posts/${postid}")
+            }
+        )
+        router.get(
+            "/users",
+            {
+                ctx: JoyContext =>
+                    let name = ctx.getQuery("name", "no name")
+                    ctx.string("/users?name=${name}")
+            }
+        )
+        router.get(
+            "/posts",
+            {
+                ctx: JoyContext =>
+                    let ids = ctx.getQueryList("id")
+                    let str = String.join(ids.toArray(), delimiter: "&id=")
+                    ctx.string("/posts?id=${str}")
+            }
+        )
+        router.post(
+            "/form",
+            {
+                ctx: JoyContext =>
+                    let id = ctx.getPostForm("id", "no id")
+                    ctx.string("id=${id}")
+            }
+        )
+    }
+
+    // JSON 相关路由
+    private func registerJsonRoute(router: JoyRouters): Unit {
+        router.post(
+            "/json",
+            {
+                ctx: JoyContext =>
+                    let userInfo = ctx.readJson<UserInfo>().getOrThrow()
+                    ctx.json(userInfo)
+            }
+        )
+    }
+
+    // 中间件相关路由
+    private func registerMiddlewareRoutes(router: JoyRouters): Unit {
+        router.apply(JoyTestMiddleware()).get(
+            "/mw-num-inline",
+            {
+                ctx: JoyContext =>
+                    let num = ctx.getCtxParam<Int>("num").getOrThrow()
+                    ctx.string("${num}")
+            }
+        )
+        router.get(
+            "/mw-num",
+            {
+                ctx: JoyContext =>
+                    let num = ctx.getCtxParam<Int>("num").getOrThrow()
+                    ctx.string("${num}")
+            }
+        )
+    }
+
+    // 路由组及其组内中间件
+    private func registerGroupRoutes(router: JoyRouters): Unit {
+        let group = router.group("/group")
+        group.use(JoyTestMiddleware())
+        group.get(
+            "/",
+            {
+                ctx: JoyContext =>
+                    let num = ctx.getCtxParam<Int>("num").getOrThrow()
+                    ctx.string("/group/,${num}")
+            }
+        )
+        group.apply(JoyTestMiddleware()).get(
+            "/path",
+            {
+                ctx: JoyContext =>
+                    let num = ctx.getCtxParam<Int>("num").getOrThrow()
+                    ctx.string("/group/path,${num}")
+            }
+        )
     }
 
     @AfterAll

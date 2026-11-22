@@ -29,12 +29,29 @@ func jobrun(ctx: ScheduleContext): Unit {
 
 @Test
 public class CronJobTestCaseSuit {
+
     /**
      * 测试 Cron 表达式解析成功的场景 - 验证各种有效的 Cron 表达式能够正确解析
      */
     @TestCase
     public func testParseSuccess() {
-        let cases = [
+        assertParsed(parseSuccessCases1())
+        assertParsed(parseSuccessCases2())
+        assertParsed(parseSuccessCases3())
+        assertParsed(parseSuccessCases4())
+    }
+
+    // 校验一组解析成功用例，逐条解析并比较期望的 CronJob
+    private func assertParsed(cases: Array<TestCronJob>): Unit {
+        for (cs in cases) {
+            let job = CronJob.parse(cs.name, cs.schedule, jobrun)
+            @Assert(job, cs.expJob)
+        }
+    }
+
+    // 解析成功用例 t1-t3
+    private func parseSuccessCases1(): Array<TestCronJob> {
+        return [
             TestCronJob(
                 "t1",
                 "* * * * * *",
@@ -75,6 +92,12 @@ public class CronJobTestCaseSuit {
                     dayOfWeek: CronJob.getDefaultJobField(0, 6, 1)
                 )
             ),
+        ]
+    }
+
+    // 解析成功用例 t4-t6
+    private func parseSuccessCases2(): Array<TestCronJob> {
+        return [
             TestCronJob(
                 "t4",
                 "*/20 3-5 * * *",
@@ -114,6 +137,12 @@ public class CronJobTestCaseSuit {
                     dayOfWeek: HashSet()
                 )
             ),
+        ]
+    }
+
+    // 解析成功用例 t7-t9
+    private func parseSuccessCases3(): Array<TestCronJob> {
+        return [
             TestCronJob(
                 "t7",
                 "*/20 3-5/2 22 */5 *",
@@ -154,6 +183,12 @@ public class CronJobTestCaseSuit {
                     dayOfWeek: CronJob.getDefaultJobField(0, 6, 1)
                 )
             ),
+        ]
+    }
+
+    // 解析成功用例 t10-t12
+    private func parseSuccessCases4(): Array<TestCronJob> {
+        return [
             TestCronJob(
                 "t10",
                 "59 59 23 31 12 6",
@@ -195,10 +230,6 @@ public class CronJobTestCaseSuit {
                 )
             )
         ]
-        for (cs in cases) {
-            let job = CronJob.parse(cs.name, cs.schedule, jobrun)
-            @Assert(job, cs.expJob)
-        }
     }
 
     /**
@@ -207,7 +238,16 @@ public class CronJobTestCaseSuit {
     @TestCase
     public func testTick() {
         let now = DateTime.now()
+        tickEverySecondAndMinute(now)
+        tickDaily(now)
+        tickSpecificTime(now)
+        tickSpecificDate(now)
+        tickHourRange(now)
+        tickMonthStep(now)
+    }
 
+    // 每秒与每分钟触发
+    private func tickEverySecondAndMinute(now: DateTime): Unit {
         // 测试每秒执行
         let job1 = CronJob.parse("test1", "* * * * * *", jobrun)
         @Assert(job1.tick(CronTick.of(now)), true)
@@ -227,7 +267,10 @@ public class CronJobTestCaseSuit {
         let result = job2.tick(tick2)
         eprintln("result: ${result}")
         @Assert(result, true)
+    }
 
+    // 每天零点触发及不匹配时间
+    private func tickDaily(now: DateTime): Unit {
         // 测试每天执行（0时0分0秒）
         let job3 = CronJob.parse("test3", "0 0 * * *", jobrun)
         let tick3 = CronTick(
@@ -263,7 +306,10 @@ public class CronJobTestCaseSuit {
             dayOfWeek: now.dayOfWeek.toInteger()
         )
         @Assert(job5.tick(tick5), false)
+    }
 
+    // 指定秒、分、小时触发
+    private func tickSpecificTime(now: DateTime): Unit {
         // 测试特定秒执行
         let job6 = CronJob.parse("test6", "30 * * * * *", jobrun) // 每30秒执行
         let tick6 = CronTick(
@@ -307,7 +353,10 @@ public class CronJobTestCaseSuit {
         let result8 = job8.tick(tick8)
         eprintln("result8: ${result8}")
         @Assert(result8, true)
+    }
 
+    // 指定日期、月份、星期触发
+    private func tickSpecificDate(now: DateTime): Unit {
         // 测试特定日期执行
         let job9 = CronJob.parse("test9", "0 0 15 * *", jobrun) // 每月15号执行
         eprintln("job9: ${job9}")
@@ -355,7 +404,10 @@ public class CronJobTestCaseSuit {
         let result11 = job11.tick(tick11)
         eprintln("result11: ${result11}")
         @Assert(result11, true)
+    }
 
+    // 小时范围匹配
+    private func tickHourRange(now: DateTime): Unit {
         // 测试范围匹配
         let job12 = CronJob.parse("test12", "0 0-5 * * *", jobrun) // 每天0-5点执行
         let hours = [0, 1, 2, 3, 4, 5]
@@ -370,7 +422,10 @@ public class CronJobTestCaseSuit {
             )
             @Assert(job12.tick(tick12), true)
         }
+    }
 
+    // 月份步长匹配
+    private func tickMonthStep(now: DateTime): Unit {
         // 测试步长匹配
         let job13 = CronJob.parse("test13", "0 0 */2 * *", jobrun) // 每隔1个月执行
         eprintln("job13: ${job13}")
@@ -393,7 +448,22 @@ public class CronJobTestCaseSuit {
      */
     @TestCase
     public func testParseError() {
-        let cases = [
+        for (cs in parseErrorCases()) {
+            for (schedule in cs.schedules) {
+                try {
+                    CronJob.parse(cs.name, schedule, jobrun)
+                    @Fail("should parse error and throw a exception, schedule=${schedule}")
+                } catch (ex: ScheduleException) {
+                    eprintln(ex.message)
+                    @Assert(ex.message.contains(cs.expErrStr))
+                }
+            }
+        }
+    }
+
+    // 解析失败用例数据
+    private func parseErrorCases(): Array<TestCronJobErr> {
+        return [
             TestCronJobErr(
                 "incorrect number of schedule parts: less",
                 [
@@ -434,17 +504,5 @@ public class CronJobTestCaseSuit {
                 "unable to parse"
             )
         ]
-
-        for (cs in cases) {
-            for (schedule in cs.schedules) {
-                try {
-                    CronJob.parse(cs.name, schedule, jobrun)
-                    @Fail("should parse error and throw a exception, schedule=${schedule}")
-                } catch (ex: ScheduleException) {
-                    eprintln(ex.message)
-                    @Assert(ex.message.contains(cs.expErrStr))
-                }
-            }
-        }
     }
 }

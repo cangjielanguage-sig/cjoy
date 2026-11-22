@@ -128,15 +128,7 @@ public class JoyMediaType {
                 let encodedPart = simplePart + "*"
                 if (let Some(v) <- pieceMap.get(encodedPart)) {
                     valid = true
-                    if (n == 0) {
-                        if (let decv <- decode2231Enc(v) && decv != "") {
-                            buf.append(decv)
-                        }
-                    } else {
-                        if (let decv <- percentHexUnescape(v) && decv != "") {
-                            buf.append(decv)
-                        }
-                    }
+                    appendEncodedPart(buf, v, n)
                 } else {
                     break
                 }
@@ -145,6 +137,25 @@ public class JoyMediaType {
 
             if (valid) {
                 this.params[key] = buf.toString()
+            }
+        }
+    }
+
+    /**
+     * 将 RFC 2231 编码片段解码后追加到缓冲区。
+     *
+     * @param buf 参数值缓冲区
+     * @param value 编码片段的值
+     * @param n 片段序号，0 表示首片
+     */
+    private static func appendEncodedPart(buf: StringBuilder, value: String, n: Int): Unit {
+        if (n == 0) {
+            if (let decv <- decode2231Enc(value) && decv != "") {
+                buf.append(decv)
+            }
+        } else {
+            if (let decv <- percentHexUnescape(value) && decv != "") {
+                buf.append(decv)
             }
         }
     }

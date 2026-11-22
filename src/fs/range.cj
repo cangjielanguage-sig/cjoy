@@ -65,12 +65,7 @@ class JoyHttpRange {
      * @throws IllegalArgumentException 如果范围字符串无效
      */
     public static func parse(str: String, size: Int): JoyHttpRangs {
-        let res: JoyHttpRangs = JoyHttpRangs()
-        if (str.isEmpty()) {
-            throw IllegalArgumentException("invalid http range, ${str}")
-        }
-
-        if (!str.startsWith(PREFIX)) {
+        if (str.isEmpty() || !str.startsWith(PREFIX)) {
             throw IllegalArgumentException("invalid http range, ${str}")
         }
 
@@ -79,67 +74,28 @@ class JoyHttpRange {
             throw IllegalArgumentException("invalid http range, ${str}")
         }
 
-        let array = remain.split(",")
+        let res: JoyHttpRangs = JoyHttpRangs()
         var noOverlap = false
-        for (s in array) {
+        for (s in remain.split(",")) {
             let x = trimString(s)
             if (x.isEmpty()) {
                 continue
             }
 
-            var (start, end, ok) = x.cut(b'-')
+            let (start, end, ok) = x.cut(b'-')
             if (!ok) {
                 throw IllegalArgumentException("invalid http range, ${str}")
             }
-            start = trimString(start)
-            end = trimString(end)
-
-            let httpRange = if (start.isEmpty()) {
-                if (end.isEmpty() || end[0] == b'-') {
-                    throw IllegalArgumentException("invalid http range, ${str}")
-                }
-                var i = Int.parse(end, radix: 10)
-                if (i <= 0) {
-                    throw IllegalArgumentException("invalid http range, ${str}")
-                }
-                if (i > size) {
-                    i = size
-                }
-                if (i == 0) {
-                    throw IllegalArgumentException("invalid http range, ${str}")
-                }
-                JoyHttpRange(start: size - i, length: i)
+            let startStr = trimString(start)
+            let endStr = trimString(end)
+            if (startStr.isEmpty()) {
+                res.add(parseSuffixRange(endStr, size, str))
+            } else if (let Some(r) <- parseSingleRange(startStr, endStr, size, str)) {
+                res.add(r)
             } else {
-                var istart = Int.parse(start, radix: 10)
-                var iend = 0
-                var ilen = 0
-                if (istart < 0) {
-                    throw IllegalArgumentException("invalid http range, ${str}")
-                }
-
-                if (istart > size) {
-                    noOverlap = true
-                    continue
-                }
-
-                if (end.isEmpty()) {
-                    ilen = size - istart
-                } else {
-                    iend = Int.parse(end, radix: 10)
-                    if (istart > iend) {
-                        throw IllegalArgumentException("invalid http range, ${str}")
-                    }
-                    if (iend >= size) {
-                        iend = size - 1
-                    }
-                    ilen = iend - istart + 1
-                }
-                if (ilen <= 0) {
-                    throw IllegalArgumentException("invalid http range, ${str}")
-                }
-                JoyHttpRange(start: istart, length: ilen)
+                // 起始位置超出内容大小，记录为越界范围
+                noOverlap = true
             }
-            res.add(httpRange)
         }
 
         if (res.isEmpty()) {
@@ -150,6 +106,69 @@ class JoyHttpRange {
             }
         }
         res
+    }
+
+    /**
+     * 解析后缀范围（如 bytes=-500）
+     *
+     * @param end 后缀字节数字符串（已去除空白）
+     * @param size 内容的总大小
+     * @param str 原始 Range 头，用于构造异常信息
+     * @return 解析后的 HTTP 范围
+     */
+    private static func parseSuffixRange(end: String, size: Int, str: String): JoyHttpRange {
+        if (end.isEmpty() || end[0] == b'-') {
+            throw IllegalArgumentException("invalid http range, ${str}")
+        }
+        var i = Int.parse(end, radix: 10)
+        if (i <= 0) {
+            throw IllegalArgumentException("invalid http range, ${str}")
+        }
+        // 请求的字节数超过内容大小时截断到内容末尾
+        if (i > size) {
+            i = size
+        }
+        if (i == 0) {
+            throw IllegalArgumentException("invalid http range, ${str}")
+        }
+        JoyHttpRange(start: size - i, length: i)
+    }
+
+    /**
+     * 解析明确的起止范围（如 bytes=0-499 或 bytes=500-）
+     *
+     * @param start 起始位置字符串（已去除空白）
+     * @param end 结束位置字符串（已去除空白，可为空）
+     * @param size 内容的总大小
+     * @param str 原始 Range 头，用于构造异常信息
+     * @return 解析后的 HTTP 范围；起始位置越界时返回 None
+     */
+    private static func parseSingleRange(start: String, end: String, size: Int, str: String): Option<JoyHttpRange> {
+        var istart = Int.parse(start, radix: 10)
+        if (istart < 0) {
+            throw IllegalArgumentException("invalid http range, ${str}")
+        }
+        if (istart > size) {
+            return None
+        }
+
+        var ilen = 0
+        if (end.isEmpty()) {
+            ilen = size - istart
+        } else {
+            var iend = Int.parse(end, radix: 10)
+            if (istart > iend) {
+                throw IllegalArgumentException("invalid http range, ${str}")
+            }
+            if (iend >= size) {
+                iend = size - 1
+            }
+            ilen = iend - istart + 1
+        }
+        if (ilen <= 0) {
+            throw IllegalArgumentException("invalid http range, ${str}")
+        }
+        Some(JoyHttpRange(start: istart, length: ilen))
     }
 }
 

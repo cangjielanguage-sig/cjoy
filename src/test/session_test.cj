@@ -30,56 +30,61 @@ public class SessionTestCaseSuit {
             let joy = Joy.default()
             let router = joy.router
             router.use(sessionManager)
-            router.get(
-                "/session",
-                {
-                    ctx: JoyContext =>
-                    let session = getSession(ctx).getOrThrow()
-                    session.set("session-data-key1", "session-data-value1")
-                }
-            )
-            router.get(
-                "/session-data",
-                {
-                    ctx: JoyContext =>
-                    let session = getSession(ctx).getOrThrow()
-                    let data = session.get<String>("session-data-key1").getOrDefault({=> ""})
-                    ctx.string(data)
-                }
-            )
-            router.get(
-                "/session-remove",
-                {
-                    ctx: JoyContext =>
-                    let session = getSession(ctx).getOrThrow()
-                    session.remove<String>("session-data-key1")
-                    ctx.string(session.get<String>("session-data-key1").getOrDefault({=> "not-exist"}))
-                }
-            )
-            router.get(
-                "/session-multiple",
-                {
-                    ctx: JoyContext =>
-                    let session = getSession(ctx).getOrThrow()
-                    session.set("key1", "value1")
-                    session.set("key2", "value2")
-                    session.set("key3", "value3")
-                    let result = "${session.get<String>("key1").getOrDefault({=> ""})},${session.get<String>("key2").getOrDefault({=> ""})},${session.get<String>("key3").getOrDefault({=> ""})}"
-                    ctx.string(result)
-                }
-            )
-            router.get(
-                "/session-delete",
-                {
-                    ctx: JoyContext =>
-                    let session = getSession(ctx).getOrThrow()
-                    session.invalidate()
-                }
-            )
+            registerSessionRoutes(router)
             _instance = joy
             joy.run("127.0.0.1", 18881)
         }
         sleep(Duration.second)
+    }
+
+    // 注册会话测试路由，保持原有的会话读写、删除行为不变。
+    private func registerSessionRoutes(router: JoyRouters): Unit {
+        router.get(
+            "/session",
+            {
+                ctx: JoyContext =>
+                let session = getSession(ctx).getOrThrow()
+                session.set("session-data-key1", "session-data-value1")
+            }
+        )
+        router.get(
+            "/session-data",
+            {
+                ctx: JoyContext =>
+                let session = getSession(ctx).getOrThrow()
+                let data = session.get<String>("session-data-key1").getOrDefault({=> ""})
+                ctx.string(data)
+            }
+        )
+        router.get(
+            "/session-remove",
+            {
+                ctx: JoyContext =>
+                let session = getSession(ctx).getOrThrow()
+                session.remove<String>("session-data-key1")
+                ctx.string(session.get<String>("session-data-key1").getOrDefault({=> "not-exist"}))
+            }
+        )
+        router.get(
+            "/session-multiple",
+            {
+                ctx: JoyContext =>
+                let session = getSession(ctx).getOrThrow()
+                session.set("key1", "value1")
+                session.set("key2", "value2")
+                session.set("key3", "value3")
+                let result = "${session.get<String>("key1").getOrDefault({=> ""})},${session.get<String>("key2").getOrDefault({=> ""})},${session.get<String>("key3").getOrDefault({=> ""})}"
+                ctx.string(result)
+            }
+        )
+        router.get(
+            "/session-delete",
+            {
+                ctx: JoyContext =>
+                let session = getSession(ctx).getOrThrow()
+                session.invalidate()
+            }
+        )
     }
 
     @AfterAll

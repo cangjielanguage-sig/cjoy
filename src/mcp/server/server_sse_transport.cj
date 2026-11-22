@@ -108,47 +108,83 @@ class McpSseServerTransport <: McpServerTransport {
         }
 
         // find session by id
-        let session = _sessions.get(sessionId)
-        if (let Some(sess) <- session) {
+        if (let Some(sess) <- _sessions.get(sessionId)) {
             // 防止会话劫持：检查用户身份是否匹配
-            if (sess.userID != "" && getUserIDFromContext(ctx) != sess.userID) {
-                @JoyLogError("[MCP] session user mismatch, session: ${sessionId}")
-                let err = JSONRPCError(code: JSONRPCConsts.ERR_INVALID_PARAMS, message: "Forbidden: Session user mismatch")
-                ctx.status(HttpStatusCode.STATUS_FORBIDDEN).json(err)
+            if (!sessionUserMatches(ctx, sess, sessionId)) {
                 return
             }
 
             // call method handle
-            let data = ctx.readRawData()
-            var message: ?JSONRPCMessage = None
-            try {
-                message = Some(JSONRPCTool.deserialize(data))
-            } catch (ex: JSONRPCException) {
-                @JoyLogError("[MCP] failed to deserialize message, session: ${sessionId}, error: ${ex.message}")
-                let resp = JSONRPCResponse(id: "server-error", error: ex.error)
-                ctx.status(HttpStatusCode.STATUS_BAD_REQUEST).json(resp)
-                return
-            } catch (ex: Exception) {
-                // JSON 解析库可能抛出 IllegalStateException，统一转换为 JSON-RPC 解析错误
-                @JoyLogError("[MCP] failed to deserialize message, session: ${sessionId}, error: ${ex.message}")
-                let err = JSONRPCError(code: JSONRPCConsts.ERR_PARSE_ERROR, message: ex.message)
-                let resp = JSONRPCResponse(id: "server-error", error: err)
-                ctx.status(HttpStatusCode.STATUS_BAD_REQUEST).json(resp)
-                return
-            }
-
-            try {
-                sess.session.handle(ctx, message.getOrThrow())
-                ctx.ok()
-            } catch (ex: Exception) {
-                @JoyLogError("[MCP] handle message faild, session: ${sessionId}, error: ${ex.message}")
-                let err = JSONRPCError(code: JSONRPCConsts.ERR_INTERNAL_ERROR, message: ex.message)
-                ctx.status(HttpStatusCode.STATUS_INTERNAL_SERVER_ERROR).json(err)
+            if (let Some(message) <- readMessage(ctx, sessionId)) {
+                dispatchToSession(ctx, sess, message, sessionId)
             }
         } else {
             @JoyLogError("[MCP] not found sesson, session: ${sessionId}")
             let err = JSONRPCError(code: JSONRPCConsts.ERR_INVALID_PARAMS, message: "session not found")
             ctx.status(HttpStatusCode.STATUS_NOT_FOUND).json(err)
+        }
+    }
+
+    /**
+     * 校验会话绑定的用户身份是否与当前请求匹配
+     *
+     * @param ctx 请求的 JoyContext
+     * @param sess 目标会话信息
+     * @param sessionId 唯一会话标识符
+     * @return 匹配返回 true；不匹配时已发送错误响应并返回 false
+     */
+    private func sessionUserMatches(ctx: JoyContext, sess: SessionInfo, sessionId: String): Bool {
+        if (sess.userID != "" && getUserIDFromContext(ctx) != sess.userID) {
+            @JoyLogError("[MCP] session user mismatch, session: ${sessionId}")
+            let err = JSONRPCError(code: JSONRPCConsts.ERR_INVALID_PARAMS, message: "Forbidden: Session user mismatch")
+            ctx.status(HttpStatusCode.STATUS_FORBIDDEN).json(err)
+            return false
+        }
+        true
+    }
+
+    /**
+     * 读取请求体并反序列化为 JSON-RPC 消息
+     *
+     * @param ctx 请求的 JoyContext
+     * @param sessionId 唯一会话标识符
+     * @return 解析成功返回消息；失败时已发送错误响应并返回 None
+     */
+    private func readMessage(ctx: JoyContext, sessionId: String): ?JSONRPCMessage {
+        let data = ctx.readRawData()
+        var message: ?JSONRPCMessage = None
+        try {
+            message = Some(JSONRPCTool.deserialize(data))
+        } catch (ex: JSONRPCException) {
+            @JoyLogError("[MCP] failed to deserialize message, session: ${sessionId}, error: ${ex.message}")
+            let resp = JSONRPCResponse(id: "server-error", error: ex.error)
+            ctx.status(HttpStatusCode.STATUS_BAD_REQUEST).json(resp)
+        } catch (ex: Exception) {
+            // JSON 解析库可能抛出 IllegalStateException，统一转换为 JSON-RPC 解析错误
+            @JoyLogError("[MCP] failed to deserialize message, session: ${sessionId}, error: ${ex.message}")
+            let err = JSONRPCError(code: JSONRPCConsts.ERR_PARSE_ERROR, message: ex.message)
+            let resp = JSONRPCResponse(id: "server-error", error: err)
+            ctx.status(HttpStatusCode.STATUS_BAD_REQUEST).json(resp)
+        }
+        message
+    }
+
+    /**
+     * 将消息交给会话处理并发送处理结果
+     *
+     * @param ctx 请求的 JoyContext
+     * @param sess 目标会话信息
+     * @param message 已反序列化的 JSON-RPC 消息
+     * @param sessionId 唯一会话标识符
+     */
+    private func dispatchToSession(ctx: JoyContext, sess: SessionInfo, message: JSONRPCMessage, sessionId: String): Unit {
+        try {
+            sess.session.handle(ctx, message)
+            ctx.ok()
+        } catch (ex: Exception) {
+            @JoyLogError("[MCP] handle message faild, session: ${sessionId}, error: ${ex.message}")
+            let err = JSONRPCError(code: JSONRPCConsts.ERR_INTERNAL_ERROR, message: ex.message)
+            ctx.status(HttpStatusCode.STATUS_INTERNAL_SERVER_ERROR).json(err)
         }
     }
 

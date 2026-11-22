@@ -197,10 +197,7 @@ public class Cors <: JoyMiddlewareHandler {
             return
         }
 
-        ctx.header(JoyHttpConsts.HEADER_VARY, JoyHttpConsts.HEADER_ORIGIN)
-        ctx.header(JoyHttpConsts.HEADER_VARY, JoyHttpConsts.HEADER_ACCESS_CONTROL_REQUEST_METHOD)
-        ctx.header(JoyHttpConsts.HEADER_VARY, JoyHttpConsts.HEADER_ACCESS_CONTROL_REQUEST_HEADERS)
-
+        addPreflightVaryHeaders(ctx)
         if (!isOriginAllowed(ctx, origin)) {
             @JoyLogError("[CORS] Preflight aborted, origin '${origin}' not allowed")
             return
@@ -225,7 +222,18 @@ public class Cors <: JoyMiddlewareHandler {
             reqHeader = headers.toArray()
         }
 
-        // 携带凭据时浏览器不接受 "*"，必须回显具体来源
+        writePreflightHeaders(ctx, origin, method, reqHeader)
+    }
+
+    // 预检响应必须声明随请求变化的头部，避免被浏览器缓存
+    private func addPreflightVaryHeaders(ctx: JoyContext): Unit {
+        ctx.header(JoyHttpConsts.HEADER_VARY, JoyHttpConsts.HEADER_ORIGIN)
+        ctx.header(JoyHttpConsts.HEADER_VARY, JoyHttpConsts.HEADER_ACCESS_CONTROL_REQUEST_METHOD)
+        ctx.header(JoyHttpConsts.HEADER_VARY, JoyHttpConsts.HEADER_ACCESS_CONTROL_REQUEST_HEADERS)
+    }
+
+    // 写入预检响应头：携带凭据时回显具体来源，否则允许 "*"
+    private func writePreflightHeaders(ctx: JoyContext, origin: String, method: String, reqHeader: Array<String>): Unit {
         if (_allowedOriginsAll && !_allowCredentials) {
             ctx.header(JoyHttpConsts.HEADER_ACCESS_CONTROL_ALLOW_ORIGIN, "*")
         } else {

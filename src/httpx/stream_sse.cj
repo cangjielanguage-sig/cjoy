@@ -128,6 +128,17 @@ public class JoySSEventStream <: Iterator<JoySSEvent> {
             }
         }
 
+        return dispatchAtEOF(event, hasNonCommentField)
+    }
+
+    /**
+     * 流结束时派发末尾未以空行结束的待处理事件。
+     *
+     * @param event 待处理的 SSE 事件
+     * @param hasNonCommentField 事件中是否包含非注释字段
+     * @return 待派发事件，若无则返回 None
+     */
+    private func dispatchAtEOF(event: JoySSEvent, hasNonCommentField: Bool): Option<JoySSEvent> {
         // 流结束时如仍有未派发的事件（未以空行结束），先派发一次
         this.eofDispatched = true
         if (hasNonCommentField) {

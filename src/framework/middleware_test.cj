@@ -105,47 +105,45 @@ public class MiddlewareTestCaseSuit {
     }
 
     /**
+     * 辅助函数：创建记录执行位置的中间件
+     */
+    private func recordOrderMiddleware(order: ArrayList<String>, name: String): JoyMiddlewareFunc {
+        let mw: JoyMiddlewareFunc = {ctx, chain =>
+            order.add(name)
+            chain.next(ctx)
+        }
+        return mw
+    }
+
+    /**
+     * 辅助函数：创建并启动用于验证中间件执行顺序的服务器
+     */
+    private func startOrderEngine(executionOrder: ArrayList<String>): Joy {
+        let engine = Joy.create(name: "testMiddlewareExecutionEngine")
+        let group = engine.router.group("/test")
+        group.use(JoyMiddlewareFuncHandler(recordOrderMiddleware(executionOrder, "middleware1")))
+        group.use(JoyMiddlewareFuncHandler(recordOrderMiddleware(executionOrder, "middleware2")))
+        group.use(JoyMiddlewareFuncHandler(recordOrderMiddleware(executionOrder, "middleware3")))
+        group.get("/", { ctx =>
+            executionOrder.add("handler")
+            ctx.string("OK")
+        })
+        spawn {
+            engine.run("127.0.0.1", 18885)
+        }
+        sleep(Duration.second)
+        return engine
+    }
+
+    /**
      * 测试中间件执行顺序 - 验证多个中间件按注册顺序依次执行
      */
     @TestCase
     public func testMiddlewareExecutionOrder() {
         let executionOrder = ArrayList<String>()
-
-        let middleware1: JoyMiddlewareFunc = {ctx, chain =>
-            executionOrder.add("middleware1")
-            chain.next(ctx)
-        }
-
-        let middleware2: JoyMiddlewareFunc = {ctx, chain =>
-            executionOrder.add("middleware2")
-            chain.next(ctx)
-        }
-
-        let middleware3: JoyMiddlewareFunc = {ctx, chain =>
-            executionOrder.add("middleware3")
-            chain.next(ctx)
-        }
-
         // 执行中间件链
-        let engine = Joy.create(name: "testMiddlewareExecutionEngine")
+        let engine = startOrderEngine(executionOrder)
         _instance = engine
-        let group = engine.router.group("/test")
-
-        group.use(JoyMiddlewareFuncHandler(middleware1))
-        group.use(JoyMiddlewareFuncHandler(middleware2))
-        group.use(JoyMiddlewareFuncHandler(middleware3))
-
-        // 添加测试路由
-        group.get("/", { ctx =>
-            executionOrder.add("handler")
-            ctx.string("OK")
-        })
-
-        // 启动服务器
-        spawn {
-            engine.run("127.0.0.1", 18885)
-        }
-        sleep(Duration.second)
 
         // 发送请求
         let rsp = _client.get("http://127.0.0.1:18885/test/")

@@ -420,6 +420,23 @@ private func readPermFile(path: String): String {
     ""
 }
 
+/**
+ * 解析逗号分隔的加密套件列表。
+ *
+ * @param ciphersStr 逗号分隔的加密套件字符串
+ * @return 去除空白后的加密套件列表
+ */
+private func parseCiphers(ciphersStr: String): ArrayList<String> {
+    let ciphers = ArrayList<String>()
+    for (c in ciphersStr.split(",")) {
+        let cipher = c.trimAscii()
+        if (!cipher.isEmpty()) {
+            ciphers.add(cipher)
+        }
+    }
+    ciphers
+}
+
 func loadTlsConfig(tlsCfg: JoyServerTlsProperties): TlsServerConfig {
     @JoyLogInfo("server.tls.certFile=${tlsCfg.certFile}")
     let certText = readPermFile(tlsCfg.certFile)
@@ -447,13 +464,7 @@ func loadTlsConfig(tlsCfg: JoyServerTlsProperties): TlsServerConfig {
     }
 
     @JoyLogInfo("server.tls.ciphers=${tlsCfg.ciphers}")
-    let ciphers = ArrayList<String>()
-    for (c in tlsCfg.ciphers.split(",")) {
-        let cipher = c.trimAscii()
-        if (!cipher.isEmpty()) {
-            ciphers.add(cipher)
-        }
-    }
+    let ciphers = parseCiphers(tlsCfg.ciphers)
     @JoyLogInfo("server.tls.version=${tlsCfg.version}")
     match (tlsCfg.version) {
         case "1.2" =>

@@ -60,3 +60,17 @@ cd examples && cjpm run --name examples.simple
 - Conventional Commits, English messages (`fix:`, `feat:`, `test:`, `chore:`, ...).
 - Every exported function needs Chinese documentation; internal comments in Chinese.
 - Code changes must ship tests and must not reduce overall coverage. No secrets in the repo.
+
+## Code size limits
+
+- A function declaration plus its body must not exceed **50 lines** (counted from
+  the `func`/`init` declaration line through the closing brace).
+- A hand-written **production** source file must not exceed **650 lines**.
+  Generated `*.macrocall` artifacts and test files (`*_test.cj` and `src/test/**`)
+  are exempt from this file-length limit.
+- Nesting depth must not exceed **5 levels**. The function body counts as level 1;
+  every nested `if` / `for` / `while` / `match` / `try` / `synchronized` / lambda
+  block adds one level.
+- Refactor violations by extracting well-named helpers or splitting a file into
+  focused modules. Never "fix" a violation by deleting behavior, tests, or
+  documentation.

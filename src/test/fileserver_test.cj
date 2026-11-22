@@ -299,19 +299,7 @@ public class FileServerTestCaseSuit {
 
         // 获取完整文件大小
         let fullRsp = _client.get(url)
-        let fileSizeStr = fullRsp.headers.getFirst("Content-Length")
-
-        if (fileSizeStr.isNone()) {
-            fullRsp.close()
-            @Fail("Content-Length header missing")
-        }
-        let sizeStr = fileSizeStr.getOrThrow()
-        let fileSize = Int.parse(sizeStr)
-
-        if (fileSize <= 512) {
-            fullRsp.close()
-            @Fail("File too small for resume test")
-        }
+        let fileSize = getFullFileSize(fullRsp)
 
         // 模拟下载前 512 字节
         let bytesToDownload = 512
@@ -325,6 +313,30 @@ public class FileServerTestCaseSuit {
         let rsp = _client.send(req)
 
         // 验证断点续传响应
+        assertResumeResponse(rsp, fullRsp, bytesToDownload, fileSize, remainingBytes)
+        fullRsp.close()
+        rsp.close()
+    }
+
+    // 解析完整文件大小，缺失或不合法时按原逻辑关闭响应并失败。
+    private func getFullFileSize(fullRsp: HttpResponse): Int {
+        let fileSizeStr = fullRsp.headers.getFirst("Content-Length")
+        if (fileSizeStr.isNone()) {
+            fullRsp.close()
+            @Fail("Content-Length header missing")
+        }
+        let sizeStr = fileSizeStr.getOrThrow()
+        let fileSize = Int.parse(sizeStr)
+        if (fileSize <= 512) {
+            fullRsp.close()
+            @Fail("File too small for resume test")
+        }
+        fileSize
+    }
+
+    // 验证断点续传的 Content-Range 与 Content-Length。
+    private func assertResumeResponse(rsp: HttpResponse, fullRsp: HttpResponse,
+        bytesToDownload: Int, fileSize: Int, remainingBytes: Int): Unit {
         @Assert(rsp.status, 206)
 
         let contentRange = rsp.headers.getFirst("Content-Range")
@@ -349,8 +361,6 @@ public class FileServerTestCaseSuit {
         let lenStr = contentLength.getOrThrow()
         let len = Int.parse(lenStr)
         @Assert(len, remainingBytes)
-        fullRsp.close()
-        rsp.close()
     }
 
     /**

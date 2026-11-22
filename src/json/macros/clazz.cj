@@ -126,6 +126,7 @@ class JsonClassInfo {
             subTypeTokens += quote(case $k => $x.fromJson(nr)
             )
         }
+        let bodyTokens = genSubTypeFieldBodyTokens(this.subTypeField)
         quote(
             public static func fromJson(reader: JsonReader): $(classId) {
                 var buffer = ByteBuffer()
@@ -136,7 +137,30 @@ class JsonClassInfo {
                     match (v) {
                         case BeginObject =>
                             reader.startObject()
-                            while (reader.peek() != EndObject) {
+                            $(bodyTokens)
+                            reader.endObject()
+                            break
+                        case _ => throw Exception("the token is not start object")
+                    }
+                }
+                buffer.writeByte(b'}')
+                let nr = JsonReader(buffer)
+                match (subType) {
+                    $subTypeTokens
+                    case _ => throw Exception("unknown field value $subTypeField:${subType}")
+                }
+            }
+        )
+    }
+
+    /**
+     * 生成 subTypeField 方案的对象体解析代码。
+     *
+     * @param subTypeField 子类型字段名
+     * @return 对象体解析语句序列
+     */
+    private func genSubTypeFieldBodyTokens(subTypeField: String): Tokens {
+        quote(while (reader.peek() != EndObject) {
                                 let name = reader.readName()
                                 num++
                                 if (num > 1) {
@@ -155,20 +179,7 @@ class JsonClassInfo {
                                     case _ => 
                                         buffer.write(reader.readValueBytes())
                                 }
-                            }
-                            reader.endObject()
-                            break
-                        case _ => throw Exception("the token is not start object")
-                    }
-                }
-                buffer.writeByte(b'}')
-                let nr = JsonReader(buffer)
-                match (subType) {
-                    $subTypeTokens
-                    case _ => throw Exception("unknown field value $subTypeField:${subType}")
-                }
-            }
-        )
+                            })
     }
 
     private func genDeserializeForSubTypeAs(): Tokens {
@@ -183,6 +194,7 @@ class JsonClassInfo {
                 buffer.write(reader.readValueBytes())
             )
         }
+        let bodyTokens = genSubTypeAsBodyTokens(subTypeMatchTokens)
         quote(
             public static func fromJson(reader: JsonReader): $(classId) {
                 var buffer = ByteBuffer()
@@ -193,7 +205,28 @@ class JsonClassInfo {
                     match (v) {
                         case BeginObject =>
                             reader.startObject()
-                            while (reader.peek() != EndObject) {
+                            $(bodyTokens)
+                            reader.endObject()
+                            break
+                        case _ => throw Exception("the token is not start object")
+                    }
+                }
+                buffer.writeByte(b'}')
+                let nr = JsonReader(buffer)
+                $subTypeTokens
+                throw Exception("unknown subtype")
+            }
+        )
+    }
+
+    /**
+     * 生成 subTypeAs 方案的对象体解析代码。
+     *
+     * @param subTypeMatchTokens 子类型字段匹配分支序列
+     * @return 对象体解析语句序列
+     */
+    private func genSubTypeAsBodyTokens(subTypeMatchTokens: Tokens): Tokens {
+        quote(while (reader.peek() != EndObject) {
                                 let name = reader.readName()
                                 num++
                                 if (num > 1) {
@@ -208,18 +241,7 @@ class JsonClassInfo {
                                     case _ => 
                                         buffer.write(reader.readValueBytes())
                                 }
-                            }
-                            reader.endObject()
-                            break
-                        case _ => throw Exception("the token is not start object")
-                    }
-                }
-                buffer.writeByte(b'}')
-                let nr = JsonReader(buffer)
-                $subTypeTokens
-                throw Exception("unknown subtype")
-            }
-        )
+                            })
     }
 
     private func genDeserializeForClass(): Tokens {
@@ -250,7 +272,21 @@ class JsonClassInfo {
         )
     }
 
+    // 生成结构体的字段读取循环，单独抽取以降低函数嵌套层次
+    private func genStructFieldLoop(deserTokens: Tokens): Tokens {
+        quote(
+            while (reader.peek() != EndObject) {
+                let name = reader.readName()
+                match (name) {
+                    $(deserTokens)
+                    case _ => reader.skip()
+                }
+            }
+        )
+    }
+
     private func genDeserializeForStruct(deserTokens: Tokens): Tokens {
+        let fieldLoop = genStructFieldLoop(deserTokens)
         quote(
             public static func fromJson(reader: JsonReader): $(classId) {
                 var obj = $(classId)()
@@ -258,13 +294,7 @@ class JsonClassInfo {
                     match (v) {
                         case BeginObject =>
                             reader.startObject()
-                            while (reader.peek() != EndObject) {
-                                let name = reader.readName()
-                                match (name) {
-                                    $(deserTokens)
-                                    case _ => reader.skip()
-                                }
-                            }
+                            $(fieldLoop)
                             reader.endObject()
                             break
                         case _ => throw Exception("the token is not start object")

@@ -11,7 +11,6 @@
 package cjoy.oauth2
 
 import std.collection.{HashMap, any}
-import stdx.encoding.url.{URL, Form}
 import stdx.net.http.HttpStatusCode
 import cjoy.framework.{JoyContext, JoyHttpConsts}
 import cjoy.json.*
@@ -286,7 +285,7 @@ public class OAuth2Server {
     }
 
     private func redirectError(ctx: JoyContext, req: ?AuthorizeRequest, err: ErrorInfo) {
-        let data = getErrorData(ctx, err)
+        let data = buildErrorData(ctx, err, _internalErrorHandleFunc, _responseErrorHandleFunc)
         if (let Some(r) <- req) {
             redirect(ctx, r, data)
         }
@@ -298,78 +297,13 @@ public class OAuth2Server {
         ctx.status(HttpStatusCode.STATUS_FOUND)
     }
 
-    private func getErrorData(ctx: JoyContext, ei: ErrorInfo): HashMap<String, JsonSerializable> {
-        var err = ei
-        if (err.code == "") {
-            _internalErrorHandleFunc(ctx, err)
-            err = OAuthErrors.SERVER_ERROR
-        }
-
-        let er = ErrorResponse(err)
-        _responseErrorHandleFunc(ctx, er)
-
-        let data = HashMap<String, JsonSerializable>(
-            [("error_code", er.errorInfo.code), ("error_description", er.errorInfo.description)])
-        if (er.error != "") {
-            data.add("error", er.error)
-        }
-        if (er.uri != "") {
-            data.add("error_uri", er.uri)
-        }
-        for ((k, v) in er.header) {
-            ctx.header(k, v)
-        }
-        ctx.status(err.statusCode)
-        data
-    }
-
     /**
+     * 构建重定向地址，具体实现委托给纯函数 buildRedirectURI。
+     *
      * @throws OAuthException
      */
     func getRedirectURI(req: AuthorizeRequest, data: HashMap<String, JsonSerializable>): String {
-        var url = URL.parse(req.redirectURI)
-        match (req.responseType) {
-            case "code" =>
-                let q = Form()
-                if (req.state != "") {
-                    q.add("state", req.state)
-                }
-                for ((k, v) in data) {
-                    match (v) {
-                        case x: String => q.add(k, x)
-                        case x: Int64 => q.add(k, "${x}")
-                        case _ => ()
-                    }
-                }
-                url = url.replace(query: q.toEncodeString())
-            case "token" =>
-                // 片段中的参数同样要通过 Form 编码，防止 state 中的 &/= 注入伪造的令牌参数
-                let q = Form()
-                if (req.state != "") {
-                    q.add("state", req.state)
-                }
-                for ((k, v) in data) {
-                    match (v) {
-                        case x: String => q.add(k, x)
-                        case x: Int64 => q.add(k, "${x}")
-                        case _ => ()
-                    }
-                }
-                url = url.replace(query: "")
-                // Form.toEncodeString() 已完成百分号编码；URL.replace(fragment:) 会对 '%' 再次编码，
-                // 造成双重编码（%26 -> %2526），因此这里直接拼接已经编码好的片段。
-                let base = url.toString()
-                let hashPos = base.indexOf(b'#')
-                let withoutFragment = match (hashPos) {
-                    case Some(p) => base[..p]
-                    case None => base
-                }
-                return "${withoutFragment}#${q.toEncodeString()}"
-            case _ =>
-                @JoyLogError("[OAuth2] unsupported_response_type, invalid response type ${req.responseType}")
-                throw OAuthException(OAuthErrors.UNSUPPORTED_RESP_TYPE)
-        }
-        url.toString()
+        buildRedirectURI(req, data)
     }
 
     private func checkResponeType(rt: ResponseType): Bool {
@@ -408,23 +342,6 @@ public class OAuth2Server {
         AuthorizeRequest(responseType: respType, clientId: clientId, scope: scope, redirectURI: redirectURI,
             state: state, codeChallenge: cc, codeChallengeMethod: ccm, userId: "", accessTokenExp: Duration.Zero,
             request: ctx)
-    }
-
-    /**
-     * @throws OAuthException
-     */
-    private func validateClientId(ctx: JoyContext): String {
-        let clientId = ctx.getForm("client_id").getOrThrow {
-            =>
-                @JoyLogError("[OAuth2] invalid request, client_id is not existed")
-                OAuthException(OAuthErrors.INVALID_REQ)
-        }
-
-        if (clientId == "") {
-            @JoyLogError("[OAuth2] invalid request, clientId is empty")
-            throw OAuthException(OAuthErrors.INVALID_REQ)
-        }
-        clientId
     }
 
     /**
@@ -693,7 +610,7 @@ public class OAuth2Server {
     }
 
     private func tokenReturnError(ctx: JoyContext, ei: ErrorInfo) {
-        let data = getErrorData(ctx, ei)
+        let data = buildErrorData(ctx, ei, _internalErrorHandleFunc, _responseErrorHandleFunc)
         tokenReturn(ctx, data)
     }
 

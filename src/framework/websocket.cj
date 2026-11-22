@@ -433,6 +433,15 @@ public class JoyWebSocketSession <: Context {
     }
 }
 
+// WebSocket 接收循环的会话状态
+private class JoyWebSocketReceiveState {
+    // 当前进行中的分片消息类型，None 表示没有待续帧的分片消息
+    var fragmentedMsgType: ?JoyWebSocketMsgType = None
+    var closeFrameReceived = false
+    var onCloseInvoked = false
+    var protocolError = false
+}
+
 class JoyWebSocketUpgradeHandler <: JoyRequestHandler {
     public JoyWebSocketUpgradeHandler(let handler: JoyWebSocketHandler) {}
 
@@ -458,73 +467,94 @@ class JoyWebSocketUpgradeHandler <: JoyRequestHandler {
 
     private func handleReceive(session: JoyWebSocketSession, websocket: WebSocket) {
         let buffer = ByteBuffer()
-        // 当前进行中的分片消息类型，None 表示没有待续帧的分片消息
-        var fragmentedMsgType: ?JoyWebSocketMsgType = None
-        var closeFrameReceived = false
-        var onCloseInvoked = false
-        var protocolError = false
-
+        let state = JoyWebSocketReceiveState()
         try {
             handler.onOpen(session)
 
             var isOpen = true
             while (isOpen) {
                 let frame = websocket.read()
-                match (frame.frameType) {
-                    case ContinuationWebFrame =>
-                        if (let Some(fragType) <- fragmentedMsgType) {
-                            handleContinuationWebFrame(session, buffer, fragType, frame)
-                            if (frame.fin) {
-                                // 分片消息结束，清除状态
-                                fragmentedMsgType = None
-                            }
-                        } else {
-                            // 没有进行中的分片消息却收到续帧，违反协议
-                            @JoyLogWarn("[WebSocket] unexpected continuation frame")
-                            handler.onError(session, WebSocketException("unexpected continuation frame"))
-                            protocolError = true
-                            isOpen = false
-                        }
-                    case TextWebFrame | BinaryWebFrame =>
-                        if (fragmentedMsgType.isSome()) {
-                            // 上一条分片消息尚未结束又收到新消息，违反协议
-                            @JoyLogWarn("[WebSocket] new message received before fragmented message finished")
-                            handler.onError(session,
-                                WebSocketException("unexpected new message during fragmented message"))
-                            protocolError = true
-                            isOpen = false
-                        } else {
-                            let msgType = handleTextAndBinaryWebFrame(session, buffer, frame)
-                            if (!frame.fin) {
-                                // 非结束帧，记录分片类型等待续帧
-                                fragmentedMsgType = msgType
-                            }
-                        }
-                    case CloseWebFrame =>
-                        closeFrameReceived = true
-                        onCloseInvoked = handleCloseWebFrame(session, frame)
-                        isOpen = false
-                    case PingWebFrame => websocket.writePongFrame(frame.payload)
-                    case _ => ()
-                }
+                isOpen = dispatchWebFrame(session, websocket, buffer, state, frame)
             }
         } catch (ex: Exception) {
             @JoyLogWarn("[WebSocket] handle websocket occurs an error, message=${ex.message}")
             handler.onError(session, ex)
         } finally {
-            // 未收到关闭帧时（异常断开、协议错误等），以异常状态通知一次 onClose
-            if (!closeFrameReceived && !onCloseInvoked) {
-                handler.onClose(session, JoyWebSocketCloseStatus.ABNORMAL)
+            completeReceive(session, websocket, state)
+        }
+    }
+
+    // 分发单个帧，返回是否继续接收
+    private func dispatchWebFrame(session: JoyWebSocketSession, websocket: WebSocket, buffer: ByteBuffer,
+        state: JoyWebSocketReceiveState, frame: WebSocketFrame): Bool {
+        match (frame.frameType) {
+            case ContinuationWebFrame =>
+                return handleContinuation(session, buffer, state, frame)
+            case TextWebFrame | BinaryWebFrame =>
+                return handleNewMessage(session, buffer, state, frame)
+            case CloseWebFrame =>
+                state.closeFrameReceived = true
+                state.onCloseInvoked = handleCloseWebFrame(session, frame)
+                return false
+            case PingWebFrame =>
+                websocket.writePongFrame(frame.payload)
+                return true
+            case _ => return true
+        }
+    }
+
+    // 处理续帧，返回是否继续接收
+    private func handleContinuation(session: JoyWebSocketSession, buffer: ByteBuffer,
+        state: JoyWebSocketReceiveState, frame: WebSocketFrame): Bool {
+        if (let Some(fragType) <- state.fragmentedMsgType) {
+            handleContinuationWebFrame(session, buffer, fragType, frame)
+            if (frame.fin) {
+                // 分片消息结束，清除状态
+                state.fragmentedMsgType = None
             }
-            // 始终关闭连接，且每种分支只关闭一次
-            if (protocolError) {
-                session.close(JoyWebSocketCloseStatus.PROTOCOL_ERROR, "protocol error")
-            } else if (closeFrameReceived) {
-                // 对端发起关闭，回复关闭帧后关闭连接
-                session.close()
-            } else {
-                websocket.closeConn()
-            }
+            return true
+        }
+        // 没有进行中的分片消息却收到续帧，违反协议
+        @JoyLogWarn("[WebSocket] unexpected continuation frame")
+        handler.onError(session, WebSocketException("unexpected continuation frame"))
+        state.protocolError = true
+        return false
+    }
+
+    // 处理新的文本或二进制消息帧，返回是否继续接收
+    private func handleNewMessage(session: JoyWebSocketSession, buffer: ByteBuffer,
+        state: JoyWebSocketReceiveState, frame: WebSocketFrame): Bool {
+        if (state.fragmentedMsgType.isSome()) {
+            // 上一条分片消息尚未结束又收到新消息，违反协议
+            @JoyLogWarn("[WebSocket] new message received before fragmented message finished")
+            handler.onError(session,
+                WebSocketException("unexpected new message during fragmented message"))
+            state.protocolError = true
+            return false
+        }
+        let msgType = handleTextAndBinaryWebFrame(session, buffer, frame)
+        if (!frame.fin) {
+            // 非结束帧，记录分片类型等待续帧
+            state.fragmentedMsgType = msgType
+        }
+        return true
+    }
+
+    // 接收循环结束后的清理：异常关闭通知与连接关闭
+    private func completeReceive(session: JoyWebSocketSession, websocket: WebSocket,
+        state: JoyWebSocketReceiveState): Unit {
+        // 未收到关闭帧时（异常断开、协议错误等），以异常状态通知一次 onClose
+        if (!state.closeFrameReceived && !state.onCloseInvoked) {
+            handler.onClose(session, JoyWebSocketCloseStatus.ABNORMAL)
+        }
+        // 始终关闭连接，且每种分支只关闭一次
+        if (state.protocolError) {
+            session.close(JoyWebSocketCloseStatus.PROTOCOL_ERROR, "protocol error")
+        } else if (state.closeFrameReceived) {
+            // 对端发起关闭，回复关闭帧后关闭连接
+            session.close()
+        } else {
+            websocket.closeConn()
         }
     }
 

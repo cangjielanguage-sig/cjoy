@@ -51,6 +51,18 @@ public class ParseMediaTypeTestCaseSuit {
      */
     @TestCase
     public func test() {
+        testBasicParsing()
+        testAttachmentBasics()
+        testAsciiFilenames()
+        testDispositionForms()
+        testBrokenAnd2231()
+        testRfc2231Continuations()
+        testContinuationAndDuplicates()
+        testEncodingEdgeCases()
+    }
+
+    // 基础格式解析：name 参数与 RFC 2231 编码示例
+    private func testBasicParsing() {
         let nameFoo = HashMap([("name", "foo")])
         MediaTypeTest(#"form-data; name="foo""#, "form-data", nameFoo).doTest()
         MediaTypeTest(#" form-data ; name=foo"#, "form-data", nameFoo).doTest()
@@ -82,7 +94,10 @@ public class ParseMediaTypeTestCaseSuit {
             "application/x-stuff",
             m("title", "This is even more ***fun*** isn't it!")
         ).doTest()
+    }
 
+    // 附件基本形式与 ASCII 文件名转义
+    private func testAttachmentBasics() {
         // #attonly
 		MediaTypeTest("attachment", "attachment", m()).doTest()
 		// #attonlyucase
@@ -123,6 +138,10 @@ public class ParseMediaTypeTestCaseSuit {
 		MediaTypeTest(#"attachment; FILENAME="foo.html""#,
 			"attachment",
 			m("filename", "foo.html")).doTest()
+    }
+
+    // ASCII 文件名、分号与各种引号形式
+    private func testAsciiFilenames() {
 		// #attwithasciifilenamenq
 		MediaTypeTest(#"attachment; filename=foo.html"#,
 			"attachment",
@@ -167,6 +186,10 @@ public class ParseMediaTypeTestCaseSuit {
 		MediaTypeTest(#"attachment; filename="foo-%c3%a4-%e2%82%ac.html""#,
 			"attachment",
 			m("filename", "foo-%c3%a4-%e2%82%ac.html")).doTest()
+    }
+
+    // 缺失/非法的 Content-Disposition 形式
+    private func testDispositionForms() {
 		// #attwithasciifilenamews1
 		MediaTypeTest(#"attachment; filename ="foo.html""#,
 			"attachment",
@@ -207,6 +230,10 @@ public class ParseMediaTypeTestCaseSuit {
 		// #attmultinstances
 		MediaTypeTest(#"attachment; filename=foo.html, attachment; filename=bar.html"#,
 			"", m()).doTest()
+    }
+
+    // 残缺参数与 RFC 2231 编码边界
+    private func testBrokenAnd2231() {
 		// #attmissingdelim
 		MediaTypeTest(#"attachment; foo=foo filename=bar"#,
 			"", m()).doTest()
@@ -245,6 +272,10 @@ public class ParseMediaTypeTestCaseSuit {
 		MediaTypeTest(#"attachment; filename*=''foo-%c3%a4-%e2%82%ac.html"#,
 			"attachment",
 			m()).doTest()
+    }
+
+    // RFC 2231 参数续行与解码细节
+    private func testRfc2231Continuations() {
 		// 单个 RFC 2231 分片解码后仅为一个空格时不应被丢弃
 		MediaTypeTest(#"attachment; filename*0*=UTF-8''%20; filename*1="a""#,
 			"attachment",
@@ -285,6 +316,10 @@ public class ParseMediaTypeTestCaseSuit {
 		MediaTypeTest(#"attachment; filename*=UTF-8''A-%2541.html"#,
 			"attachment",
 			m("filename", "A-%41.html")).doTest()
+    }
+
+    // 文件名续片与重复参数
+    private func testContinuationAndDuplicates() {
 		// #attfncont
 		MediaTypeTest(#"attachment; filename*0="foo."; filename*1="html""#,
 			"attachment",
@@ -324,7 +359,10 @@ public class ParseMediaTypeTestCaseSuit {
 		MediaTypeTest(#"attachment; foobar=x; filename="foo.html""#,
 			"attachment",
 			m("foobar", "x", "filename", "foo.html")).doTest()
+    }
 
+    // 编码、Unicode 与重复参数边界
+    private func testEncodingEdgeCases() {
 		// Browsers also just send UTF-8 directly without RFC 2231,
 		// at least when the source page is served with UTF-8.
 		MediaTypeTest(#"form-data; firstname="Брэд"; lastname="Фицпатрик""#,

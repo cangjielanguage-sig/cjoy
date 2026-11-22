@@ -53,27 +53,34 @@ public class LocalEventBus <: EventBus {
     }
 
     private func initConsumers(): Unit {
-        if (_inited.compareAndSwap(false, true)) {
-            for (_ in 0.._consumerNum) {
-                let future = spawn {
-                    try {
-                        while (!Thread.currentThread.hasPendingCancellation) {
-                            if (let Some(evt) <- _queue.remove(Duration.millisecond)) {
-                                try {
-                                    fireOneEvent(MapContext(), evt)
-                                } catch (e: Exception) {
-                                    // 单个事件处理失败不能终止消费者线程
-                                    @JoyLogWarn("[EventBus] fire async event failed, message=${e.message}")
-                                }
-                            }
-                        }
-                    } finally {
-                        // 无论正常退出还是发生异常，都要递减计数器，避免 closeAndWait 永久等待
-                        _waitCounter.dec()
-                    }
+        if (!_inited.compareAndSwap(false, true)) {
+            return
+        }
+        for (_ in 0.._consumerNum) {
+            let future = spawn { consumeEvents() }
+            _consumers.add(future)
+        }
+    }
+
+    // 消费者线程主循环：无论正常退出还是异常，都要递减计数器，避免 closeAndWait 永久等待
+    private func consumeEvents(): Unit {
+        try {
+            while (!Thread.currentThread.hasPendingCancellation) {
+                if (let Some(evt) <- _queue.remove(Duration.millisecond)) {
+                    fireEventSafely(evt)
                 }
-                _consumers.add(future)
             }
+        } finally {
+            _waitCounter.dec()
+        }
+    }
+
+    // 单个事件处理失败不能终止消费者线程
+    private func fireEventSafely(evt: Event): Unit {
+        try {
+            fireOneEvent(MapContext(), evt)
+        } catch (e: Exception) {
+            @JoyLogWarn("[EventBus] fire async event failed, message=${e.message}")
         }
     }
 

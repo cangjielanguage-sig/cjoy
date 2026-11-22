@@ -142,21 +142,7 @@ public class JwtAuth <: JoyMiddlewareHandler {
             throw IllegalArgumentException("tokenLookup format must be <source>:<name>")
         }
         match (sn[0]) {
-            case "header" => {
-                ctx: JoyContext =>
-                    let value = ctx.getHeader(sn[1])
-                    if (let Some(v) <- value) {
-                        if (tokenHeadName != "") {
-                            let prefix = "${tokenHeadName} "
-                            if (v.size < prefix.size ||
-                                v.toAsciiLower()[0..prefix.size] != prefix.toAsciiLower()) {
-                                return None
-                            }
-                            return v[prefix.size..]
-                        }
-                    }
-                    value
-            }
+            case "header" => createHeaderTokenFunc(sn[1], tokenHeadName)
             case "query" => {
                 ctx: JoyContext => ctx.getQuery(sn[1])
             }
@@ -171,6 +157,24 @@ public class JwtAuth <: JoyMiddlewareHandler {
             }
             case _ => throw IllegalArgumentException(
                 "lookupKey format must be <source>:<name>, source must be one of [header, query, form, param, cookie]")
+        }
+    }
+
+    // 从 Authorization 头提取令牌，头部方案名大小写不敏感
+    private static func createHeaderTokenFunc(name: String, tokenHeadName: String): (ctx: JoyContext) -> ?String {
+        {
+            ctx: JoyContext =>
+                let value = ctx.getHeader(name)
+                if (let Some(v) <- value) {
+                    if (tokenHeadName != "") {
+                        let prefix = "${tokenHeadName} "
+                        if (v.size < prefix.size || v.toAsciiLower()[0..prefix.size] != prefix.toAsciiLower()) {
+                            return None
+                        }
+                        return v[prefix.size..]
+                    }
+                }
+                value
         }
     }
 

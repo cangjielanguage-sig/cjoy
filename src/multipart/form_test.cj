@@ -145,12 +145,9 @@ custom value
         }
     }
 
-    /**
-     * 测试表单迭代 - 验证可以通过迭代器遍历表单中的所有分块
-     */
-    @TestCase
-    public func testFormIteration() {
-        let str = #"
+    // 构建表单迭代测试使用的 multipart 请求体
+    private func iterationFormBody(): String {
+        return #"
 --WebKitFormBoundaryrGKCBY7qhFd3TrwA
 Content-Disposition: form-data; name="field1"
 
@@ -165,6 +162,14 @@ Content-Disposition: form-data; name="field3"
 value3
 --WebKitFormBoundaryrGKCBY7qhFd3TrwA--
 "#
+    }
+
+    /**
+     * 测试表单迭代 - 验证可以通过迭代器遍历表单中的所有分块
+     */
+    @TestCase
+    public func testFormIteration() {
+        let str = iterationFormBody()
         let byteBuffer = ByteBuffer()
         byteBuffer.write(str.replace("\n", "\r\n").toArray())
         let request = HttpRequestBuilder()

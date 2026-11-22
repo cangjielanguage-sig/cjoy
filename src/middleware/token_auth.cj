@@ -127,33 +127,42 @@ public class TokenAuth <: JoyMiddlewareHandler {
             throw IllegalArgumentException("lookupKey format must be <source>:<name>")
         }
         match (sn[0]) {
-            case "header" => {
-                ctx: JoyContext =>
-                    let value = ctx.getHeader(sn[1])
-                    if (let Some(v) <- value) {
-                        if (!authSchema.isEmpty()) {
-                            // HTTP 认证方案名大小写不敏感
-                            let prefix = "${authSchema} "
-                            if (v.size < prefix.size ||
-                                v.toAsciiLower()[0..prefix.size] != prefix.toAsciiLower()) {
-                                return false
-                            }
-                            return validator(ctx, v[prefix.size..])
-                        }
-                        return validator(ctx, v)
-                    }
-                    return false
-            }
-            case "query" | "param" | "form" | "cookie" => {
-                ctx: JoyContext =>
-                    let value = ctx.getRequestParam(sn[0], sn[1])
-                    if (let Some(v) <- value) {
-                        return validator(ctx, v)
-                    }
-                    return false
-            }
+            case "header" => createHeaderAuthFunc(validator, sn[1], authSchema)
+            case "query" | "param" | "form" | "cookie" => createRequestAuthFunc(validator, sn[0], sn[1])
             case _ => throw IllegalArgumentException(
                 "lookupKey format must be <source>:<name>, source must be one of [header, query, form, param, cookie]")
+        }
+    }
+
+    // 从 Authorization 头提取令牌，认证方案名大小写不敏感
+    private static func createHeaderAuthFunc(validator: TokenAuthValidatorFunc, name: String,
+        authSchema: String): AuthFunc {
+        {
+            ctx: JoyContext =>
+                if (let Some(v) <- ctx.getHeader(name)) {
+                    if (!authSchema.isEmpty()) {
+                        // HTTP 认证方案名大小写不敏感
+                        let prefix = "${authSchema} "
+                        if (v.size < prefix.size || v.toAsciiLower()[0..prefix.size] != prefix.toAsciiLower()) {
+                            return false
+                        }
+                        return validator(ctx, v[prefix.size..])
+                    }
+                    return validator(ctx, v)
+                }
+                false
+        }
+    }
+
+    // 从查询参数、表单、请求参数或 Cookie 中提取令牌
+    private static func createRequestAuthFunc(validator: TokenAuthValidatorFunc, source: String,
+        name: String): AuthFunc {
+        {
+            ctx: JoyContext =>
+                if (let Some(v) <- ctx.getRequestParam(source, name)) {
+                    return validator(ctx, v)
+                }
+                false
         }
     }
 }

@@ -32,56 +32,63 @@ class ConfigData <: ToString {
     func copy(src: Map<String, Any>, dest: Map<String, Any>): Unit {
         for ((k, v) in src) {
             match (v) {
-                case x: Map<String, Any> => match (dest.get(k)) {
-                    case Some(y) => match (y) {
-                        case y: Map<String, Any> =>
-                            let m = HashMap<String, Any>()
-                            m.add(all: y)
-                            dest[k] = m
-                            copy(x, m)
-                        case _ =>
-                            let m = HashMap<String, Any>()
-                            dest[k] = m
-                            copy(x, m)
-                    }
-                    case _ =>
-                        let m = HashMap<String, Any>()
-                        dest[k] = m
-                        copy(x, m)
-                }
-                case x: List<Any> => match (dest.get(k)) {
-                    case Some(y: List<Any>) =>
-                        // 数组按元素合并，避免高优先级的单个元素覆盖整个低优先级数组
-                        let merged = ArrayList<Any>()
-                        for (item in y) {
-                            merged.add(item)
-                        }
-                        for (i in 0..x.size) {
-                            let nv = x[i]
-                            if (i >= merged.size) {
-                                merged.add(nv)
-                                continue
-                            }
-                            let oldMap = merged[i] as Map<String, Any>
-                            let newMap = nv as Map<String, Any>
-                            match (oldMap) {
-                                case Some(ov) =>
-                                    match (newMap) {
-                                        case Some(nd) =>
-                                            let m = HashMap<String, Any>()
-                                            m.add(all: ov)
-                                            copy(nd, m)
-                                            merged[i] = m
-                                        case _ => merged[i] = nv
-                                    }
-                                case _ => merged[i] = nv
-                            }
-                        }
-                        dest[k] = merged
-                    case _ => dest[k] = x
-                }
+                case x: Map<String, Any> => copyMapValue(x, k, dest)
+                case x: List<Any> => copyListValue(x, k, dest)
                 case _ => dest[k] = v
             }
+        }
+    }
+
+    // 目标已有映射时在其副本上递归合并，否则以空映射接收源数据
+    private func copyMapValue(src: Map<String, Any>, key: String, dest: Map<String, Any>): Unit {
+        let m = HashMap<String, Any>()
+        match (dest.get(key)) {
+            case Some(y: Map<String, Any>) => m.add(all: y)
+            case _ => ()
+        }
+        dest[key] = m
+        copy(src, m)
+    }
+
+    // 目标已有数组时按元素合并，否则直接写入源数组
+    private func copyListValue(src: List<Any>, key: String, dest: Map<String, Any>): Unit {
+        match (dest.get(key)) {
+            case Some(y: List<Any>) => dest[key] = mergeListValues(y, src)
+            case _ => dest[key] = src
+        }
+    }
+
+    // 数组按元素合并，避免高优先级的单个元素覆盖整个低优先级数组
+    private func mergeListValues(base: List<Any>, incoming: List<Any>): ArrayList<Any> {
+        let merged = ArrayList<Any>()
+        for (item in base) {
+            merged.add(item)
+        }
+        for (i in 0..incoming.size) {
+            let nv = incoming[i]
+            if (i >= merged.size) {
+                merged.add(nv)
+                continue
+            }
+            merged[i] = mergeListElement(merged[i], nv)
+        }
+        merged
+    }
+
+    // 数组元素同为映射时递归合并，否则以新元素覆盖
+    private func mergeListElement(oldValue: Any, newValue: Any): Any {
+        let oldMap = oldValue as Map<String, Any>
+        let newMap = newValue as Map<String, Any>
+        match (oldMap) {
+            case Some(ov) => match (newMap) {
+                case Some(nd) =>
+                    let m = HashMap<String, Any>()
+                    m.add(all: ov)
+                    copy(nd, m)
+                    m
+                case _ => newValue
+            }
+            case _ => newValue
         }
     }
 }

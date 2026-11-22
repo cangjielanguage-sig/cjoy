@@ -51,6 +51,13 @@ public class OAuth2ServerTestCaseSuit {
 
     @BeforeAll
     func setup() {
+        startOAuth2Server()
+        startOAuth2Client()
+        sleep(Duration.second * 5)
+    }
+
+    // 启动 OAuth2 授权服务器，端口与注册路由保持不变。
+    private func startOAuth2Server(): Unit {
         spawn {
             let joy = Joy.default()
             let router = joy.router
@@ -61,114 +68,115 @@ public class OAuth2ServerTestCaseSuit {
             _serverJoy = joy
             joy.run("127.0.0.1", 18881)
         }
+    }
 
+    // 启动客户端服务器并注册四个回调处理器。
+    private func startOAuth2Client(): Unit {
         spawn {
             let joy = Joy.create(name: "client")
             let router = joy.router
             router.post("/oauth2", {ctx: JoyContext =>})
             router.get("/oauth2", {ctx: JoyContext =>})
-
-            let handler1 = {
-                ctx: JoyContext =>
-                let code = ctx.getForm("code").getOrThrow()
-                let state = ctx.getForm("state").getOrThrow()
-                if (state != "123") {
-                    @Fail("unrecognized state: ${state}")
-                    return
-                }
-
-                let c = BasicAuthClient(_client, username: _clientId, password: _clientSecret)
-                let form = Form()
-                form.add("redirect_uri", "http://127.0.0.1:31888/oauth2_cb_1")
-                form.add("code", code)
-                form.add("grant_type", "authorization_code")
-                form.add("client_id", _clientId)
-                let rsp = c.postform(ctx, "/token", form)
-                let token = rsp.json<TokenBody>().getOrThrow()
-                validateAccessToken(ctx, token.accessToken)
-            }
-            router.post("/oauth2_cb_1", handler1)
-            router.get("/oauth2_cb_1", handler1)
-
-            let handler2 = {
-                ctx: JoyContext =>
-                let code = ctx.getForm("code").getOrThrow()
-                let state = ctx.getForm("state").getOrThrow()
-                if (state != "123") {
-                    @Fail("unrecognized state: ${state}")
-                    return
-                }
-
-                let form = Form()
-                form.add("redirect_uri", "http://127.0.0.1:31888/oauth2_cb_2")
-                form.add("code", code)
-                form.add("grant_type", "authorization_code")
-                form.add("client_id", _clientId)
-                form.add("code_verifier", _plainChallenge)
-                let rsp = _client.postform(ctx, "/token", form)
-                let token = rsp.json<TokenBody>().getOrThrow()
-                validateAccessToken(ctx, token.accessToken)
-            }
-            router.post("/oauth2_cb_2", handler2)
-            router.get("/oauth2_cb_2", handler2)
-
-            let handler3 = {
-                ctx: JoyContext =>
-                let code = ctx.getForm("code").getOrThrow()
-                let state = ctx.getForm("state").getOrThrow()
-                if (state != "123") {
-                    @Fail("unrecognized state: ${state}")
-                    return
-                }
-
-                let form = Form()
-                form.add("redirect_uri", "http://127.0.0.1:31888/oauth2_cb_3")
-                form.add("code", code)
-                form.add("grant_type", "authorization_code")
-                form.add("client_id", _clientId)
-                form.add("code_verifier", _s256Challenge)
-                let rsp = _client.postform(ctx, "/token", form)
-                let token = rsp.json<TokenBody>().getOrThrow()
-                validateAccessToken(ctx, token.accessToken)
-            }
-            router.post("/oauth2_cb_3", handler3)
-            router.get("/oauth2_cb_3", handler3)
-
-            let handler4 = {
-                ctx: JoyContext =>
-                let code = ctx.getForm("code").getOrThrow()
-                let state = ctx.getForm("state").getOrThrow()
-                if (state != "123") {
-                    @Fail("unrecognized state: ${state}")
-                    return
-                }
-
-                let c = BasicAuthClient(_client, username: _clientId, password: _clientSecret)
-                var form = Form()
-                form.add("redirect_uri", "http://127.0.0.1:31888/oauth2_cb_4")
-                form.add("code", code)
-                form.add("grant_type", "authorization_code")
-                form.add("client_id", _clientId)
-                var rsp = c.postform(ctx, "/token", form)
-                var token = rsp.json<TokenBody>().getOrThrow()
-                validateAccessToken(ctx, token.accessToken)
-
-                // refresh_token
-                form = Form()
-                form.add("scope", "one")
-                form.add("grant_type", "refresh_token")
-                form.add("refresh_token", token.refreshToken)
-                rsp = c.postform(ctx, "/token", form)
-                token = rsp.json<TokenBody>().getOrThrow()
-                validateAccessToken(ctx, token.accessToken)
-            }
-            router.post("/oauth2_cb_4", handler4)
-            router.get("/oauth2_cb_4", handler4)
-
+            router.post("/oauth2_cb_1", handleCallback1)
+            router.get("/oauth2_cb_1", handleCallback1)
+            router.post("/oauth2_cb_2", handleCallback2)
+            router.get("/oauth2_cb_2", handleCallback2)
+            router.post("/oauth2_cb_3", handleCallback3)
+            router.get("/oauth2_cb_3", handleCallback3)
+            router.post("/oauth2_cb_4", handleCallback4)
+            router.get("/oauth2_cb_4", handleCallback4)
             _clientJoy = joy
             joy.run("127.0.0.1", 31888)
         }
-        sleep(Duration.second * 5)
+    }
+
+    // 回调 1：使用 Basic 认证换取令牌并校验访问令牌。
+    private func handleCallback1(ctx: JoyContext): Unit {
+        let code = ctx.getForm("code").getOrThrow()
+        let state = ctx.getForm("state").getOrThrow()
+        if (state != "123") {
+            @Fail("unrecognized state: ${state}")
+            return
+        }
+
+        let c = BasicAuthClient(_client, username: _clientId, password: _clientSecret)
+        let form = Form()
+        form.add("redirect_uri", "http://127.0.0.1:31888/oauth2_cb_1")
+        form.add("code", code)
+        form.add("grant_type", "authorization_code")
+        form.add("client_id", _clientId)
+        let rsp = c.postform(ctx, "/token", form)
+        let token = rsp.json<TokenBody>().getOrThrow()
+        validateAccessToken(ctx, token.accessToken)
+    }
+
+    // 回调 2：使用 plain 挑战码换取令牌。
+    private func handleCallback2(ctx: JoyContext): Unit {
+        let code = ctx.getForm("code").getOrThrow()
+        let state = ctx.getForm("state").getOrThrow()
+        if (state != "123") {
+            @Fail("unrecognized state: ${state}")
+            return
+        }
+
+        let form = Form()
+        form.add("redirect_uri", "http://127.0.0.1:31888/oauth2_cb_2")
+        form.add("code", code)
+        form.add("grant_type", "authorization_code")
+        form.add("client_id", _clientId)
+        form.add("code_verifier", _plainChallenge)
+        let rsp = _client.postform(ctx, "/token", form)
+        let token = rsp.json<TokenBody>().getOrThrow()
+        validateAccessToken(ctx, token.accessToken)
+    }
+
+    // 回调 3：使用 S256 挑战码换取令牌。
+    private func handleCallback3(ctx: JoyContext): Unit {
+        let code = ctx.getForm("code").getOrThrow()
+        let state = ctx.getForm("state").getOrThrow()
+        if (state != "123") {
+            @Fail("unrecognized state: ${state}")
+            return
+        }
+
+        let form = Form()
+        form.add("redirect_uri", "http://127.0.0.1:31888/oauth2_cb_3")
+        form.add("code", code)
+        form.add("grant_type", "authorization_code")
+        form.add("client_id", _clientId)
+        form.add("code_verifier", _s256Challenge)
+        let rsp = _client.postform(ctx, "/token", form)
+        let token = rsp.json<TokenBody>().getOrThrow()
+        validateAccessToken(ctx, token.accessToken)
+    }
+
+    // 回调 4：换取令牌后再用刷新令牌换取新令牌并校验。
+    private func handleCallback4(ctx: JoyContext): Unit {
+        let code = ctx.getForm("code").getOrThrow()
+        let state = ctx.getForm("state").getOrThrow()
+        if (state != "123") {
+            @Fail("unrecognized state: ${state}")
+            return
+        }
+
+        let c = BasicAuthClient(_client, username: _clientId, password: _clientSecret)
+        var form = Form()
+        form.add("redirect_uri", "http://127.0.0.1:31888/oauth2_cb_4")
+        form.add("code", code)
+        form.add("grant_type", "authorization_code")
+        form.add("client_id", _clientId)
+        var rsp = c.postform(ctx, "/token", form)
+        var token = rsp.json<TokenBody>().getOrThrow()
+        validateAccessToken(ctx, token.accessToken)
+
+        // refresh_token
+        form = Form()
+        form.add("scope", "one")
+        form.add("grant_type", "refresh_token")
+        form.add("refresh_token", token.refreshToken)
+        rsp = c.postform(ctx, "/token", form)
+        token = rsp.json<TokenBody>().getOrThrow()
+        validateAccessToken(ctx, token.accessToken)
     }
 
     @AfterAll

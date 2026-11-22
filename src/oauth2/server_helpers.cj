@@ -1,0 +1,138 @@
+/*
+ * Copyright (c) 2025 lanlingx(xiaotengfei) All rights reserved.
+ * CJoy is licensed under Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
+ * You may obtain a copy of Mulan PSL v2 at:
+ *          http://license.coscl.org.cn/MulanPSL2
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+ * See the Mulan PSL v2 for more details.
+ */
+
+package cjoy.oauth2
+
+import std.collection.HashMap
+import stdx.encoding.url.{URL, Form}
+import cjoy.framework.JoyContext
+import cjoy.json.*
+import cjoy.log.macros.*
+
+/**
+ * 构建重定向地址：将 state 与响应数据编码到查询串或 URL 片段中。
+ *
+ * 本函数为纯函数，仅依赖传入的参数，便于单独复用与测试；
+ * OAuth2Server.getRedirectURI 仅保留一层薄包装以兼容既有调用方式。
+ *
+ * @param req 授权请求，提供响应类型、重定向地址与 state
+ * @param data 需要写入重定向地址的响应数据
+ * @return 完整的重定向地址
+ * @throws OAuthException 响应类型不支持时抛出
+ */
+func buildRedirectURI(req: AuthorizeRequest, data: HashMap<String, JsonSerializable>): String {
+    var url = URL.parse(req.redirectURI)
+    match (req.responseType) {
+        case "code" =>
+            let q = Form()
+            if (req.state != "") {
+                q.add("state", req.state)
+            }
+            for ((k, v) in data) {
+                match (v) {
+                    case x: String => q.add(k, x)
+                    case x: Int64 => q.add(k, "${x}")
+                    case _ => ()
+                }
+            }
+            url = url.replace(query: q.toEncodeString())
+        case "token" =>
+            // 片段中的参数同样要通过 Form 编码，防止 state 中的 &/= 注入伪造的令牌参数
+            let q = Form()
+            if (req.state != "") {
+                q.add("state", req.state)
+            }
+            for ((k, v) in data) {
+                match (v) {
+                    case x: String => q.add(k, x)
+                    case x: Int64 => q.add(k, "${x}")
+                    case _ => ()
+                }
+            }
+            url = url.replace(query: "")
+            // Form.toEncodeString() 已完成百分号编码；URL.replace(fragment:) 会对 '%' 再次编码，
+            // 造成双重编码（%26 -> %2526），因此这里直接拼接已经编码好的片段。
+            let base = url.toString()
+            let hashPos = base.indexOf(b'#')
+            let withoutFragment = match (hashPos) {
+                case Some(p) => base[..p]
+                case None => base
+            }
+            return "${withoutFragment}#${q.toEncodeString()}"
+        case _ =>
+            @JoyLogError("[OAuth2] unsupported_response_type, invalid response type ${req.responseType}")
+            throw OAuthException(OAuthErrors.UNSUPPORTED_RESP_TYPE)
+    }
+    url.toString()
+}
+
+/**
+ * 构造错误响应数据，并触发内部错误与响应错误钩子。
+ *
+ * 本函数为纯函数，钩子以参数形式传入，避免依赖服务器私有字段。
+ *
+ * @param ctx HTTP 上下文
+ * @param ei 原始错误信息
+ * @param internalErrorHandleFunc 内部错误处理函数
+ * @param responseErrorHandleFunc 响应错误处理函数
+ * @return 错误码、错误描述等组成的响应数据
+ */
+func buildErrorData(
+    ctx: JoyContext,
+    ei: ErrorInfo,
+    internalErrorHandleFunc: InternalErrorHandleFunc,
+    responseErrorHandleFunc: ResponseErrorHandleFunc
+): HashMap<String, JsonSerializable> {
+    var err = ei
+    if (err.code == "") {
+        internalErrorHandleFunc(ctx, err)
+        err = OAuthErrors.SERVER_ERROR
+    }
+
+    let er = ErrorResponse(err)
+    responseErrorHandleFunc(ctx, er)
+
+    let data = HashMap<String, JsonSerializable>(
+        [("error_code", er.errorInfo.code), ("error_description", er.errorInfo.description)])
+    if (er.error != "") {
+        data.add("error", er.error)
+    }
+    if (er.uri != "") {
+        data.add("error_uri", er.uri)
+    }
+    for ((k, v) in er.header) {
+        ctx.header(k, v)
+    }
+    ctx.status(err.statusCode)
+    data
+}
+
+/**
+ * 校验并读取授权请求中的 client_id。
+ *
+ * 本函数为纯函数，仅依赖 HTTP 上下文。
+ *
+ * @param ctx HTTP 上下文
+ * @return 非空的客户端 ID
+ * @throws OAuthException 缺少或为空时抛出
+ */
+func validateClientId(ctx: JoyContext): String {
+    let clientId = ctx.getForm("client_id").getOrThrow {
+        =>
+            @JoyLogError("[OAuth2] invalid request, client_id is not existed")
+            OAuthException(OAuthErrors.INVALID_REQ)
+    }
+
+    if (clientId == "") {
+        @JoyLogError("[OAuth2] invalid request, clientId is empty")
+        throw OAuthException(OAuthErrors.INVALID_REQ)
+    }
+    clientId
+}

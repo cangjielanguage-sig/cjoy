@@ -25,61 +25,75 @@ public class TreeNodeTestCaseSuit {
         tree.addRoute(method, pattern, hander)
     }
 
-    private func testPath(tree: TreeNode<Int64>, path: String, expectPath: String,
-        expectedParams: HashMap<String, String>, handler!: Int64 = 1) {
-        let ri: RouteInfo<Int64> = RouteInfo()
-        let node = tree.findRouteHandler(ri, "GET", path)
-        if ((expectPath != "" && node.isNone()) || (expectPath != "" && ri.pattern != expectPath)) {
+    /**
+     * 辅助函数：校验路由匹配结果、路径模式与处理器
+     */
+    private func assertRouteMatched(ri: RouteInfo<Int64>, matched: Bool, path: String,
+        expectPath: String, expectedParams: HashMap<String, String>, handler: Int64): Bool {
+        if ((expectPath != "" && !matched) || (expectPath != "" && ri.pattern != expectPath)) {
             @Fail("not match for ${path}, expected ${expectPath}, acutual=${ri.pattern}")
-            return
-        } else if (expectPath == "" && node.isSome()) {
+            return false
+        } else if (expectPath == "" && matched) {
             @Fail("expected no match for ${path} but got with params ${expectedParams}")
-            return
+            return false
         }
-
-        if (node.isNone()) {
-            return
+        if (!matched) {
+            return false
         }
-
         if (ri.handler.isNone()) {
             @Fail("path ${path} returned node without handler")
-            return
-        } else {
-            if (handler != ri.handler.getOrThrow()) {
-                @Fail("not math handler for path ${path}, expected ${handler}, actual=${ri.handler.getOrThrow()}")
-            }
+            return false
         }
+        if (handler != ri.handler.getOrThrow()) {
+            @Fail("not math handler for path ${path}, expected ${handler}, actual=${ri.handler.getOrThrow()}")
+        }
+        return true
+    }
 
+    /**
+     * 辅助函数：校验路由参数的键、值及数量
+     */
+    private func assertRouteParams(ri: RouteInfo<Int64>, path: String,
+        expectedParams: HashMap<String, String>) {
         if (expectedParams.isEmpty()) {
             if (!ri.routeParamKeys.isEmpty()) {
                 @Fail("Path ${path} expected no parameters, saw ${ri.routeParamKeys}")
             }
-        } else {
-            if (expectedParams.size != ri.routeParamKeys.size) {
-                @Fail("Got ${ri.routeParamKeys.size} params back but node specifies ${expectedParams.size}")
+            return
+        }
+        if (expectedParams.size != ri.routeParamKeys.size) {
+            @Fail("Got ${ri.routeParamKeys.size} params back but node specifies ${expectedParams.size}")
+        }
+        if (ri.routeParamKeys.size != ri.routeParamValues.size) {
+            @Fail("Got ${ri.routeParamKeys.size} params back but value specifies ${ri.routeParamValues.size}")
+        }
+        let xparams = HashMap<String, String>()
+        for (i in 0..ri.routeParamKeys.size) {
+            xparams.add(ri.routeParamKeys[i], ri.routeParamValues[i])
+        }
+        for ((k, v) in expectedParams) {
+            let e = xparams.get(k)
+            if (e.isNone()) {
+                @Fail("Path ${path} matched without key ${k}")
+            } else if (e.getOrThrow() != v) {
+                @Fail("Path ${path} expected param ${k} to be ${v}, saw ${e.getOrThrow()}")
             }
+            xparams.remove(k)
+        }
+        for ((k, v) in xparams) {
+            @Fail("Path ${path} returned unexpected param ${k}=${v}")
+        }
+    }
 
-            if (ri.routeParamKeys.size != ri.routeParamValues.size) {
-                @Fail("Got ${ri.routeParamKeys.size} params back but value specifies ${ri.routeParamValues.size}")
-            }
-
-            let xparams = HashMap<String, String>()
-            for (i in 0..ri.routeParamKeys.size) {
-                xparams.add(ri.routeParamKeys[i], ri.routeParamValues[i])
-            }
-
-            for ((k, v) in expectedParams) {
-                let e = xparams.get(k)
-                if (e.isNone()) {
-                    @Fail("Path ${path} matched without key ${k}")
-                } else if (e.getOrThrow() != v) {
-                    @Fail("Path ${path} expected param ${k} to be ${v}, saw ${e.getOrThrow()}")
-                }
-                xparams.remove(k)
-            }
-            for ((k, v) in xparams) {
-                @Fail("Path ${path} returned unexpected param ${k}=${v}")
-            }
+    /**
+     * 辅助函数：查找路由并校验其模式、处理器与参数
+     */
+    private func testPath(tree: TreeNode<Int64>, path: String, expectPath: String,
+        expectedParams: HashMap<String, String>, handler!: Int64 = 1) {
+        let ri: RouteInfo<Int64> = RouteInfo()
+        let node = tree.findRouteHandler(ri, "GET", path)
+        if (assertRouteMatched(ri, node.isSome(), path, expectPath, expectedParams, handler)) {
+            assertRouteParams(ri, path, expectedParams)
         }
     }
 
@@ -88,6 +102,15 @@ public class TreeNodeTestCaseSuit {
      */
     @TestCase
     public func testTree() {
+        let node = buildTreeForTest()
+        println(node.dumpTree())
+        assertTreePaths(node)
+    }
+
+    /**
+     * 构建树形路由基本功能测试使用的路由树
+     */
+    private func buildTreeForTest(): TreeNode<Int64> {
         let node = TreeNode<Int64>(NT_STATIC, b'\0', "")
         addPath(node, "/", 1)
         addPath(node, "/favicon.ico", 1)
@@ -132,9 +155,13 @@ public class TreeNodeTestCaseSuit {
 
         addPath(node, "/hubs/{hubID}/*", 1)
         addPath(node, "/hubs/{hubID}/users", 1)
+        return node
+    }
 
-        println(node.dumpTree())
-
+    /**
+     * 校验树形路由基本功能测试的全部路径
+     */
+    private func assertTreePaths(node: TreeNode<Int64>) {
         testPath(node, "/", "/", HashMap(), handler: 1)
         testPath(node, "/favicon.ico", "/favicon.ico", HashMap(), handler: 1)
 
@@ -181,6 +208,15 @@ public class TreeNodeTestCaseSuit {
      */
     @TestCase
     public func testTreeMoar() {
+        let node = buildTreeForTestMoar()
+        println(node.dumpTree())
+        assertTreePathsMoar(node)
+    }
+
+    /**
+     * 构建树形路由高级功能测试使用的路由树
+     */
+    private func buildTreeForTestMoar(): TreeNode<Int64> {
         let node = TreeNode<Int64>(NT_STATIC, b'\0', "")
 
         addPath(node, "/articlefun", 5)
@@ -205,9 +241,13 @@ public class TreeNodeTestCaseSuit {
         addPath(node, "/users/{id}", 1)
         addPath(node, "/users/{id}/settings/{key}", 1)
         addPath(node, "/users/{id}/settings/*", 1)
+        return node
+    }
 
-        println(node.dumpTree())
-
+    /**
+     * 校验树形路由高级功能测试的全部路径
+     */
+    private func assertTreePathsMoar(node: TreeNode<Int64>) {
         testPath(node, "/articles/search", "/articles/search", HashMap(), handler: 1)
         testPath(node, "/articlefun", "/articlefun", HashMap(), handler: 5)
         testPath(node, "/articles/123", "/articles/{id}", HashMap([("id", "123")]), handler: 1)

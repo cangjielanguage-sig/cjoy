@@ -245,34 +245,33 @@ public class DefaultOAuth2Manager <: OAuth2Manager {
     }
 
     /**
-     * 生成访问令牌
+     * 校验客户端密钥，优先使用自定义验证器，否则进行常量时间比较
      *
-     * @param gt 授权类型
-     * @param request 令牌生成请求
-     * @return 令牌信息
-     * @throws OAuthException 如果生成失败
+     * @param client 客户端信息
+     * @param secret 请求携带的客户端密钥
+     * @throws OAuthException 密钥无效时抛出
      */
-    public func generateAccessToken(gt: GrantType, request: TokenGenerateRequest): TokenInfo {
-        let client = getClient(request.clientId)
+    private func validateClientSecret(client: ClientInfo, secret: String): Unit {
         if (let Some(verifier) <- _clientPasswordVerifier) {
-            if (!verifier.verifyPassword(client, request.clientSecret)) {
+            if (!verifier.verifyPassword(client, secret)) {
                 @JoyLogError("[OAuth2] verify password failed")
                 throw OAuthException(OAuthErrors.INVALID_CLIENT)
             }
-        } else if (client.secret != "" && !constantTimeEqual(request.clientSecret, client.secret)) {
+        } else if (client.secret != "" && !constantTimeEqual(secret, client.secret)) {
             @JoyLogError("[OAuth2] invalid client, client secret is invalid")
             throw OAuthException(OAuthErrors.INVALID_CLIENT)
         }
+    }
 
-        if (request.redirectURI != "") {
-            _validateURIFunc(client.domain, request.redirectURI)
-        }
-
-        if (gt == OAuthConsts.GRANT_TYPE_CLIENT_CREDENTIALS && client.isPublic) {
-            @JoyLogError("[OAuth2] invalid client, client is public but grant type is client_credentials")
-            throw OAuthException(OAuthErrors.INVALID_CLIENT)
-        }
-
+    /**
+     * 处理授权码兑换，回填请求信息并返回授权码携带的扩展字段
+     *
+     * @param gt 授权类型
+     * @param request 令牌生成请求
+     * @return 扩展字段集合
+     * @throws OAuthException 授权码无效时抛出
+     */
+    private func applyAuthorizationCode(gt: GrantType, request: TokenGenerateRequest): HashMap<String, String> {
         var extension = HashMap<String, String>()
         match (gt) {
             case "authorization_code" =>
@@ -285,6 +284,31 @@ public class DefaultOAuth2Manager <: OAuth2Manager {
                 extension = token.extension
             case _ => ()
         }
+        extension
+    }
+
+    /**
+     * 生成访问令牌
+     *
+     * @param gt 授权类型
+     * @param request 令牌生成请求
+     * @return 令牌信息
+     * @throws OAuthException 如果生成失败
+     */
+    public func generateAccessToken(gt: GrantType, request: TokenGenerateRequest): TokenInfo {
+        let client = getClient(request.clientId)
+        validateClientSecret(client, request.clientSecret)
+
+        if (request.redirectURI != "") {
+            _validateURIFunc(client.domain, request.redirectURI)
+        }
+
+        if (gt == OAuthConsts.GRANT_TYPE_CLIENT_CREDENTIALS && client.isPublic) {
+            @JoyLogError("[OAuth2] invalid client, client is public but grant type is client_credentials")
+            throw OAuthException(OAuthErrors.INVALID_CLIENT)
+        }
+
+        let extension = applyAuthorizationCode(gt, request)
 
         let createAt = DateTime.now()
         let token = TokenInfo(clientId: request.clientId, userId: request.userId, redirectURI: request.redirectURI,
