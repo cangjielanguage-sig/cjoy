@@ -10,7 +10,7 @@
 
 public package cjoy.mcp.client
 
-import std.collection.HashMap
+import std.collection.{HashMap, ArrayList}
 import std.io.{ByteBuffer, StringReader}
 import stdx.net.http.{Client, ClientBuilder, HttpRequestBuilder}
 import cjoy.mcp.api.*
@@ -30,6 +30,25 @@ class McpStreamableClientTransport <: McpClientTransport {
     private var _consumer: ?(ByteBuffer) -> Unit = None
     private var _callback: ?() -> Unit = None
     private var _isClosed: Bool = false
+    private var _protocolVersion: String = McpConsts.LASTEST_PROTOCOL_VERSION
+
+    /**
+     * 当前请求携带的协议版本
+     */
+    prop protocolVersion: String {
+        get() {
+            _protocolVersion
+        }
+    }
+
+    /**
+     * 设置初始化协商后的协议版本
+     *
+     * @param version 协商后的协议版本
+     */
+    public func setProtocolVersion(version: String): Unit {
+        _protocolVersion = version
+    }
 
     init(url: String) {
         _url = url
@@ -48,7 +67,7 @@ class McpStreamableClientTransport <: McpClientTransport {
         let builder = HttpRequestBuilder().url(_url).method("POST")
             .header("Content-Type", "application/json")
             .header("Accept", "application/json, text/event-stream")
-            .header(McpConsts.HEADER_PROTOCOL_VERSION, McpConsts.LASTEST_PROTOCOL_VERSION)
+            .header(McpConsts.HEADER_PROTOCOL_VERSION, _protocolVersion)
             .body(message.bytes())
         if (let Some(id) <- _sessionId) {
             builder.header(McpConsts.HEADER_MCP_SESSION_ID, id)
@@ -78,21 +97,10 @@ class McpStreamableClientTransport <: McpClientTransport {
         let consumer = _consumer.getOrThrow()
         if (contentType.toAsciiLower().contains("text/event-stream")) {
             // SSE 响应：逐条提取 data 行
-            for (block in body.split("\n\n")) {
-                var data = StringBuilder()
-                for (line in block.split("\n")) {
-                    if (line.startsWith("data:")) {
-                        if (data.size > 0) {
-                            data.append("\n")
-                        }
-                        data.append(line.trimStart("data:").trimAscii())
-                    }
-                }
-                if (data.size > 0) {
-                    let buffer = ByteBuffer()
-                    buffer.write(data.toString().toArray())
-                    consumer(buffer)
-                }
+            for (text in parseSseDataLines(body)) {
+                let buffer = ByteBuffer()
+                buffer.write(text.toArray())
+                consumer(buffer)
             }
         } else {
             let buffer = ByteBuffer()
@@ -112,4 +120,35 @@ class McpStreamableClientTransport <: McpClientTransport {
     public func isClosed(): Bool {
         _isClosed
     }
+}
+
+/**
+ * 解析 SSE 响应体，按事件提取 data 字段并合并为消息文本
+ *
+ * @param body SSE 响应体
+ * @return 事件消息文本列表
+ */
+func parseSseDataLines(body: String): Array<String> {
+    var messages = ArrayList<String>()
+    for (block in body.split("\n\n")) {
+        var data = StringBuilder()
+        for (line in block.split("\n")) {
+            if (line.startsWith("data:")) {
+                if (data.size > 0) {
+                    data.append("\n")
+                }
+                // 不能使用 trimStart(String)：它按字符集移除字符，会错误吞掉重复字符
+                var value = line["data:".size..]
+                if (value.startsWith(" ")) {
+                    // SSE 规范规定冒号后最多移除一个空格
+                    value = value[1..]
+                }
+                data.append(value)
+            }
+        }
+        if (data.size > 0) {
+            messages.add(data.toString())
+        }
+    }
+    messages.toArray()
 }

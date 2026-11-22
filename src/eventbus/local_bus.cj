@@ -56,12 +56,21 @@ public class LocalEventBus <: EventBus {
         if (_inited.compareAndSwap(false, true)) {
             for (_ in 0.._consumerNum) {
                 let future = spawn {
-                    while (!Thread.currentThread.hasPendingCancellation) {
-                        if (let Some(evt) <- _queue.remove(Duration.millisecond)) {
-                            fireOneEvent(MapContext(), evt)
+                    try {
+                        while (!Thread.currentThread.hasPendingCancellation) {
+                            if (let Some(evt) <- _queue.remove(Duration.millisecond)) {
+                                try {
+                                    fireOneEvent(MapContext(), evt)
+                                } catch (e: Exception) {
+                                    // 单个事件处理失败不能终止消费者线程
+                                    @JoyLogWarn("[EventBus] fire async event failed, message=${e.message}")
+                                }
+                            }
                         }
+                    } finally {
+                        // 无论正常退出还是发生异常，都要递减计数器，避免 closeAndWait 永久等待
+                        _waitCounter.dec()
                     }
-                    _waitCounter.dec()
                 }
                 _consumers.add(future)
             }
@@ -144,6 +153,14 @@ public class LocalEventBus <: EventBus {
  * @throws EventBusException
  */
 private func checkPattern(pattern: String, name: String): Unit {
+    // 通配符必须独占一个节点：只接受 "*" 或 "**"，
+    // 拒绝 "***"、"a*b" 之类的畸形写法
+    for (node in pattern.split(".")) {
+        if (node.contains("*") && node != EventConsts.ANY_NODE && node != EventConsts.ALL_NODE) {
+            throw EventBusException(
+                "invalid pattern ${pattern} in subsriber ${name}, only support * or ** as a whole node")
+        }
+    }
     if (let Some(pos) <- pattern.indexOf(EventConsts.ALL_NODE)) {
         if (pattern.count(EventConsts.ALL_NODE) != 1 || (pos != 0 && pos != pattern.size - 2)) {
             throw EventBusException(
@@ -163,7 +180,8 @@ private func checkPattern(pattern: String, name: String): Unit {
 
 private func matchNode(pattern: String, name: String): Bool {
     if (pattern == EventConsts.ANY_NODE) {
-        return true
+        // "*" 只匹配一段非 "." 的内容，不能跨节点匹配
+        return !name.contains('.')
     }
 
     // 以"**"开头，或结尾

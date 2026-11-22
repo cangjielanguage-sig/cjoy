@@ -23,10 +23,12 @@ import cjoy.utils.secureRandStr
  * 跟踪最后访问时间以便过期处理，并支持失效操作
  */
 public abstract class AbstractSession <: JoySession {
-    let _sid: String
+    var _sid: String
     let _data: ConcurrentHashMap<String, Any> = ConcurrentHashMap()
     var _lastAccessTime: DateTime = DateTime.now()
     var _invalidated: Bool = false
+    // 生成新会话 ID 时使用的随机字节数，由存储按配置注入
+    var _idLen: Int32 = 16
 
     /**
      * 创建新会话
@@ -102,6 +104,55 @@ public abstract class AbstractSession <: JoySession {
         _invalidated = true
     }
 
+    /**
+     * 重新生成会话 ID（会话固定攻击防护）
+     *
+     * 使用安全随机数生成新 ID，先迁移本会话对象并清理旧 ID 对应的持久化数据，
+     * 再通知存储更新索引；会话数据、最后访问时间等属性保持不变。
+     * 仅在应用显式调用时执行（如登录成功后），不会在每次请求自动轮换。
+     */
+    public open func regenerateId(): Unit {
+        if (_invalidated) {
+            return
+        }
+        let oldSid = _sid
+        let newSid = secureRandStr(_idLen)
+        rekey(newSid)
+        if (let Some(storage) <- sessionStorage()) {
+            storage.renew(oldSid, newSid)
+        }
+    }
+
+    /**
+     * 返回会话所属的存储，供 ID 轮换使用
+     *
+     * @return 会话存储实例，独立创建的会话返回 None
+     */
+    protected open func sessionStorage(): ?JoySessionStorage {
+        None
+    }
+
+    /**
+     * 在会话对象上更新 ID 并迁移持久化数据（子类可重写）
+     *
+     * @param newSid 新会话 ID
+     */
+    protected open func rekey(newSid: String): Unit {
+        _sid = newSid
+    }
+
+    /**
+     * 设置生成新会话 ID 时使用的随机字节数
+     *
+     * @param idLen 随机字节数
+     */
+    internal func setIdLen(idLen: Int32): Unit {
+        // 防止配置异常导致生成空 ID
+        if (idLen > 0) {
+            _idLen = idLen
+        }
+    }
+
     func updateAccessTime() {
         _lastAccessTime = DateTime.now()
     }
@@ -164,12 +215,14 @@ public abstract class AbstractSessionStorage <: JoySessionStorage {
                     s = loadSession(sid)
                 }
                 if (let Some(ss) <- s) {
+                    ss.setIdLen(idLen)
                     _sessions.add(ss.id, ss)
                     return ss
                 } else {
                     // 不存在时应创建新的会话 ID
                     let newSid = secureRandStr(idLen)
                     let ns = createSession(newSid)
+                    ns.setIdLen(idLen)
                     _sessions.add(newSid, ns)
                     return ns
                 }
@@ -177,8 +230,26 @@ public abstract class AbstractSessionStorage <: JoySessionStorage {
         }
 
         let session = s.getOrThrow()
+        session.setIdLen(idLen)
         session.updateAccessTime()
         session
+    }
+
+    /**
+     * 更换存储中的会话 ID
+     *
+     * 仅迁移内存索引的键，会话对象的数据和属性由会话自身负责迁移，
+     * 持久化数据的迁移由具体会话实现的 rekey 完成。
+     *
+     * @param sid 旧会话 ID
+     * @param newSid 新会话 ID
+     */
+    public open func renew(sid: String, newSid: String): Unit {
+        synchronized(_lock) {
+            if (let Some(s) <- _sessions.remove(sid)) {
+                _sessions.add(newSid, s)
+            }
+        }
     }
 
     /**

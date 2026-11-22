@@ -33,6 +33,15 @@ class MemorySession <: AbstractSession {
         super.invalidate()
         _storage.delete(_sid)
     }
+
+    /**
+     * 返回当前会话所属的存储
+     *
+     * @return 会话存储实例
+     */
+    protected override func sessionStorage(): ?JoySessionStorage {
+        Some(_storage)
+    }
 }
 
 /**

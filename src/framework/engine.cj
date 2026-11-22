@@ -11,6 +11,7 @@
 package cjoy.framework
 
 import std.collection.concurrent.ConcurrentHashMap
+import std.sync.Mutex
 import std.fs.{File, OpenMode}
 import std.io.{readToEnd}
 import stdx.net.tls.TlsServerConfig
@@ -56,6 +57,8 @@ public class JoyConfig {
  */
 public class Joy {
     private static let _INSTANCES: ConcurrentHashMap<String, Joy> = ConcurrentHashMap()
+    // 用于保证默认实例的检查与创建是原子操作
+    private static let _DEFAULT_MUTEX: Mutex = Mutex()
     private var _server: ?Server = None
     private let _services: ServiceContainer = ServiceContainer()
 
@@ -86,12 +89,15 @@ public class Joy {
      * @return 默认的 Joy 引擎实例
      */
     public static func default(): Joy {
-        // ~_~，糟糕的 SDK API，map 中没有 computeIfAbsent 函数
-        // 函数不是原子的
-        if (_INSTANCES.contains("default")) {
-            return _INSTANCES.get("default").getOrThrow()
+        // ~_~，糟糕的 SDK API，map 中没有 computeIfAbsent 函数。
+        // contains + create 不是原子的，这里加锁保证并发调用时只有一个线程创建默认实例
+        synchronized(_DEFAULT_MUTEX) {
+            if (_INSTANCES.contains("default")) {
+                _INSTANCES.get("default").getOrThrow()
+            } else {
+                create()
+            }
         }
-        return create()
     }
 
     /**

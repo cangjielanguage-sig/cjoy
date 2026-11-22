@@ -54,10 +54,10 @@ public class JoyHttpClientService <: JoyHttpClient & Resource {
      * 使用给定基础 URL 创建 HTTP 客户端服务
      *
      * @param url 基础 URL
-     * @param verify 是否验证 SSL 证书
+     * @param verify 是否验证 SSL 证书，默认验证；如需跳过验证可显式传入 false
      * @param budilerFn 可选的客户端构建器函数
      */
-    public init(url: String, verify!: Bool = false,
+    public init(url: String, verify!: Bool = true,
         budilerFn!: (url: String, verify: Bool) -> ClientBuilder = defaultNoVerifyHttpCert) {
         _url = url.trimEnd("/")
         _client = budilerFn(url, verify).build()

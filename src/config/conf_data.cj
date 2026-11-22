@@ -212,7 +212,9 @@ func getStringValue(val: ?Any): ?String {
 }
 
 class ResolveHelp {
-    ResolveHelp(let cfg: Config) {}
+    // 原始值访问器：只返回未经占位符展开的值，避免解析过程重新进入 getValue
+    // 导致深度计数被重置（循环引用无法被检测，最终栈溢出）
+    ResolveHelp(let rawGet: (String) -> ?String) {}
 
     /**
      * 解释配置表达式，如${a.b.c:default}，或者${HOME:/home/xiao}，HOME从环境变量获取
@@ -274,9 +276,11 @@ class ResolveHelp {
             defVal = key[start + 1..]
         }
 
-        let val = cfg.getValue(rk, defVal)
+        // 取原始值而非再次调用 Config.getValue：所有占位符都在当前 ResolveHelp
+        // 内递归展开，depth 在整条引用链上持续累加，循环引用会被 depth > 10 捕获
+        let val = rawGet(rk) ?? defVal
         if (val == "\${${rk}}" || val.startsWith("\${${rk}:")) {
-            // 循环引用
+            // 直接自引用
             throw ConfigException("the config express is invalid, circular reference, ${key}")
         }
         if (val != "//@@//") {

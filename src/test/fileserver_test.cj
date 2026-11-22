@@ -14,19 +14,32 @@ import std.unittest.testmacro.*
 import stdx.net.http.*
 import cjoy.*
 import std.convert.*
+import std.fs.{Path, Directory, File, OpenMode, removeIfExists}
 
 @Test
 public class FileServerTestCaseSuit {
     var _instance: ?Joy = None
     var _client = ClientBuilder().build()
+    // 用于 Range 回归测试的临时目录（外层套件统一清理）
+    private let _rangeBase = Path("./test_tmp_fs_range_regression")
 
     @BeforeAll
     func setup() {
+        // 构造回归测试所需的大文件与空文件
+        removeIfExists(_rangeBase, recursive: true)
+        Directory.create(_rangeBase, recursive: true)
+        let big = File(_rangeBase.join("range.bin"), OpenMode.Write)
+        big.write(Array<Byte>(4096, repeat: 0x41))
+        big.close()
+        let empty = File(_rangeBase.join("empty.txt"), OpenMode.Write)
+        empty.close()
+
         spawn {
             let joy = Joy.default()
             let router = joy.router
             router.staticFile("/static/logo.png", "./doc/imgs/logo.png")
             router.staticFs("/static", "./doc")
+            router.staticFs("/fix", _rangeBase.toString())
             _instance = joy
             joy.run("127.0.0.1", 18882)
         }
@@ -36,6 +49,7 @@ public class FileServerTestCaseSuit {
     @AfterAll
     func tearDown() {
         _instance?.shutdown()
+        removeIfExists(_rangeBase, recursive: true)
     }
 
     @AfterEach
@@ -460,6 +474,56 @@ public class FileServerTestCaseSuit {
         @Assert(rsp.status, 200)
         @Assert(rsp.headers.getFirst("Content-Range").isNone(), true)
         drain(rsp)
+    }
+
+    /**
+     * 修复 3：空文件收到 Range 请求时应返回 200 与空响应体，而不是 416
+     */
+    @TestCase
+    public func testEmptyFileWithRangeReturnsOK() {
+        let req = HttpRequestBuilder()
+            .url("http://127.0.0.1:18882/fix/empty.txt")
+            .header("Range", "bytes=0-")
+            .build()
+        let rsp = _client.send(req)
+        @Assert(rsp.status, 200)
+        let buf = Array<Byte>(128, repeat: 0)
+        @Assert(rsp.body.read(buf), 0)
+        drain(rsp)
+    }
+
+    /**
+     * 修复 2：多范围 HEAD 响应必须返回与 GET 相同的头，且 Content-Length 一致
+     */
+    @TestCase
+    public func testMultiRangeHeadReturnsSameHeadersAsGet() {
+        let url = "http://127.0.0.1:18882/fix/range.bin"
+
+        let getReq = HttpRequestBuilder()
+            .url(url)
+            .header("Range", "bytes=0-9,20-29")
+            .build()
+        let getRsp = _client.send(getReq)
+        @Assert(getRsp.status, 206)
+        let getLen = getRsp.headers.getFirst("Content-Length").getOrThrow()
+        drain(getRsp)
+
+        let headReq = HttpRequestBuilder()
+            .url(url)
+            .head()
+            .header("Range", "bytes=0-9,20-29")
+            .build()
+        let headClient = ClientBuilder().build()
+        let headRsp = headClient.send(headReq)
+        @Assert(headRsp.status, 206)
+        @Assert(headRsp.headers.getFirst("Accept-Ranges"), "bytes")
+        let contentType = headRsp.headers.getFirst("Content-Type").getOrThrow()
+        @Assert(contentType.contains("multipart/byteranges"), true)
+        @Assert(contentType.contains("boundary="), true)
+        let headLen = headRsp.headers.getFirst("Content-Length").getOrThrow()
+        @Assert(headLen, getLen)
+        drain(headRsp)
+        headClient.close()
     }
 
     private func drain(rsp: HttpResponse): Unit {

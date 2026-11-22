@@ -14,6 +14,54 @@ import stdx.net.http.HttpStatusCode
 import cjoy.{JoyMiddlewareHandler, JoyRequestHandlerChain, JoyContext, JoyHttpConsts}
 
 /**
+ * 规范化 Host：仅剥离真正表示端口的后缀，IPv6 字面量保留到 ']'
+ *
+ * @param value 原始 Host 字符串
+ * @return 规范化后的小写 Host
+ */
+func normalizeHost(value: String): String {
+    let h = value.trimAscii().toAsciiLower()
+    if (h.startsWith("[")) {
+        // IPv6 字面量内的冒号不是端口分隔符，仅忽略 ']' 之后的可选端口
+        if (let Some(pos) <- h.indexOf(b']')) {
+            return h[..(pos + 1)]
+        }
+        return h
+    }
+    if (let Some(pos) <- h.lastIndexOf(b':')) {
+        let port = h[(pos + 1)..]
+        var isPort = port.size > 0
+        for (b in port.toArray()) {
+            if (b < b'0' || b > b'9') {
+                isPort = false
+                break
+            }
+        }
+        if (isPort) {
+            return h[..pos]
+        }
+    }
+    h
+}
+
+/**
+ * 判断请求 Host 是否在允许列表中，列表项与请求 Host 使用相同规则规范化
+ *
+ * @param hostHeader 请求 Host 头
+ * @param allowedHosts 允许的主机名列表
+ * @return 允许返回 true，否则返回 false
+ */
+func isHostAllowed(hostHeader: String, allowedHosts: Array<String>): Bool {
+    let host = normalizeHost(hostHeader)
+    for (h in allowedHosts) {
+        if (normalizeHost(h) == host) {
+            return true
+        }
+    }
+    false
+}
+
+/**
  * 设置安全 HTTP 头部的安全中间件
  */
 public class Security <: JoyMiddlewareHandler {
@@ -104,15 +152,6 @@ public class Security <: JoyMiddlewareHandler {
 
         // 普通 HTTP/1.1 请求的 URL 由 request-target 构造，不含 host，必须从 Host 头读取
         let hostHeader = ctx.getHeader(JoyHttpConsts.HEADER_HOST) ?? return false
-        var host = hostHeader.trimAscii().toAsciiLower()
-        if (let Some(pos) <- host.lastIndexOf(b':')) {
-            host = host[..pos]
-        }
-        for (h in allowedHosts) {
-            if (h.trimAscii().toAsciiLower() == host) {
-                return true
-            }
-        }
-        return false
+        return isHostAllowed(hostHeader, allowedHosts)
     }
 }

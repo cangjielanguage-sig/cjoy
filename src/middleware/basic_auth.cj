@@ -15,6 +15,24 @@ import stdx.net.http.HttpStatusCode
 import cjoy.{JoyMiddlewareHandler, JoyRequestHandlerChain, JoyContext, JoyHttpConsts}
 import cjoy.log.macros.*
 
+/**
+ * 常量时间比较两个字符串，避免通过比较耗时逐字节推断内容
+ *
+ * @param a 待比较的字符串
+ * @param b 待比较的字符串
+ * @return 内容相同返回 true，否则返回 false
+ */
+func constantTimeEqual(a: String, b: String): Bool {
+    let x = a.toArray()
+    let y = b.toArray()
+    var diff: Int64 = Int64(x.size ^ y.size)
+    let n = if (x.size < y.size) { x.size } else { y.size }
+    for (i in 0..n) {
+        diff |= Int64(x[i] ^ y[i])
+    }
+    diff == 0
+}
+
  /**
  * 用于过滤是否需要基本认证的函数类型
  */
@@ -62,7 +80,7 @@ public class BasicAuth <: JoyMiddlewareHandler {
             return
         }
 
-        if (opwd.getOrThrow() != pwd) {
+        if (!constantTimeEqual(opwd.getOrThrow(), pwd)) {
             basicAuthFailed(ctx)
             return
         }

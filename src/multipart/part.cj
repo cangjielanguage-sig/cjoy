@@ -13,6 +13,7 @@ package cjoy.multipart
 import std.collection.HashMap
 import std.fs.File
 import std.io.{ByteBuffer}
+import std.sync.AtomicInt64
 import stdx.net.http.HttpHeaders
 
 /**
@@ -28,8 +29,17 @@ public class JoyMultiPart {
     private var _nextState: ParseState = PS_HEADER
     private var _headerNum: Int = 0
 
+    // 每个 part 的唯一标识，用于区分同名的多个 part
+    let id: Int
+    // 使用原子计数保证并发请求下 id 不重复
+    private static let _nextId = AtomicInt64(0)
+
     var _memoryHandler: ?JoyMemoryMultiPartHandler = None
     var _diskHandler: ?JoyDiskMultiPartHandler = None
+
+    public init() {
+        id = JoyMultiPart._nextId.fetchAdd(1)
+    }
 
     /**
      * 从部分获取特定头信息的值
@@ -90,7 +100,7 @@ public class JoyMultiPart {
      */
     public prop text: ?String {
         get() {
-            _memoryHandler?.getContent(this.name).map({bb => String.fromUtf8(bb.bytes())}) ?? None
+            _memoryHandler?.getContentById(this.id).map({bb => String.fromUtf8(bb.bytes())}) ?? None
         }
     }
 
@@ -101,7 +111,7 @@ public class JoyMultiPart {
      */
     public prop file: ?File {
         get() {
-            _diskHandler?.getFile(this.name) ?? None
+            _diskHandler?.getFileById(this.id) ?? None
         }
     }
 
@@ -112,7 +122,7 @@ public class JoyMultiPart {
      */
     public prop fileContent: ?ByteBuffer {
         get() {
-            _memoryHandler?.getContent(this.name) ?? None
+            _memoryHandler?.getContentById(this.id) ?? None
         }
     }
 
@@ -208,10 +218,8 @@ public class JoyMultiPart {
     }
 
     private func readHeaderKey(line: Array<Byte>): Array<Byte> {
+        // 头键长度不设武断上限；整行长度已由 BufferReader.readUntil 的 maxSize 限制
         for (i in 0..line.size) {
-            if (i > 30) {
-                return []
-            }
             if (line[i] == b':') {
                 return line[0..i]
             }

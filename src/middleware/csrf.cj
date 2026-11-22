@@ -179,7 +179,7 @@ public class CsrfProtect <: JoyMiddlewareHandler {
             return
         }
 
-        if (tokenize(_secret, salt.getOrThrow()) != token) {
+        if (!constantTimeEqual(tokenize(_secret, salt.getOrThrow()), token)) {
             @JoyLogError("[CSRF] invalid token")
             _errorHandler.handle(ctx)
             return

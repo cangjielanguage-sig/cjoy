@@ -378,6 +378,19 @@ public class TreeNode<T> {
                     continue
                 }
             } else if (nt == NT_REGEXP && p == 0) {
+                // 正则节点的分隔符位于开头，参数值为空；
+                // 仅当该正则本身接受空串时才尝试用空值继续匹配后续节点
+                let acceptsEmpty = xn._regex.map({re => re.matches("")}) ?? false
+                if (acceptsEmpty) {
+                    let prevlen = ri.routeParamValues.size
+                    ri.routeParamValues.add("")
+                    let fin = findRouteByMethod(ri, xn, method, xsearch)
+                    if (fin.isSome()) {
+                        return (fin, xsearch, true)
+                    }
+                    // 该分支没有匹配到处理器，恢复已记录的参数后继续尝试下一个节点
+                    ri.routeParamValues = ri.routeParamValues[0..prevlen]
+                }
                 continue
             }
 
@@ -404,7 +417,7 @@ public class TreeNode<T> {
             xsearch = search
         }
 
-        ri.routeParamValues.add("")
+        // 未找到真正匹配的分支，不添加空参数，由调用方跳过后续回退匹配
         return (ret, xsearch, false)
     }
 
@@ -485,7 +498,12 @@ public class TreeNode<T> {
                 }
                 var ret = false
                 (node, xsearch, ret) = findParamOrRegexRoute(ri, nds, nt, search, method)
-                if (node.isSome() && ret) {
+                if (!ret) {
+                    // 参数/正则节点没有真正匹配（例如正则不接受空值），
+                    // 跳过下面的回退匹配，继续尝试下一种节点类型
+                    continue
+                }
+                if (node.isSome()) {
                     return node
                 }
             } else {

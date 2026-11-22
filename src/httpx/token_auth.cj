@@ -16,8 +16,25 @@ import cjoy.context.Context
  * 基于令牌的认证 HTTP 客户端
  */
 public class TokenAuthClient <: JoyHttpClient {
+    /**
+     * 创建基于令牌的认证客户端
+     *
+     * @param http 底层 HTTP 客户端
+     * @param token 认证令牌
+     * @param position 令牌位置，格式为 "<source>:<name>"，目前仅支持 "header:<name>"
+     * @param authSchema 认证方案名，为空则不加方案前缀
+     * @throws IllegalArgumentException 如果位置格式无效或来源不受支持
+     */
     public TokenAuthClient(let http: JoyHttpClient, let token!: String, let position!: String = "header:Authorization",
         let authSchema!: String = "Bearer") {
+        // 构造时校验令牌位置，避免不受支持的来源在发送时静默丢弃令牌
+        let sn = position.split(":")
+        if (sn.size != 2) {
+            throw IllegalArgumentException("position format must be <source>:<name>")
+        }
+        if (sn[0] != "header") {
+            throw IllegalArgumentException("unsupported token source: ${sn[0]}, only header is supported")
+        }
     }
 
     /**
@@ -33,7 +50,7 @@ public class TokenAuthClient <: JoyHttpClient {
     }
 
     /**
-     * @throws IllegalArgumentException 如果位置格式无效
+     * @throws IllegalArgumentException 如果位置格式无效或来源不受支持
      */
     private func createFunc(token: String, position: String, authSchema: String): (request: JoyHttpRequest) -> Unit {
         let sn = position.split(":")
@@ -49,7 +66,7 @@ public class TokenAuthClient <: JoyHttpClient {
                     } else {
                         request.header(sn[1], "${authSchema} ${token}")
                     }
-                case _ => ()
+                case _ => throw IllegalArgumentException("unsupported token source: ${sn[0]}, only header is supported")
             }
         }
     }

@@ -228,12 +228,12 @@ extend CodeChallengeMethod {
      */
     public func validate(cc: String, ver: String): Bool {
         match (this) {
-            case "plain" => cc == ver
+            case "plain" => constantTimeEqual(cc, ver)
             case "S256" =>
                 let bs = digest(SHA256(), ver.toArray())
                 let a = rawBase64URLEncode(bs)
                 let b = cc.trimEnd("=")
-                a == b
+                constantTimeEqual(a, b)
             case _ => false
         }
     }

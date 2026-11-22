@@ -13,6 +13,7 @@ package cjoy.eventbus
 import std.collection.{ArrayList, map, collectArrayList}
 import std.sort.sort
 import std.sync.Mutex
+import cjoy.log.macros.*
 
 class EventSubscriberItem {
     EventSubscriberItem(let name: String, let subcriber: EventSubscriber, let priority: Int) {}
@@ -52,7 +53,14 @@ class EventSubscriberGroup {
             _items |> map {it => it.subcriber} |> collectArrayList
         }
         for (it in subscribers) {
-            if (fn(it)) {
+            // 单个订阅者抛出异常不应中断其余订阅者的处理
+            let abort = try {
+                fn(it)
+            } catch (e: Exception) {
+                @JoyLogWarn("[EventBus] subscriber handle event failed, message=${e.message}")
+                false
+            }
+            if (abort) {
                 return
             }
         }

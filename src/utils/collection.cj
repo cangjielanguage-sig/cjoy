@@ -247,6 +247,7 @@ protected class TimeoutCache<K, V> where K <: Hashable & Equatable<K> {
         _expireTime = expireTime
         _timeoutFn = timeoutFn
         let tmap = _map
+        let onTimeout = _timeoutFn
         _future = spawn {
             while (true) {
                 if (Thread.currentThread.hasPendingCancellation) {
@@ -256,8 +257,11 @@ protected class TimeoutCache<K, V> where K <: Hashable & Equatable<K> {
                 let iter = tmap.iterator()
                 let now = DateTime.now()
                 while (let Some((k, v)) <- iter.next()) {
-                    if (v.addTime + expireTime > now) {
+                    // 只在条目真正过期时清理；清理的同时调用超时回调通知调用方
+                    if (v.addTime + expireTime <= now) {
                         tmap.remove(k)
+                        // 回调原本从未被调用，这里补上，使过期事件可被上层感知
+                        onTimeout(k, v.item)
                     }
                 }
             }

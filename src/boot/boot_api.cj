@@ -223,8 +223,11 @@ private func loadConfig(args: Array<String>, cfgPath: String, extendConfig: ?Con
         cfgPath
     }
 
-    // 配置加载
-    let config = ConfigManager.INSTANCE;
+    // 配置加载：先重置单例，避免多次运行之间配置相互污染
+    let config = ConfigManager.INSTANCE
+    if (let Some(cm) <- (config as ConfigManager)) {
+        cm.reset()
+    }
     // 命令行参数
     let argLoader = ArgConfigLoader(args)
     config.addLoader(argLoader)

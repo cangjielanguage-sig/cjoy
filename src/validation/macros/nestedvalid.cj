@@ -18,7 +18,10 @@ func parseNestedValid(input: Tokens): Unit {
         let varDecl: Decl = parseDecl(input)
         assertParentContext("Valid")
         match (varDecl) {
-            case vd: VarDecl => FieldInfoCache.setNestedValid(vd.identifier, false)
+            case vd: VarDecl =>
+                // 携带声明类型，避免把字段名误当成类型来判断是否为 Any
+                let typeName = vd.declType.toTokens().toString()
+                FieldInfoCache.setNestedValid(vd.identifier, false, typeName: typeName)
             case _ => diagReport(DiagReportLevel.ERROR, input, errMsg, "")
         }
     } catch (_: Exception) {

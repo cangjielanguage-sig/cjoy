@@ -124,12 +124,6 @@ cjpm run --name examples.tls
 cjoy = { git = "https://gitcode.com/Cangjie-SIG/cjoy.git", branch = "main" }
 ```
 
-或者（在https://pkg.cangjie-lang.cn/index 搜索最新发布版本）
-```toml
-[dependencies]
-cjoy = { version = "1.0.3" } 
-```
-
 ---
 
 ## 快速了解

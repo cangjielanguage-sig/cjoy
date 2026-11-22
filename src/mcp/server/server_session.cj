@@ -13,7 +13,7 @@ package cjoy.mcp.server
 import std.collection.concurrent.ConcurrentHashMap
 import std.collection.ArrayList
 import std.io.ByteBuffer
-import std.sync.SyncCounter
+import std.sync.{SyncCounter, Mutex}
 import std.convert.Parsable
 import stdx.encoding.json.stream.{JsonDeserializable, JsonSerializable}
 import cjoy.mcp.api.*
@@ -22,6 +22,19 @@ import cjoy.jsonrpc.{JSONRPCRequest, JSONRPCResponse, JSONRPCMessage, JSONRPCToo
 import cjoy.log.macros.*
 import cjoy.json.JsonTool
 import cjoy.framework.{JoyContext, JoySseEmitter}
+
+/**
+ * 支持携带事件 ID 发送的 MCP 传输接口
+ */
+interface McpEventTransport <: McpTransport {
+    /**
+     * 发送消息并附带事件标识符
+     *
+     * @param data 要发送的消息数据
+     * @param eventId 事件标识符
+     */
+    func sendWithEventId(data: ByteBuffer, eventId: ?String): Unit
+}
 
 /**
  * 会话信息结构，用于防止会话劫持
@@ -48,6 +61,8 @@ class McpServerSessionState {
     private let _counter: SyncCounter = SyncCounter(1)
     private var _streamCompleted: Bool = false
     private let _streamCompletionHandlers: ArrayList<() -> Unit> = ArrayList()
+    private var _competed: Bool = false
+    private let _competeLock: Mutex = Mutex()
 
     /**
      * 初始化新的 McpServerSessionState
@@ -68,10 +83,15 @@ class McpServerSessionState {
     }
 
     /**
-     * 通过递减计数器完成会话
+     * 通过递减计数器完成会话（幂等，重复调用不会再次递减）
      */
     public func compete(): Unit {
-        _counter.dec()
+        synchronized(_competeLock) {
+            if (!_competed) {
+                _competed = true
+                _counter.dec()
+            }
+        }
     }
 
     /**
@@ -120,6 +140,8 @@ class DefaultMcpServerSession <: McpServerSession & McpRequestHandler & McpRespo
     private var _events: ArrayList<(String, ByteBuffer)> = ArrayList()
     private var _eventIdCounter: Int64 = 0
     private let _eventStore: ?EventStore
+    // 保护事件计数与追加操作的原子性，避免并发请求产生重复的事件 ID
+    private let _eventLock: Mutex = Mutex()
 
     /**
      * 流是否已结束
@@ -272,23 +294,45 @@ class DefaultMcpServerSession <: McpServerSession & McpRequestHandler & McpRespo
      */
     public func storeEvent(data: ByteBuffer, ctx!: ?JoyContext = None): String {
         let streamId = "default" // TODO: support multiple streams per session
-        let eventId = match (_eventStore) {
-            case Some(eventStore) =>
-                // Get current event count to determine index
-                let currentCount = eventStore.getEventCount(_sessionId, streamId)
-                let newIndex = currentCount
-                eventStore.append(_sessionId, streamId, data)
-                formatEventId(streamId, newIndex)
-            case None =>
-                _eventIdCounter += 1
-                let newIndex = _eventIdCounter - 1
-                let formattedId = formatEventId(streamId, newIndex)
-                _events.add((formattedId, data))
-                formattedId
+        var eventId: String = ""
+        // 计数与追加必须在同一临界区完成，否则并发请求会拿到相同的索引
+        synchronized(_eventLock) {
+            eventId = match (_eventStore) {
+                case Some(eventStore) =>
+                    // 内存存储直接返回追加时分配的索引，保证 ID 与实际存储位置一致
+                    let newIndex = if (let Some(memStore) <- (eventStore as InMemoryEventStore)) {
+                        memStore.appendAndGetIndex(_sessionId, streamId, data)
+                    } else {
+                        let currentCount = eventStore.getEventCount(_sessionId, streamId)
+                        eventStore.append(_sessionId, streamId, data)
+                        currentCount
+                    }
+                    formatEventId(streamId, newIndex)
+                case None =>
+                    _eventIdCounter += 1
+                    let newIndex = _eventIdCounter - 1
+                    let formattedId = formatEventId(streamId, newIndex)
+                    _events.add((formattedId, data))
+                    formattedId
+            }
         }
 
         @JoyLogDebug("[MCP] stored event, eventId: ${eventId}, sessionId: ${_sessionId}")
         return eventId
+    }
+
+    /**
+     * 通过传输发送消息，并在传输支持时携带事件 ID
+     *
+     * @param data 要发送的消息数据
+     * @param eventId 事件标识符
+     */
+    private func sendToTransport(data: ByteBuffer, eventId: String): Unit {
+        if (let Some(transport) <- (_transport as McpEventTransport)) {
+            transport.sendWithEventId(data, eventId)
+        } else {
+            _transport.send(data)
+        }
     }
 
     /**
@@ -321,14 +365,16 @@ class DefaultMcpServerSession <: McpServerSession & McpRequestHandler & McpRespo
         let events = ArrayList<(String, ByteBuffer)>()
         let (_, lastIndex) = parseEventId(lastEventId)
         let id = lastIndex ?? -1
-        var i = 0
-        while (i < _events.size) {
-            let (eventId, data) = _events[i]
-            let (_, eventIntId) = parseEventId(eventId)
-            if (let Some(intId) <- eventIntId && intId > id) {
-                events.add((eventId, data))
+        synchronized(_eventLock) {
+            var i = 0
+            while (i < _events.size) {
+                let (eventId, data) = _events[i]
+                let (_, eventIntId) = parseEventId(eventId)
+                if (let Some(intId) <- eventIntId && intId > id) {
+                    events.add((eventId, data))
+                }
+                i += 1
             }
-            i += 1
         }
         @JoyLogDebug("[MCP] retrieved ${events.size} events from memory after eventId: ${lastEventId}, sessionId: ${_sessionId}")
         return events
@@ -340,16 +386,18 @@ class DefaultMcpServerSession <: McpServerSession & McpRequestHandler & McpRespo
      * @param maxEvents 要保留的最大事件数量
      */
     public func cleanUpEvents(maxEvents!: Int): Unit {
-        if (_events.size > maxEvents) {
-            let keepCount = maxEvents
-            let newEvents = ArrayList<(String, ByteBuffer)>()
-            var i = _events.size - keepCount
-            while (i < _events.size) {
-                newEvents.add(_events[i])
-                i += 1
+        synchronized(_eventLock) {
+            if (_events.size > maxEvents) {
+                let keepCount = maxEvents
+                let newEvents = ArrayList<(String, ByteBuffer)>()
+                var i = _events.size - keepCount
+                while (i < _events.size) {
+                    newEvents.add(_events[i])
+                    i += 1
+                }
+                _events = newEvents
+                @JoyLogDebug("[MCP] cleaned up events, sessionId: ${_sessionId}")
             }
-            _events = newEvents
-            @JoyLogDebug("[MCP] cleaned up events, sessionId: ${_sessionId}")
         }
     }
 
@@ -413,8 +461,8 @@ class DefaultMcpServerSession <: McpServerSession & McpRequestHandler & McpRespo
             JSONRPCNotification(method: method)
         }
         let data = JSONRPCTool.serialize(message)
-        storeEvent(data)
-        _transport.send(data)
+        let eventId = storeEvent(data)
+        sendToTransport(data, eventId)
         @JoyLogInfo("[MCP] send notification, method: ${method}, sessionId: ${_sessionId}")
     }
 
@@ -524,8 +572,8 @@ class DefaultMcpServerSession <: McpServerSession & McpRequestHandler & McpRespo
             @JoyLogDebug("[MCP] send json response: ${JsonTool.toJson(resp)}, sessionId: ${_sessionId}")
         } else {
             let data = JSONRPCTool.serialize(resp)
-            storeEvent(data)
-            _transport.send(data)
+            let eventId = storeEvent(data)
+            sendToTransport(data, eventId)
         }
     }
 

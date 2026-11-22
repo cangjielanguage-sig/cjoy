@@ -93,11 +93,12 @@ private let _MIMES: HashMap<String, String> = HashMap(
 )
 
 /**
- * 返回给定文件扩展名的 MIME 类型
+ * 返回给定文件扩展名的 MIME 类型（扩展名大小写不敏感）
  *
- * @param ext 文件扩展名（包括前导点，例如 ".txt"）
+ * @param ext 文件扩展名（包括前导点，例如 ".txt"、".PNG"）
  * @return 对应的 MIME 类型，如果未找到则返回 None
  */
 public func getMimeTypeByExt(ext: String): ?String {
-    _MIMES.get(ext)
+    // 统一转为小写后再查表，避免扩展名大小写导致匹配失败
+    _MIMES.get(ext.toAsciiLower())
 }

@@ -127,6 +127,13 @@ public class SessionManager <: JoyMiddlewareHandler {
         try {
             chain.next(ctx)
         } finally {
+            // 处理器中可能显式调用了 regenerateId()（例如登录成功后），
+            // 此时会话 ID 已更换，需要将新 ID 写回 Cookie，否则客户端仍持有已失效的旧 ID
+            if (let Some(originalId) <- sid) {
+                if (session.id != originalId) {
+                    newCookie = true
+                }
+            }
             // set-cookie
             var maxAge = _config.cookieMaxAge
             if (session.isInvalidated) {

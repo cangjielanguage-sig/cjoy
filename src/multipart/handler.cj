@@ -47,7 +47,10 @@ public class JoyMultiPartFuncHandler <: JoyMultiPartHandler {
  * 基于内存的多部分处理器，用于在内存中缓存部分
  */
 class JoyMemoryMultiPartHandler <: JoyMultiPartHandler & Resource {
+    // 按 part 的唯一 id 缓存，避免同名 part 共用同一缓冲区
     private let _cache = HashMap<String, ByteBuffer>()
+    // 名称到 id 的索引，保留按名称查询的兼容行为
+    private let _nameIndex = HashMap<String, String>()
     private var _isClosed = false
     private let _config: JoyMultiPartConfig
     private var _size: Int = 0
@@ -74,7 +77,8 @@ class JoyMemoryMultiPartHandler <: JoyMultiPartHandler & Resource {
             throw MultiPartLimitReachedException("memory size limit reached, ${_size} > ${_config.maxMemSize.value}")
         }
 
-        if (let Some(c) <- _cache.get(part.name)) {
+        let key = "${part.id}"
+        if (let Some(c) <- _cache.get(key)) {
             c.write(data)
             return
         }
@@ -82,7 +86,11 @@ class JoyMemoryMultiPartHandler <: JoyMultiPartHandler & Resource {
         let buffer = ByteBuffer()
         buffer.write(data)
         part._memoryHandler = this
-        _cache.add(part.name, buffer)
+        _cache.add(key, buffer)
+        // 同名 part 只记录第一个，保持按名称查询返回首个 part 的语义
+        if (_nameIndex.get(part.name).isNone()) {
+            _nameIndex.add(part.name, key)
+        }
     }
 
     /**
@@ -92,7 +100,20 @@ class JoyMemoryMultiPartHandler <: JoyMultiPartHandler & Resource {
      * @return 部分的 ByteBuffer 内容，如果未找到则返回 None
      */
     func getContent(name: String): ?ByteBuffer {
-        _cache.get(name)
+        if (let Some(id) <- _nameIndex.get(name)) {
+            return _cache.get(id)
+        }
+        return None
+    }
+
+    /**
+     * 根据 part 的唯一标识获取内容
+     *
+     * @param id part 的唯一标识
+     * @return 部分的 ByteBuffer 内容，如果未找到则返回 None
+     */
+    func getContentById(id: Int): ?ByteBuffer {
+        _cache.get("${id}")
     }
 
     public func isClosed(): Bool {
@@ -107,6 +128,7 @@ class JoyMemoryMultiPartHandler <: JoyMultiPartHandler & Resource {
             v.clear()
         }
         _cache.clear()
+        _nameIndex.clear()
         _isClosed = true
     }
 }
@@ -115,11 +137,14 @@ class JoyMemoryMultiPartHandler <: JoyMultiPartHandler & Resource {
  * 基于磁盘的多部分处理器，用于将部分保存到临时文件
  */
 class JoyDiskMultiPartHandler <: JoyMultiPartHandler & Resource {
+    // 按 part 的唯一 id 缓存文件，避免同名 part 追加到同一文件
     private let _cache = HashMap<String, File>()
+    // 名称到 id 的索引，保留按名称查询的兼容行为
+    private let _nameIndex = HashMap<String, String>()
     private var _isClosed = false
     private let _config: JoyMultiPartConfig
     private let _tempPath: Path
-    // 按 part 名称统计大小，maxFileSize 限制的是单个部分而不是全部文件总量
+    // 按 part 的唯一 id 统计大小，maxFileSize 限制的是单个部分而不是全部文件总量
     private let _sizes = HashMap<String, Int>()
     private var _nextFileId: Int = 0
 
@@ -144,13 +169,14 @@ class JoyDiskMultiPartHandler <: JoyMultiPartHandler & Resource {
      * @throws MultiPartLimitReachedException 如果达到文件大小限制
      */
     public func onPart(part: JoyMultiPart, data: Array<Byte>): Unit {
-        let size = (_sizes.get(part.name) ?? 0) + data.size
+        let key = "${part.id}"
+        let size = (_sizes.get(key) ?? 0) + data.size
         if (size > _config.maxFileSize.value) {
             throw MultiPartLimitReachedException("file size limit reached, ${size} > ${_config.maxFileSize.value}")
         }
-        _sizes[part.name] = size
+        _sizes[key] = size
 
-        if (let Some(f) <- _cache.get(part.name)) {
+        if (let Some(f) <- _cache.get(key)) {
             f.write(data)
             f.flush()
             return
@@ -163,10 +189,14 @@ class JoyDiskMultiPartHandler <: JoyMultiPartHandler & Resource {
             file.write(data)
             file.flush()
             part._diskHandler = this
-            _cache.add(part.name, file)
+            _cache.add(key, file)
+            // 同名 part 只记录第一个，保持按名称查询返回首个 part 的语义
+            if (_nameIndex.get(part.name).isNone()) {
+                _nameIndex.add(part.name, key)
+            }
         } catch (e: Exception) {
             file.close()
-            _sizes.remove(part.name)
+            _sizes.remove(key)
             removeIfExists(fileName, recursive: false)
             throw e
         }
@@ -196,7 +226,20 @@ class JoyDiskMultiPartHandler <: JoyMultiPartHandler & Resource {
      * @return File 引用，如果未找到则返回 None
      */
     func getFile(name: String): ?File {
-        _cache.get(name)
+        if (let Some(id) <- _nameIndex.get(name)) {
+            return _cache.get(id)
+        }
+        return None
+    }
+
+    /**
+     * 根据 part 的唯一标识获取文件引用
+     *
+     * @param id part 的唯一标识
+     * @return File 引用，如果未找到则返回 None
+     */
+    func getFileById(id: Int): ?File {
+        _cache.get("${id}")
     }
 
     public func isClosed(): Bool {
@@ -214,6 +257,8 @@ class JoyDiskMultiPartHandler <: JoyMultiPartHandler & Resource {
             removeIfExists(v.info.path, recursive: false)
         }
         _cache.clear()
+        _nameIndex.clear()
+        _sizes.clear()
         _isClosed = true
     }
 }

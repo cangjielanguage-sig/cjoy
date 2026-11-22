@@ -13,6 +13,7 @@ package cjoy.mcp.server
 import std.collection.concurrent.ConcurrentHashMap
 import std.collection.ArrayList
 import std.io.ByteBuffer
+import std.sync.Mutex
 import std.time.{DateTime}
 import cjoy.log.macros.*
 import cjoy.mcp.api.EventStore
@@ -28,6 +29,9 @@ public class InMemoryEventStore <: EventStore {
      * 事件存储结构：sessionId -> streamId -> (timestamp, data)
      */
     private let _events: ConcurrentHashMap<String, ConcurrentHashMap<String, ArrayList<(DateTime, ByteBuffer)>>> = ConcurrentHashMap()
+
+    // 保护流列表的追加、读取与 GC 哨兵写入，避免并发修改导致索引错乱
+    private let _storeLock: Mutex = Mutex()
 
     /**
      * 事件过期时间（毫秒），默认 24 小时
@@ -100,23 +104,25 @@ public class InMemoryEventStore <: EventStore {
         while (let Some((sessionId, streamEventsMap)) <- sessionIter.next()) {
             let streamIter = streamEventsMap.iterator()
             while (let Some((streamId, events)) <- streamIter.next()) {
-                // 收集过期事件的索引
-                var expiredIndices = ArrayList<Int>()
-                var i = 0
-                while (i < events.size) {
-                    let (timestamp, _) = events[i]
-                    if (timestamp < expiredTime) {
-                        expiredIndices.add(i)
+                synchronized(_storeLock) {
+                    // 收集过期事件的索引
+                    var expiredIndices = ArrayList<Int>()
+                    var i = 0
+                    while (i < events.size) {
+                        let (timestamp, _) = events[i]
+                        if (timestamp < expiredTime) {
+                            expiredIndices.add(i)
+                        }
+                        i += 1
                     }
-                    i += 1
-                }
 
-                // 用哨兵占位替换过期事件，而不是从列表中删除：
-                // 事件索引（Last-Event-ID）必须保持单调，否则 GC 后新事件会复用旧 ID
-                if (!expiredIndices.isEmpty()) {
-                    @JoyLogInfo("[EventStore] Removing ${expiredIndices.size} expired events from session: ${sessionId}, stream: ${streamId}")
-                    for (index in expiredIndices) {
-                        events[index] = (DateTime.UnixEpoch, ByteBuffer())
+                    // 用哨兵占位替换过期事件，而不是从列表中删除：
+                    // 事件索引（Last-Event-ID）必须保持单调，否则 GC 后新事件会复用旧 ID
+                    if (!expiredIndices.isEmpty()) {
+                        @JoyLogInfo("[EventStore] Removing ${expiredIndices.size} expired events from session: ${sessionId}, stream: ${streamId}")
+                        for (index in expiredIndices) {
+                            events[index] = (DateTime.UnixEpoch, ByteBuffer())
+                        }
                     }
                 }
             }
@@ -124,40 +130,71 @@ public class InMemoryEventStore <: EventStore {
     }
 
     public func open(sessionId: String, streamId: String): Unit {
+        synchronized(_storeLock) {
+            match (_events.get(sessionId)) {
+                case None =>
+                    let newSessionEvents = ConcurrentHashMap<String, ArrayList<(DateTime, ByteBuffer)>>()
+                    let newStreamEvents = ArrayList<(DateTime, ByteBuffer)>()
+                    newSessionEvents.add(streamId, newStreamEvents)
+                    _events.add(sessionId, newSessionEvents)
+                case Some(sessionEvents) => match (sessionEvents.get(streamId)) {
+                    case None =>
+                        let newStreamEvents = ArrayList<(DateTime, ByteBuffer)>()
+                        sessionEvents.add(streamId, newStreamEvents)
+                    case Some(_) =>
+                        // 流已存在，不做处理
+                        ()
+                }
+            }
+        }
+    }
+
+    /**
+     * 获取或创建事件流列表（调用方需持有 _storeLock）
+     *
+     * @param sessionId 唯一会话标识符
+     * @param streamId 唯一流标识符
+     * @return 事件流列表
+     */
+    private func getOrCreateStream(sessionId: String, streamId: String): ArrayList<(DateTime, ByteBuffer)> {
         match (_events.get(sessionId)) {
             case None =>
                 let newSessionEvents = ConcurrentHashMap<String, ArrayList<(DateTime, ByteBuffer)>>()
                 let newStreamEvents = ArrayList<(DateTime, ByteBuffer)>()
                 newSessionEvents.add(streamId, newStreamEvents)
                 _events.add(sessionId, newSessionEvents)
+                newStreamEvents
             case Some(sessionEvents) => match (sessionEvents.get(streamId)) {
                 case None =>
                     let newStreamEvents = ArrayList<(DateTime, ByteBuffer)>()
                     sessionEvents.add(streamId, newStreamEvents)
-                case Some(_) =>
-                    // 流已存在，不做处理
-                    ()
+                    newStreamEvents
+                case Some(streamEvents) => streamEvents
             }
         }
     }
 
     public func append(sessionId: String, streamId: String, data: ByteBuffer): Unit {
+        let _ = appendAndGetIndex(sessionId, streamId, data)
+    }
+
+    /**
+     * 追加事件并返回分配的索引（计数与追加在同一临界区内完成）
+     *
+     * @param sessionId 唯一会话标识符
+     * @param streamId 唯一流标识符
+     * @param data 要追加的事件数据
+     * @return 事件在流中的索引
+     */
+    public func appendAndGetIndex(sessionId: String, streamId: String, data: ByteBuffer): Int64 {
         let timestamp = DateTime.now()
-        match (_events.get(sessionId)) {
-            case None =>
-                let newSessionEvents = ConcurrentHashMap<String, ArrayList<(DateTime, ByteBuffer)>>()
-                let newStreamEvents = ArrayList<(DateTime, ByteBuffer)>()
-                newStreamEvents.add((timestamp, data))
-                newSessionEvents.add(streamId, newStreamEvents)
-                _events.add(sessionId, newSessionEvents)
-            case Some(sessionEvents) => match (sessionEvents.get(streamId)) {
-                case None =>
-                    let newStreamEvents = ArrayList<(DateTime, ByteBuffer)>()
-                    newStreamEvents.add((timestamp, data))
-                    sessionEvents.add(streamId, newStreamEvents)
-                case Some(streamEvents) => streamEvents.add((timestamp, data))
-            }
+        var index: Int64 = 0
+        synchronized(_storeLock) {
+            let streamEvents = getOrCreateStream(sessionId, streamId)
+            index = streamEvents.size
+            streamEvents.add((timestamp, data))
         }
+        index
     }
 
     public func after(sessionId: String, streamId: String, lastIndex: Int64): Iterator<(Int64, ByteBuffer)> {
@@ -168,14 +205,16 @@ public class InMemoryEventStore <: EventStore {
                 case Some(streamEvents) =>
                     var result = ArrayList<(Int64, ByteBuffer)>()
 
-                    var i = lastIndex + 1
-                    while (i < streamEvents.size) {
-                        let (timestamp, data) = streamEvents[i]
-                        // 跳过 GC 留下的占位项，但保留原始索引
-                        if (timestamp != DateTime.UnixEpoch) {
-                            result.add((i, data))
+                    synchronized(_storeLock) {
+                        var i = lastIndex + 1
+                        while (i < streamEvents.size) {
+                            let (timestamp, data) = streamEvents[i]
+                            // 跳过 GC 留下的占位项，但保留原始索引
+                            if (timestamp != DateTime.UnixEpoch) {
+                                result.add((i, data))
+                            }
+                            i += 1
                         }
-                        i += 1
                     }
 
                     result.iterator()
@@ -189,7 +228,9 @@ public class InMemoryEventStore <: EventStore {
      * @param sessionId 唯一会话标识符
      */
     public func sessionClosed(sessionId: String): Unit {
-        _events.remove(sessionId)
+        synchronized(_storeLock) {
+            _events.remove(sessionId)
+        }
     }
 
     /**
@@ -200,22 +241,28 @@ public class InMemoryEventStore <: EventStore {
      * @return 存储的事件数量
      */
     public func getEventCount(sessionId: String, streamId: String): Int64 {
-        match (_events.get(sessionId)) {
-            case None => 0
-            case Some(sessionEvents) => match (sessionEvents.get(streamId)) {
+        var count: Int64 = 0
+        synchronized(_storeLock) {
+            count = match (_events.get(sessionId)) {
                 case None => 0
-                case Some(streamEvents) => streamEvents.size
+                case Some(sessionEvents) => match (sessionEvents.get(streamId)) {
+                    case None => 0
+                    case Some(streamEvents) => streamEvents.size
+                }
             }
         }
+        count
     }
 
     /**
      * 清除所有存储的事件
      */
     public func clear(): Unit {
-        let iter = _events.iterator()
-        while (let Some(it) <- iter.next()) {
-            _events.remove(it[0])
+        synchronized(_storeLock) {
+            let iter = _events.iterator()
+            while (let Some(it) <- iter.next()) {
+                _events.remove(it[0])
+            }
         }
     }
 }

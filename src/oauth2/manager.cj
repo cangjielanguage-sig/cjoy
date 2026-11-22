@@ -259,7 +259,7 @@ public class DefaultOAuth2Manager <: OAuth2Manager {
                 @JoyLogError("[OAuth2] verify password failed")
                 throw OAuthException(OAuthErrors.INVALID_CLIENT)
             }
-        } else if (client.secret != "" && request.clientSecret != client.secret) {
+        } else if (client.secret != "" && !constantTimeEqual(request.clientSecret, client.secret)) {
             @JoyLogError("[OAuth2] invalid client, client secret is invalid")
             throw OAuthException(OAuthErrors.INVALID_CLIENT)
         }
@@ -487,7 +487,9 @@ public class DefaultOAuth2Manager <: OAuth2Manager {
 
     private func getAuthorizationCode(code: String): TokenInfo {
         let token = _tokenStore.getByCode(code).getOrThrow({=> OAuthException(OAuthErrors.INVALID_AUTHORIZE_CODE)})
-        if (token.code != code || token.codeCreateAt.addSeconds(token.codeExpiredIn) < DateTime.now()) {
+        // codeExpiredIn 为 0 表示永不过期，与存储清理逻辑保持一致
+        if (!constantTimeEqual(token.code, code) ||
+            (token.codeExpiredIn > 0 && token.codeCreateAt.addSeconds(token.codeExpiredIn) < DateTime.now())) {
             @JoyLogError("[OAuth2] expired authorize code, create at ${token.codeCreateAt}")
             throw OAuthException(OAuthErrors.INVALID_AUTHORIZE_CODE)
         }

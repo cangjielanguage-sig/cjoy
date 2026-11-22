@@ -110,6 +110,21 @@ public class ConfigManager <: Config {
         data.add(ConfigData(HashMap<String, Any>(), Int64.Max))
     }
 
+    /**
+     * 重置配置管理器到初始状态。
+     *
+     * 清除所有已加载的配置源并重新加载环境变量，单例实例身份保持不变。
+     * 用于多次启动（如 JoyBoot 重复运行）时避免上一次运行的配置残留。
+     */
+    public func reset(): Unit {
+        envData.clear()
+        for ((key, value) in getVariables()) {
+            envData.add(key, value)
+        }
+        data.clear()
+        data.add(ConfigData(HashMap<String, Any>(), Int64.Max))
+    }
+
     public func hashKey(key: String): Bool {
         if (envData.contains(key)) {
             return true
@@ -182,7 +197,9 @@ public class ConfigManager <: Config {
     }
 
     public func resolve(exp: String): String {
-        ResolveHelp(this).resolveString(exp)
+        // 传入“原始值访问器”，所有占位符在同一个 ResolveHelp 实例内一次展开，
+        // 深度计数不会因重新进入 getValue 而被重置，从而可靠地检测循环引用
+        ResolveHelp({key => getValueInner(key)}).resolveString(exp)
     }
 
     public func addLoader(loaders: Array<ConfigLoader>): Unit {

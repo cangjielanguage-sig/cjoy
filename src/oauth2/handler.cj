@@ -144,10 +144,10 @@ public type InternalErrorHandleFunc = (ctx: JoyContext, ex: ErrorInfo) -> Unit
  * PreRedirectErrorHandleFunc 类型用于覆盖"错误时重定向"行为
  *
  * @param ctx HTTP 上下文
- * @param req 授权请求
+ * @param req 授权请求，解析请求之前发生错误时为 None
  * @param ei 错误信息
  */
-public type PreRedirectErrorHandleFunc = (ctx: JoyContext, req: AuthorizeRequest, ei: ErrorInfo) -> Unit
+public type PreRedirectErrorHandleFunc = (ctx: JoyContext, req: ?AuthorizeRequest, ei: ErrorInfo) -> Unit
 
 /**
  * AuthorizeScopeHandleFunc 类型用于设置授权范围
@@ -251,10 +251,11 @@ public func refreshTokenCookieResolveHandleFunc(ctx: JoyContext): String {
     ctx.getCookie("refresh_token") ?? throw OAuthException(OAuthErrors.INVALID_REQ)
 }
 
-private const PREFIX: String = "Bearer "
+private const PREFIX: String = "bearer "
 
 /**
  * accessTokenDefaultResolveHandleFunc 从授权头部或表单数据中获取访问令牌
+ * Bearer 认证方案不区分大小写，按小写匹配后从原始头部截取令牌
  *
  * @param ctx HTTP 上下文
  * @return 访问令牌
@@ -262,7 +263,7 @@ private const PREFIX: String = "Bearer "
 public func accessTokenDefaultResolveHandleFunc(ctx: JoyContext): String {
     let auth = ctx.getHeader(JoyHttpConsts.HEADER_AUTHORIZATION)
 
-    if (let Some(h) <- auth && h.startsWith(PREFIX)) {
+    if (let Some(h) <- auth && h.toAsciiLower().startsWith(PREFIX)) {
         h[PREFIX.size..]
     } else {
         ctx.getForm("access_token") ?? ""

@@ -17,7 +17,7 @@ import stdx.net.http.HttpStatusCode
 import cjoy.framework.{JoyContext, JoySseEmitter, JoySseBuilder}
 import cjoy.utils.secureRandStr
 import cjoy.mcp.api.*
-import cjoy.jsonrpc.{JSONRPCError, JSONRPCConsts, JSONRPCTool}
+import cjoy.jsonrpc.{JSONRPCError, JSONRPCConsts, JSONRPCTool, JSONRPCResponse, JSONRPCException, JSONRPCMessage}
 import cjoy.log.macros.*
 
 /**
@@ -110,11 +110,35 @@ class McpSseServerTransport <: McpServerTransport {
         // find session by id
         let session = _sessions.get(sessionId)
         if (let Some(sess) <- session) {
+            // 防止会话劫持：检查用户身份是否匹配
+            if (sess.userID != "" && getUserIDFromContext(ctx) != sess.userID) {
+                @JoyLogError("[MCP] session user mismatch, session: ${sessionId}")
+                let err = JSONRPCError(code: JSONRPCConsts.ERR_INVALID_PARAMS, message: "Forbidden: Session user mismatch")
+                ctx.status(HttpStatusCode.STATUS_FORBIDDEN).json(err)
+                return
+            }
+
             // call method handle
             let data = ctx.readRawData()
-            let message = JSONRPCTool.deserialize(data)
+            var message: ?JSONRPCMessage = None
             try {
-                sess.session.handle(ctx, message)
+                message = Some(JSONRPCTool.deserialize(data))
+            } catch (ex: JSONRPCException) {
+                @JoyLogError("[MCP] failed to deserialize message, session: ${sessionId}, error: ${ex.message}")
+                let resp = JSONRPCResponse(id: "server-error", error: ex.error)
+                ctx.status(HttpStatusCode.STATUS_BAD_REQUEST).json(resp)
+                return
+            } catch (ex: Exception) {
+                // JSON 解析库可能抛出 IllegalStateException，统一转换为 JSON-RPC 解析错误
+                @JoyLogError("[MCP] failed to deserialize message, session: ${sessionId}, error: ${ex.message}")
+                let err = JSONRPCError(code: JSONRPCConsts.ERR_PARSE_ERROR, message: ex.message)
+                let resp = JSONRPCResponse(id: "server-error", error: err)
+                ctx.status(HttpStatusCode.STATUS_BAD_REQUEST).json(resp)
+                return
+            }
+
+            try {
+                sess.session.handle(ctx, message.getOrThrow())
                 ctx.ok()
             } catch (ex: Exception) {
                 @JoyLogError("[MCP] handle message faild, session: ${sessionId}, error: ${ex.message}")
@@ -158,7 +182,7 @@ class McpSseServerTransport <: McpServerTransport {
  *
  * 管理特定会话中服务器与客户端通过 SSE 连接的通信。
  */
-class McpSseServerSessionTransport <: McpTransport {
+class McpSseServerSessionTransport <: McpEventTransport {
     /**
      * 用于向客户端发送事件的 SSE 发射器
      */
@@ -213,6 +237,10 @@ class McpSseServerSessionTransport <: McpTransport {
         spawn {
             while (_running) {
                 sleep(5 * Duration.second)
+                // 休眠期间可能已关闭，醒来后不再发送 ping
+                if (!_running) {
+                    break
+                }
                 if (_lastMsgTime.addSeconds(5) < DateTime.now()) {
                     sendPing()
                 }
@@ -227,6 +255,8 @@ class McpSseServerSessionTransport <: McpTransport {
         if (_isClosed) {
             return
         }
+        // 停止 keepalive 循环，避免关闭后再次发送 ping 或重复递减会话计数
+        _running = false
         _state.compete()
         _isClosed = true
     }
@@ -271,8 +301,28 @@ class McpSseServerSessionTransport <: McpTransport {
      * @param data 要发送的消息，类型为字符串
      */
     public func send(data: String): Unit {
+        emitMessage(data, None)
+    }
+
+    /**
+     * 发送消息并附带事件 ID
+     *
+     * @param data 要发送的消息数据
+     * @param eventId 事件标识符
+     */
+    public func sendWithEventId(data: ByteBuffer, eventId: ?String): Unit {
+        emitMessage(String.fromUtf8(data.bytes()), eventId)
+    }
+
+    /**
+     * 发送一条 message 事件
+     *
+     * @param data 事件数据
+     * @param eventId 事件标识符（可选）
+     */
+    private func emitMessage(data: String, eventId: ?String): Unit {
         try {
-            sendEvent(_emitter, McpConsts.EVENT_MESSAGE, data)
+            sendEvent(_emitter, McpConsts.EVENT_MESSAGE, data, eventId: eventId)
             @JoyLogDebug("[MCP] send sse message ${data} to session: ${_state.sessionId}")
             _lastMsgTime = DateTime.now()
         } catch (ex: Exception) {
@@ -292,7 +342,12 @@ class McpSseServerSessionTransport <: McpTransport {
  * @param emitter 要使用的 SSE 发射器
  * @param eventType 事件类型
  * @param data 事件数据
+ * @param eventId 事件标识符（可选）
  */
-func sendEvent(emitter: JoySseEmitter, eventType: String, data: String) {
-    emitter.sendEvent(JoySseBuilder().event(eventType).data(data))
+func sendEvent(emitter: JoySseEmitter, eventType: String, data: String, eventId!: ?String = None): Unit {
+    let builder = JoySseBuilder().event(eventType).data(data)
+    if (let Some(id) <- eventId) {
+        builder.id(id)
+    }
+    emitter.sendEvent(builder)
 }

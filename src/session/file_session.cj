@@ -11,7 +11,7 @@
 package cjoy.session
 
 import std.collection.HashSet
-import std.fs.{Path, File, FileInfo, Directory, exists as fsExists, removeIfExists as fsRemoveIfExists, canonicalize, OpenMode}
+import std.fs.{Path, File, FileInfo, Directory, exists as fsExists, removeIfExists as fsRemoveIfExists, canonicalize, rename as fsRename, OpenMode}
 import std.sync.Mutex
 import std.io.{ByteBuffer, readToEnd}
 import stdx.encoding.json.stream.{JsonDeserializable, JsonSerializable, JsonReader, JsonWriter}
@@ -54,7 +54,8 @@ private func checkPathPart(name: String): Unit {
  * 将会话数据持久化到文件系统的会话实现
  */
 class FileSession <: AbstractSession {
-    let _path: Path // root path
+    let _root: Path // 会话存储根目录
+    var _path: Path // 当前会话 ID 对应的目录
     private let _updates: HashSet<String> = HashSet()
     private let _removes: HashSet<String> = HashSet()
     private let _lock: Mutex = Mutex()
@@ -70,6 +71,7 @@ class FileSession <: AbstractSession {
     public init(sid: String, path: Path, storage: JoySessionStorage) {
         super(sid)
         checkPathPart(sid)
+        _root = path
         _path = path.join(sid)
         _storage = storage
         if (!fsExists(_path)) {
@@ -151,6 +153,32 @@ class FileSession <: AbstractSession {
             _updates.clear()
             _removes.clear()
         }
+    }
+
+    /**
+     * 返回当前会话所属的存储
+     *
+     * @return 会话存储实例
+     */
+    protected override func sessionStorage(): ?JoySessionStorage {
+        Some(_storage)
+    }
+
+    /**
+     * 更新 ID 并将持久化目录迁移到新 ID 下
+     *
+     * 旧目录被整体重命名，因此旧 ID 无法再从磁盘加载会话数据。
+     *
+     * @param newSid 新会话 ID
+     */
+    protected override func rekey(newSid: String): Unit {
+        checkPathPart(newSid)
+        let newPath = _root.join(newSid)
+        if (fsExists(_path)) {
+            fsRename(_path, to: newPath, overwrite: true)
+        }
+        _path = newPath
+        super.rekey(newSid)
     }
 
     public func invalidate(): Unit {

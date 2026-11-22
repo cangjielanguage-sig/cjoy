@@ -182,14 +182,22 @@ extend HttpResponse {
 
     public prop stream: JoyHttpStream {
         get() {
-            let httpStream = JoyHttpStream()
+            // 关闭流时同时关闭底层响应，终止后台读取线程并释放连接
+            let httpStream = JoyHttpStream(closeFn: Some({ =>
+                this.close()
+            }))
             if (this.status >= 300) {
                 httpStream.markError(this.text)
             } else {
                 spawn {
                     let buffer = Array<Byte>(1024 * 10, {_ => 0})
                     while (true) {
-                        let length = this.body.read(buffer)
+                        let length = try {
+                            this.body.read(buffer)
+                        } catch (_: Exception) {
+                            // 连接被关闭时读取会抛异常，结束读取线程
+                            0
+                        }
                         if (length == 0) {
                             httpStream.markEOF()
                             break

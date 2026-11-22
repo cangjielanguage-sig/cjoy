@@ -42,10 +42,21 @@ open class FieldInfo {
      */
     var nestedValid: Bool = false
 
-    FieldInfo(let identifier: Token, let inFunc: Bool) {}
+    /**
+     * 字段声明类型的名称，用于识别 Any 类型字段
+     */
+    var declaredTypeName: String = ""
+
+    FieldInfo(let identifier: Token, let inFunc: Bool, let declTypeName!: String = "") {
+        this.declaredTypeName = declTypeName
+    }
 
     func name(): String {
         identifier.value
+    }
+
+    func typeName(): String {
+        declaredTypeName
     }
 
     prop id: Token {
@@ -67,8 +78,8 @@ open class FieldInfo {
     private func validateInClass(constraints: Tokens): Tokens {
         let fieldName = Token(TokenKind.IDENTIFIER, "\"\${field}." + name() + "\"")
         if (constraints.size == 0) {
-            // 如果字段类型为Any，需要判断是JoyValidatable类型才做检查
-            if (name() == "Any") {
+            // 如果字段声明类型为Any，需要判断是JoyValidatable类型才做检查
+            if (typeName() == "Any") {
                 quote(match($id) {
                     case x: JoyValidatable => x.validate({=> if(field.isEmpty()) {$(name())} else { $fieldName } }(), $nestedValid) 
                     case _ => ()
@@ -77,7 +88,7 @@ open class FieldInfo {
                 quote($id.validate({=> if(field.isEmpty()) {$(name())} else { $fieldName } }(), $nestedValid) )
             }
         } else {
-            if (name() == "Any") {
+            if (typeName() == "Any") {
                 quote(match($id) {
                     case x: JoyValidatable => x.validate({=> if(field.isEmpty()) {$(name())} else { $fieldName } }(), $nestedValid, $constraints) 
                     case _ => ()
@@ -200,28 +211,35 @@ class FieldInfoCache {
         PARAMS.add(info)
     }
 
-    static func addCache(identifier: Token, inFunc: Bool, constraint: Tokens, `when`: String): Unit {
+    static func addCache(identifier: Token, inFunc: Bool, constraint: Tokens, `when`: String, typeName!: String = ""): Unit {
         for (fd in PARAMS) {
             if (fd.name() == identifier.value) {
                 fd.constraints.add((constraint, `when`))
+                if (typeName != "") {
+                    // 缓存项可能由 @NestedValid 先创建，这里补充字段的声明类型
+                    fd.declaredTypeName = typeName
+                }
                 return
             }
         }
 
-        let info: FieldInfo = FieldInfo(identifier, inFunc)
+        let info: FieldInfo = FieldInfo(identifier, inFunc, declTypeName: typeName)
         info.constraints.add((constraint, `when`))
         addCache(info)
     }
 
-    static func setNestedValid(identifier: Token, inFunc: Bool): Unit {
+    static func setNestedValid(identifier: Token, inFunc: Bool, typeName!: String = ""): Unit {
         for (fd in PARAMS) {
             if (fd.name() == identifier.value) {
                 fd.nestedValid = true
+                if (typeName != "") {
+                    fd.declaredTypeName = typeName
+                }
                 return
             }
         }
 
-        let info: FieldInfo = FieldInfo(identifier, inFunc)
+        let info: FieldInfo = FieldInfo(identifier, inFunc, declTypeName: typeName)
         info.nestedValid = true
         addCache(info)
     }
@@ -519,7 +537,9 @@ func parseConstraint(catgory: ConstraintCatgory, attr: ?Tokens, input: Tokens): 
         match (varDecl) {
             case vd: VarDecl =>
                 constraint.field = vd.identifier
-                FieldInfoCache.addCache(vd.identifier, false, constraint.toConstraint(), constraint.when)
+                // 携带声明类型，避免把字段名误当成类型来判断是否为 Any
+                let typeName = vd.declType.toTokens().toString()
+                FieldInfoCache.addCache(vd.identifier, false, constraint.toConstraint(), constraint.when, typeName: typeName)
             case _ => diagReport(DiagReportLevel.ERROR, input, errMsg, "")
         }
     } catch (_: Exception) {

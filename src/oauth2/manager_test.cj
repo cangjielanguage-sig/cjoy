@@ -11,6 +11,10 @@
 package cjoy.oauth2
 
 import std.unittest.mock.*
+import std.unittest.mock.mockmacro.*
+import std.sync.AtomicBool
+import stdx.encoding.json.stream.JsonSerializable
+import stdx.encoding.url.URL
 import std.collection.HashMap
 import std.time.DateTime
 import cjoy.framework.*
@@ -349,5 +353,161 @@ public class DefaultOAuth2ManagerTestCaseSuit {
         clientStore.add(ClientInfo(id: "1", secret: "11", domain: "http://localhost"))
         clientStore.add(ClientInfo(id: "2", secret: "22", domain: "http://localhost"))
         clientStore
+    }
+}
+
+
+// ---- 回归测试（合并自专项验证用例） ----
+
+
+class VerificationTokenStore <: TokenStore {
+    let data = HashMap<String, TokenInfo>()
+
+    public func create(tokenInfo: TokenInfo): Unit {
+        if (tokenInfo.code != "") { data[tokenInfo.code] = tokenInfo }
+        if (tokenInfo.access != "") { data[tokenInfo.access] = tokenInfo }
+        if (tokenInfo.refresh != "") { data[tokenInfo.refresh] = tokenInfo }
+    }
+
+    public func removeByCode(code: String): Unit { data.remove(code) }
+    public func removeByAccess(access: String): Unit { data.remove(access) }
+    public func removeByRefresh(refresh: String): Unit { data.remove(refresh) }
+    public func getByCode(code: String): ?TokenInfo { data.get(code) }
+    public func getByAccess(access: String): ?TokenInfo { data.get(access) }
+    public func getByRefresh(refresh: String): ?TokenInfo { data.get(refresh) }
+}
+
+@Test
+public class OAuth2RegressionTestCaseSuit {
+    /**
+     * 测试隐式流程片段编码 - state 中的 & 与 = 必须被转义，不能注入伪造的 access_token
+     */
+    @TestCase
+    public func testImplicitFragmentEncodesState() {
+        let manager = DefaultOAuth2Manager(clientStore: MemoryClientStore())
+        let server = OAuth2Server(manager)
+        let req = AuthorizeRequest(
+            responseType: OAuthConsts.RESPONSE_TYPE_TOKEN,
+            clientId: "client",
+            scope: "",
+            redirectURI: "http://localhost/cb",
+            state: "foo&access_token=ATTACKER",
+            userId: "u",
+            codeChallenge: "",
+            codeChallengeMethod: "",
+            accessTokenExp: Duration.Zero,
+            request: mock<JoyContext>()
+        )
+        let data = HashMap<String, JsonSerializable>([("access_token", "REAL"), ("token_type", "Bearer")])
+
+        let uri = server.getRedirectURI(req, data)
+        let rawFragment = URL.parse(uri).rawFragment.getOrThrow()
+        // URL.replace(fragment:) 不会对片段再编码，因此这里必须是已经编码好的形式
+        @Assert(rawFragment.contains("state=foo%26access_token%3DATTACKER"))
+
+        let form = URL.parse("?${rawFragment}").queryForm
+        @Assert(form.getAll("access_token").size == 1)
+        @Assert(form.get("access_token").getOrThrow(), "REAL")
+        @Assert(form.get("state").getOrThrow(), "foo&access_token=ATTACKER")
+    }
+
+    /**
+     * 测试授权错误钩子 - 请求解析失败时自定义钩子仍被调用且兜底响应仍被写出
+     */
+    @TestCase
+    public func testPreRedirectErrorHookOnInvalidRequest() {
+        let manager = DefaultOAuth2Manager(clientStore: MemoryClientStore())
+        let server = OAuth2Server(manager)
+        let hookCalled = AtomicBool(false)
+        let statusSet = AtomicBool(false)
+
+        server.setPreRedirectErrorHandleFunc({
+            _: JoyContext, req: ?AuthorizeRequest, _: ErrorInfo =>
+            if (req.isNone()) {
+                hookCalled.store(true)
+            }
+        })
+
+        let ctx = mock<JoyContext>()
+        // 非法方法会在解析请求之前抛出 OAuthException，确保钩子拿到 None
+        @On(ctx.method).returns(JoyHttpConsts.METHOD_DELETE)
+        @On(ctx.status(_)).returns({ => statusSet.store(true); ctx }).anyTimes()
+
+        server.authorizeRequestHandleFunc(ctx)
+
+        @Assert(hookCalled.load())
+        @Assert(statusSet.load())
+    }
+
+    /**
+     * 测试 Bearer 方案大小写不敏感 - 小写 bearer 前缀同样能解析出令牌
+     */
+    @TestCase
+    public func testBearerSchemeCaseInsensitive() {
+        let lowerCtx = mock<JoyContext>()
+        @On(lowerCtx.getHeader("Authorization")).returns(Option<String>.Some("bearer abc"))
+        @Assert(accessTokenDefaultResolveHandleFunc(lowerCtx), "abc")
+
+        let mixedCtx = mock<JoyContext>()
+        @On(mixedCtx.getHeader("Authorization")).returns(Option<String>.Some("BeArEr ABC"))
+        @Assert(accessTokenDefaultResolveHandleFunc(mixedCtx), "ABC")
+    }
+
+    /**
+     * 测试授权码永不过期配置 - codeExpiredIn 为 0 时授权码仍可兑换
+     */
+    @TestCase
+    public func testZeroCodeExpiryCanBeRedeemed() {
+        let clientStore = MemoryClientStore()
+        clientStore.add(ClientInfo(id: "c1", secret: "s1", domain: "http://localhost"))
+        let manager = DefaultOAuth2Manager(clientStore: clientStore, tokenStore: VerificationTokenStore(),
+            codeExpire: Duration.Zero)
+
+        let authReq = TokenGenerateRequest(request: mock<JoyContext>(), clientId: "c1", clientSecret: "s1",
+            redirectURI: "http://localhost/cb")
+        let authToken = manager.generateAuthToken(OAuthConsts.RESPONSE_TYPE_CODE, authReq)
+        @Assert(authToken.codeExpiredIn == 0)
+
+        let tokenReq = TokenGenerateRequest(request: mock<JoyContext>(), clientId: "c1", clientSecret: "s1",
+            redirectURI: "http://localhost/cb", code: authToken.code)
+        let token = manager.generateAccessToken(OAuthConsts.GRANT_TYPE_AUTHORIZATION_CODE, tokenReq)
+        @Assert(token.access != "")
+    }
+
+    /**
+     * 测试常量时间比较与 PKCE 校验 - 相等值通过，不等值失败
+     */
+    @TestCase
+    public func testConstantTimeComparison() {
+        @Assert(constantTimeEqual("secret", "secret"))
+        @Assert(!constantTimeEqual("secret", "secrex"))
+        @Assert(!constantTimeEqual("secret", "secretx"))
+        @Assert(constantTimeEqual("", ""))
+        @Assert(!constantTimeEqual("", "x"))
+
+        @Assert(OAuthConsts.CODE_CHALLENGE_PLAIN.validate("abc", "abc"))
+        @Assert(!OAuthConsts.CODE_CHALLENGE_PLAIN.validate("abc", "abd"))
+    }
+
+    /**
+     * 测试客户端密钥的常量时间校验 - 正确密钥通过，错误密钥被拒绝
+     */
+    @TestCase
+    public func testClientSecretConstantTimeValidation() {
+        let clientStore = MemoryClientStore()
+        clientStore.add(ClientInfo(id: "c2", secret: "topsecret", domain: "http://localhost"))
+        let manager = DefaultOAuth2Manager(clientStore: clientStore, tokenStore: VerificationTokenStore())
+
+        let okReq = TokenGenerateRequest(request: mock<JoyContext>(), clientId: "c2", clientSecret: "topsecret")
+        let token = manager.generateAccessToken(OAuthConsts.GRANT_TYPE_CLIENT_CREDENTIALS, okReq)
+        @Assert(token.access != "")
+
+        let badReq = TokenGenerateRequest(request: mock<JoyContext>(), clientId: "c2", clientSecret: "topsecreX")
+        try {
+            manager.generateAccessToken(OAuthConsts.GRANT_TYPE_CLIENT_CREDENTIALS, badReq)
+            @Fail("should throw exception for bad client secret")
+        } catch (ex: OAuthException) {
+            @Assert(ex.errorInfo.code, OAuthErrors.INVALID_CLIENT.code)
+        }
     }
 }

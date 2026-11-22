@@ -27,6 +27,7 @@ public class JoyHttpStream <: Iterator<String> & InputStream {
     private let _byteBuffer = ArrayList<Byte>()
     private let _closeFn: Option<() -> Unit>
     private var _finished = false
+    private var _closed = false
     private var _reader: Option<StringReader<JoyHttpStream>> = None
 
     init(closeFn!: Option<() -> Unit> = None) {
@@ -134,6 +135,10 @@ public class JoyHttpStream <: Iterator<String> & InputStream {
      * 关闭流
      */
     public func close(): Unit {
+        if (_closed) {
+            return
+        }
+        _closed = true
         this.markEOF()
         if (let Some(fn) <- _closeFn) {
             fn()

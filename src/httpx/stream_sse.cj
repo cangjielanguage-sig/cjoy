@@ -60,37 +60,82 @@ public struct JoySSEvent {
 public class JoySSEventStream <: Iterator<JoySSEvent> {
     JoySSEventStream(private let httpStream: JoyHttpStream) {}
 
+    // 流结束前是否已分发末尾未以空行结束的待处理事件
+    private var eofDispatched = false
+
+    /**
+     * 精确移除字段名前缀，并仅去掉冒号后最多一个协议空格，保留其余空白字符
+     *
+     * @param text SSE 行文本
+     * @param prefix 字段名前缀（含冒号）
+     * @return 字段值
+     */
+    private static func fieldValue(text: String, prefix: String): String {
+        // 不能使用 trimStart(String)：它按字符集移除字符，会错误吞掉重复的字符
+        var value = text[prefix.size..]
+        if (value.startsWith(" ")) {
+            // SSE 规范规定冒号后最多移除一个空格
+            value = value[1..]
+        }
+        value
+    }
+
     /**
      * 从流中读取下一个 SSE 事件
      *
      * @return SSE 事件，如果到达文件末尾返回 None
      * @throws IllegalArgumentException 如果 SSE 消息格式无效
-     * @throws IllegalStateException 如果代码不可达
      */
     public func next(): Option<JoySSEvent> {
-        var data = JoySSEvent()
-        while (true) {
-            if (let Some(line) <- this.httpStream.next()) {
-                let text = line.trimAscii()
-                match {
-                    case text.startsWith(":") => data._comment = text.trimStart(":").trimAscii()
-                    case text.startsWith("data:") => data._data = text.trimStart("data:").trimAscii()
-                    case text.startsWith("id:") => data._id = text.trimStart("id:").trimAscii()
-                    case text.startsWith("event:") => data._event = text.trimStart("event:").trimAscii()
-                    case text.startsWith("retry:") => data._retry = UInt.tryParse(text.trimStart("retry:").trimAscii()) ??
-                        0
-                    case text.isEmpty() =>
-                        @JoyLogDebug("SSE stream event: ${data}")
-                        return data
-                    case _ => throw IllegalArgumentException("invalid SSE message ${text}")
-                }
-            } else {
-                @JoyLogDebug("SSE stream finished")
-                return None
+        if (this.eofDispatched) {
+            return None
+        }
+        var event = JoySSEvent()
+        var firstDataLine = true
+        var hasNonCommentField = false
+        while (let Some(line) <- this.httpStream.next()) {
+            match {
+                case line.startsWith(":") =>
+                    event._comment = fieldValue(line, ":")
+                case line.startsWith("data:") =>
+                    // 多条 data 行需用换行符连接，空值也要保留
+                    if (!firstDataLine) {
+                        event._data += "\n"
+                    }
+                    event._data += fieldValue(line, "data:")
+                    firstDataLine = false
+                    hasNonCommentField = true
+                case line.startsWith("id:") =>
+                    event._id = fieldValue(line, "id:")
+                    hasNonCommentField = true
+                case line.startsWith("event:") =>
+                    event._event = fieldValue(line, "event:")
+                    hasNonCommentField = true
+                case line.startsWith("retry:") =>
+                    event._retry = UInt.tryParse(fieldValue(line, "retry:")) ?? 0
+                    hasNonCommentField = true
+                case line.isEmpty() =>
+                    // 空行表示一个事件结束；仅含注释的块不派发事件
+                    if (hasNonCommentField) {
+                        @JoyLogDebug("SSE stream event: ${event}")
+                        return event
+                    }
+                    // 空块或仅注释块，重置状态继续读取
+                    event = JoySSEvent()
+                    firstDataLine = true
+                    hasNonCommentField = false
+                case _ => throw IllegalArgumentException("invalid SSE message ${line}")
             }
         }
 
-        throw IllegalStateException("Unreachable")
+        // 流结束时如仍有未派发的事件（未以空行结束），先派发一次
+        this.eofDispatched = true
+        if (hasNonCommentField) {
+            @JoyLogDebug("SSE stream event at EOF: ${event}")
+            return event
+        }
+        @JoyLogDebug("SSE stream finished")
+        return None
     }
 
     /**

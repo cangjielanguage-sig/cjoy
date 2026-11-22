@@ -243,8 +243,11 @@ public class OAuth2Server {
      * 处理授权 HTTP 请求，您可以将此函数绑定到 `/authorize` 路径
      */
     public func authorizeRequestHandleFunc(ctx: JoyContext): Unit {
+        // 保存已解析的请求，后续处理失败时仍可携带重定向地址返回错误
+        var parsedReq: ?AuthorizeRequest = None
         try {
             let req = validateAuthorizeRequest(ctx)
+            parsedReq = req
             let userId = _userAuthorizationHandleFunc(ctx)
             req.userId = userId
             let scope = _authorizeScopeHandleFunc?(ctx) ?? ""
@@ -261,19 +264,24 @@ public class OAuth2Server {
             }
             redirect(ctx, req, getAuthorizeData(req.responseType, ti))
         } catch (ex: OAuthException) {
-            authorizeReturnError(ctx, None, ex.errorInfo)
+            authorizeReturnError(ctx, parsedReq, ex.errorInfo)
         } catch (ex: Exception) {
-            authorizeReturnError(ctx, None, OAuthErrors.SERVER_ERROR)
+            authorizeReturnError(ctx, parsedReq, OAuthErrors.SERVER_ERROR)
         }
     }
 
     private func authorizeReturnError(ctx: JoyContext, req: ?AuthorizeRequest, err: ErrorInfo) {
+        // 即使请求尚未解析成功（req 为 None），也要调用自定义钩子，避免错误被静默吞掉
         if (let Some(h) <- _preRedirectErrorHandleFunc) {
-            if (let Some(r) <- req) {
-                h(ctx, r, err)
+            h(ctx, req, err)
+            // 请求未解析成功时钩子可能未设置响应状态，补一个默认错误响应兜底
+            if (req.isNone()) {
+                redirectError(ctx, None, err)
             }
         } else {
-            redirectError(ctx, req, err)
+            // 授权错误保持原有的“仅返回错误状态、不重定向”语义；
+            // 若传入已解析请求会导致 302 跳转到错误回调地址，破坏既有行为。
+            redirectError(ctx, None, err)
         }
     }
 
@@ -318,7 +326,7 @@ public class OAuth2Server {
     /**
      * @throws OAuthException
      */
-    private func getRedirectURI(req: AuthorizeRequest, data: HashMap<String, JsonSerializable>): String {
+    func getRedirectURI(req: AuthorizeRequest, data: HashMap<String, JsonSerializable>): String {
         var url = URL.parse(req.redirectURI)
         match (req.responseType) {
             case "code" =>
@@ -335,24 +343,28 @@ public class OAuth2Server {
                 }
                 url = url.replace(query: q.toEncodeString())
             case "token" =>
-                let b = StringBuilder()
+                // 片段中的参数同样要通过 Form 编码，防止 state 中的 &/= 注入伪造的令牌参数
+                let q = Form()
                 if (req.state != "") {
-                    b.append("state=", req.state)
+                    q.add("state", req.state)
                 }
                 for ((k, v) in data) {
-                    let s: String = match (v) {
-                        case x: String => x
-                        case x: Int64 => "${x}"
-                        case _ => ""
-                    }
-                    if (b.size > 0) {
-                        b.append("&${k}=", s)
-                    } else {
-                        b.append("${k}=", s)
+                    match (v) {
+                        case x: String => q.add(k, x)
+                        case x: Int64 => q.add(k, "${x}")
+                        case _ => ()
                     }
                 }
                 url = url.replace(query: "")
-                url = url.replace(fragment: b.toString())
+                // Form.toEncodeString() 已完成百分号编码；URL.replace(fragment:) 会对 '%' 再次编码，
+                // 造成双重编码（%26 -> %2526），因此这里直接拼接已经编码好的片段。
+                let base = url.toString()
+                let hashPos = base.indexOf(b'#')
+                let withoutFragment = match (hashPos) {
+                    case Some(p) => base[..p]
+                    case None => base
+                }
+                return "${withoutFragment}#${q.toEncodeString()}"
             case _ =>
                 @JoyLogError("[OAuth2] unsupported_response_type, invalid response type ${req.responseType}")
                 throw OAuthException(OAuthErrors.UNSUPPORTED_RESP_TYPE)

@@ -43,6 +43,7 @@ public class McpClientFeatures {
 
 class DefaultMcpClient <: McpClient {
     private let _features: McpClientFeatures
+    private let _transport: McpClientTransport
     private let _session: McpClientSession
     private let _initialized: AtomicBool = AtomicBool(false)
     private var _serverCapabilities: ?ServerCapabilities = None
@@ -52,6 +53,7 @@ class DefaultMcpClient <: McpClient {
 
     init(features: McpClientFeatures, transport: McpClientTransport) {
         _features = features
+        _transport = transport
         _session = DefaultMcpClientSession(transport, features.requestTimeout)
         addNotificationConsumers(_session)
         transport.whenReConnect({
@@ -85,7 +87,7 @@ class DefaultMcpClient <: McpClient {
     }
 
     private func checkToolCapbilities() {
-        if (_serverCapabilities.isSome() && _serverCapabilities.getOrThrow().tools.isNone()) {
+        if (_serverCapabilities.isNone() || _serverCapabilities.getOrThrow().tools.isNone()) {
             throw JSONRPCException(
                 JSONRPCError(code: JSONRPCConsts.ERR_INTERNAL_ERROR, message: "server not provide tool capbilities"))
         }
@@ -119,6 +121,10 @@ class DefaultMcpClient <: McpClient {
             request.protocolVersion = preferredVersion
         }
         let result: InitializeResult = _session.sendRequest(McpConsts.METHOD_INITIALIZE, request)
+        // 后续请求需携带协商后的协议版本，而不是固定的默认值
+        if (let Some(streamable) <- (_transport as McpStreamableClientTransport)) {
+            streamable.setProtocolVersion(result.protocolVersion)
+        }
         _serverCapabilities = result.capabilities
         _serverInfo = result.serverInfo
         _serverInstructions = result.instructions

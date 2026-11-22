@@ -180,12 +180,13 @@ extend JoyHttpRangs {
      *
      * @param contentType 响应的内容类型
      * @param size 内容的总大小
+     * @param boundary 可选的 multipart 边界；传入时使用该边界计算大小，保证与实际响应的边界一致
      * @return 范围的 MIME 大小
      */
-    func mimeSize(contentType: String, size: Int): Int {
+    func mimeSize(contentType: String, size: Int, boundary!: ?String = None): Int {
         let writer = CountingWriter()
         var encSize = 0
-        try (mw = JoyMultiPartWriter(writer)) {
+        try (mw = JoyMultiPartWriter(writer, boundry: boundary)) {
             for (ra in this) {
                 mw.createPart(ra.mimeHeaders(contentType, size))
                 encSize += ra.length

@@ -263,3 +263,78 @@ public class LocalEventBusTestCase {
         @Assert(counter.load(), 1)
     }
 }
+
+
+// ---- 回归测试（合并自专项验证用例） ----
+
+
+/**
+ * 修复验证：订阅者异常隔离、通配符匹配及模式校验
+ */
+@Test
+public class EventBusRegressionTestCaseSuit {
+    /**
+     * 某个订阅者抛异常不应阻断后续订阅者
+     */
+    @TestCase
+    public func testThrowingSubscriberDoesNotBlockOthers(): Unit {
+        let bs = LocalEventBus()
+        let counter = AtomicInt64(1)
+        bs.onEvent("fix.evt", "thrower", {
+            _: Context, evt: Event => throw Exception("boom")
+        })
+        bs.onEvent("fix.evt", "ok", {
+            _: Context, evt: Event => counter.fetchAdd(-1)
+        })
+
+        bs.fireEvent(MapContext(), Event.of("fix.evt"))
+        @Assert(counter.load(), 0)
+    }
+
+    /**
+     * 异步事件处理中订阅者抛异常，消费者线程仍应正常退出，closeAndWait 不会挂起
+     */
+    @TestCase
+    public func testCloseAndWaitAfterThrowingSubscriber(): Unit {
+        let bs = LocalEventBus()
+        bs.onEvent("fix.async", "thrower", {
+            _: Context, evt: Event => throw Exception("boom")
+        })
+        bs.fireEventAsync(MapContext(), Event.of("fix.async"))
+        bs.closeAndWait()
+        @Assert(true, true)
+    }
+
+    /**
+     * "*" 只匹配单个点分节点，不能跨节点匹配
+     */
+    @TestCase
+    public func testAnyNodeMatchesSingleSegmentOnly(): Unit {
+        let bs = LocalEventBus()
+        let counter = AtomicInt64(2)
+        bs.onEvent("*", "single", {
+            _: Context, evt: Event => counter.fetchAdd(-1)
+        })
+
+        bs.fireEvent(MapContext(), Event.of("a"))
+        bs.fireEvent(MapContext(), Event.of("a.b"))
+        @Assert(counter.load(), 1)
+    }
+
+    /**
+     * "***" 这类畸形通配符模式应当被拒绝
+     */
+    @TestCase
+    public func testMalformedTripleStarRejected(): Unit {
+        let bs = LocalEventBus()
+        var threw = false
+        try {
+            bs.onEvent("***", "bad", {
+                _: Context, evt: Event => ()
+            })
+        } catch (e: EventBusException) {
+            threw = true
+        }
+        @Assert(threw, true)
+    }
+}

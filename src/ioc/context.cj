@@ -37,8 +37,37 @@ class DefaultApplicationContext <: ApplicationContext {
      * @return Bean 实例，如果未找到则返回 None
      */
     public func getBean<T>(name: String): ?T {
+        // 先查已创建的单例 Bean
         let res = _beans.get(name)
-        convert<T>(res)
+        match (convert<T>(res)) {
+            case Some(v) => return Some(v)
+            case _ => ()
+        }
+        // 单例未命中时，按名称查找原型工厂并创建新实例（每次调用都是全新对象）
+        return getPrototypeBeanByName<T>(name)
+    }
+
+    /**
+     * 按 Bean 名称查找原型工厂并创建实例。
+     *
+     * 原型 Bean 不在启动时创建，因此只能通过工厂创建后取得其名称进行匹配。
+     *
+     * @param name Bean 名称
+     * @return 新建的 Bean 实例，如果未找到则返回 None
+     */
+    private func getPrototypeBeanByName<T>(name: String): ?T {
+        let iter = _factories.iterator()
+        while (let Some((_, factory)) <- iter.next()) {
+            if (factory.beanScope == PROTOTYPE) {
+                let (beanName, bean) = factory.create(this)
+                if (beanName == name) {
+                    // 与单例 Bean 一样执行标准初始化回调
+                    bean.afterInit()
+                    return convert<T>(Some(bean))
+                }
+            }
+        }
+        None
     }
 
     private func convert<T>(res: ?BeanLifecycle): ?T {
@@ -236,7 +265,11 @@ class DefaultApplicationContext <: ApplicationContext {
      * @throws IocException 如果未找到 Bean 工厂
      */
     public func createAllBeans(): Unit {
-        if (_inited.compareAndSwap(false, true)) {
+        // 用 CAS 抢占初始化权；创建失败时回滚标志与已建 Bean，保证后续可以重试
+        if (!_inited.compareAndSwap(false, true)) {
+            return
+        }
+        try {
             // 按Bean依赖关系排序，创建所有Bean
             let beans = _beanDependManager.getSortedBeanDepends()
             for (b in beans) {
@@ -256,6 +289,11 @@ class DefaultApplicationContext <: ApplicationContext {
             for (bean in getAllBeans()) {
                 bean.afterInit()
             }
+        } catch (e: Exception) {
+            // 回滚：清空本次已创建的 Bean 并允许重试
+            clearBeans()
+            _inited.store(false)
+            throw e
         }
     }
 
@@ -270,16 +308,23 @@ class DefaultApplicationContext <: ApplicationContext {
             b.beforeDestroy()
         }
 
+        clearBeans()
+        _inited.store(false)
+        // 注意：这里不再重置 BeanFactoryManager.EXECUTED。
+        // 否则 destroy → init 会重复执行所有注册的后置函数（重复注册路由/任务/订阅）。
+    }
+
+    /**
+     * 清空上下文中所有已创建的 Bean 及按类型缓存。
+     */
+    private func clearBeans(): Unit {
         let iter = _beans.iterator()
         while (let Some((k, _)) <- iter.next()) {
             _beans.remove(k)
         }
-        // 同时清理按类型缓存，并允许后续重新初始化
         let typeIter = _beansByTypes.iterator()
         while (let Some((k, _)) <- typeIter.next()) {
             _beansByTypes.remove(k)
         }
-        _inited.store(false)
-        BeanFactoryManager.EXECUTED.store(false)
     }
 }

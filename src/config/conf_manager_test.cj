@@ -10,7 +10,7 @@
 
 package cjoy.config
 
-import std.collection.{HashMap, ArrayList}
+import std.collection.{HashMap, ArrayList, Map}
 import std.env.*
 import cjoy.bind.*
 import cjoy.macros.*
@@ -419,4 +419,98 @@ class TestData1 {
 @Bind
 class TestData2 {
     var c: Int = 0
+}
+
+
+// ---- 回归测试（合并自专项验证用例） ----
+
+
+// 绕过命令行加载器的字面自引用检查，直接构造包含自引用值的数据源
+private class SelfRefConfigLoader <: ConfigLoader {
+    public func load(): Map<String, Any> {
+        let m = HashMap<String, Any>()
+        m.add("a", "\${a}")
+        m
+    }
+
+    public prop priority: Int {
+        get() { 50 }
+    }
+}
+
+@Test
+public class ConfigRegressionTestCaseSuit {
+    /**
+     * 测试间接循环引用 - a=${b}, b=${a} 解析时应抛出 ConfigException 而非栈溢出
+     */
+    @TestCase
+    public func testIndirectCircularReference(): Unit {
+        let cm = ConfigManager()
+        cm.addLoader(ArgConfigLoader([#"-Da=${b}"#, #"-Db=${a}"#]))
+        var threw = false
+        try {
+            cm.getValue("a")
+        } catch (_: ConfigException) {
+            threw = true
+        }
+        @Assert(threw, true)
+    }
+
+    /**
+     * 测试 resolve 入口的间接循环引用 - 同样应抛出 ConfigException
+     */
+    @TestCase
+    public func testIndirectCircularReferenceViaResolve(): Unit {
+        let cm = ConfigManager()
+        cm.addLoader(ArgConfigLoader([#"-Da=${b}"#, #"-Db=${a}"#]))
+        var threw = false
+        try {
+            cm.resolve(#"${a}"#)
+        } catch (_: ConfigException) {
+            threw = true
+        }
+        @Assert(threw, true)
+    }
+
+    /**
+     * 测试直接自引用 - 解析阶段应抛出 ConfigException
+     */
+    @TestCase
+    public func testSelfReference(): Unit {
+        let cm = ConfigManager()
+        cm.addLoader(SelfRefConfigLoader())
+        var threw = false
+        try {
+            cm.getValue("a")
+        } catch (_: ConfigException) {
+            threw = true
+        }
+        @Assert(threw, true)
+    }
+
+    /**
+     * 测试合法链式引用 - a=${b}, b=hi 应解析为 hi
+     */
+    @TestCase
+    public func testValidChainReference(): Unit {
+        let cm = ConfigManager()
+        cm.addLoader(ArgConfigLoader([#"-Da=${b}"#, "-Db=hi"]))
+        @Assert(cm.getValue("a", ""), "hi")
+        @Assert(cm.resolve(#"${a}"#), "hi")
+    }
+
+    /**
+     * 测试重置配置 - 第二次加载不应残留第一次的键
+     */
+    @TestCase
+    public func testResetClearsStaleConfig(): Unit {
+        let cm = ConfigManager()
+        cm.addLoader(ArgConfigLoader(["-Dstale=old"]))
+        @Assert(cm.getValue("stale", ""), "old")
+        cm.reset()
+        @Assert(cm.hashKey("stale"), false)
+        cm.addLoader(ArgConfigLoader(["-Dfresh=new"]))
+        @Assert(cm.getValue("fresh", ""), "new")
+        @Assert(cm.getValue("stale", ""), "")
+    }
 }

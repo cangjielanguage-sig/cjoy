@@ -201,6 +201,12 @@ public class JoyFileServer {
      */
     private static func handleRangeRequest(ctx: JoyContext, filePath: Path, rangeStr: String, size: Int64,
         contentType: String): Unit {
+        // 空表示没有可切分的字节范围，按 RFC 7233 忽略 Range，返回 200 及空响应体
+        if (size == 0) {
+            sendWholeFile(ctx, filePath, size, contentType)
+            return
+        }
+
         // 解析Range头
         var ranges: JoyHttpRangs
         try {
@@ -245,19 +251,22 @@ public class JoyFileServer {
             }
         } else {
             // 多个Range请求，返回multipart/byteranges
-            let sendSize = ranges.mimeSize(contentType, size)
+            // 先确定边界，使 Content-Length（mimeSize）与 Content-Type 使用同一个边界值
+            let boundaryWriter = JoyMultiPartWriter(CountingWriter())
+            let boundary = boundaryWriter.boundary
+            let sendSize = ranges.mimeSize(contentType, size, boundary: boundary)
+            // HEAD 必须与 GET 返回相同的响应头
             ctx.header(JoyHttpConsts.HEADER_CONTENT_LENGTH, "${sendSize}")
+            ctx.header(JoyHttpConsts.HEADER_ACCEPT_RANGES, "bytes")
+            ctx.header(JoyHttpConsts.HEADER_CONTENT_TYPE, "multipart/byteranges; boundary=" + boundary)
             ctx.status(HttpStatusCode.STATUS_PARTIAL_CONTENT)
             if (ctx.method != JoyHttpConsts.METHOD_HEAD) {
-                ctx.header(JoyHttpConsts.HEADER_ACCEPT_RANGES, "bytes")
-               
                 let writer = JoyHttpResponseWriter(ctx)
-                let mw = JoyMultiPartWriter(writer)
+                let mw = JoyMultiPartWriter(writer, boundry: boundary)
                 func write(buf: Array<Byte>): Unit {
                     mw.writePartData(buf)
                 }
 
-                ctx.header(JoyHttpConsts.HEADER_CONTENT_TYPE, "multipart/byteranges; boundary=" + mw.boundary)
                 try (file = File(filePath, OpenMode.Read)) {
                     for (ra in ranges) {
                         mw.createPart(ra.mimeHeaders(contentType, size))
@@ -631,7 +640,7 @@ public class JoyFileServer {
      * @param requestPath 请求 URL 路径
      * @return HTML 字符串
      */
-    private static func buildDirList(dirPath: Path, requestPath: String): String {
+    static func buildDirList(dirPath: Path, requestPath: String): String {
         let sb = StringBuilder()
 
         // HTML头部
@@ -651,13 +660,15 @@ public class JoyFileServer {
             sb.append("<a href=\"${parentPath}\">../</a>\n")
         }
 
-        // 列出目录内容
+        // 列出目录内容：子项链接基于当前请求目录（requestPath 已经以 '/' 结尾）
         let files = Directory.readFrom(dirPath)
-        let parentPath = getParentPath(requestPath)
-        let separator = if (parentPath.endsWith("/")) { "" } else { "/" }
+        var dirUrl = requestPath
+        if (!dirUrl.endsWith("/")) {
+            dirUrl += "/"
+        }
         for (file in files) {
             let name = file.name
-            var path = parentPath + separator + name
+            var path = dirUrl + name
             var label = name
             if (file.isDirectory()) {
                 path += "/"

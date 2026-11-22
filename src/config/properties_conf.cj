@@ -29,6 +29,10 @@ public class PropertiesConfigLoader <: ConfigLoader {
                     let key = line[0..pos].trimAscii()
                     // 需要考虑value中存在=
                     let value = line[(pos + 1)..].trimAscii()
+                    if (value == "\${${key}}" || value.startsWith("\${${key}:")) {
+                        // 循环引用
+                        throw ConfigException("the config express is invalid, circular reference, ${key}")
+                    }
                     let cfgKey = splitKey(key)
                     addToData(data, key, cfgKey, value)
                 }

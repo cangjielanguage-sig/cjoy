@@ -12,6 +12,7 @@ package cjoy.session
 
 import std.time.*
 import std.unittest.testmacro.*
+import std.fs.{exists, removeIfExists}
 
 /**
  * 测试 AbstractSession 抽象基类的实现
@@ -241,5 +242,93 @@ public class SessionBaseTestCaseSuit {
     public func testSessionStorageDefaultConstructor() {
         let storage = TestSessionStorage()
         @Assert(storage.size, 0)
+    }
+}
+
+
+// ---- 回归测试（合并自专项验证用例） ----
+
+
+/**
+ * 会话 ID 轮换（会话固定攻击防护）验证测试
+ *
+ * 验证 regenerateId() 更换 ID、保留数据、废弃旧 ID 并在新 ID 下持久化。
+ */
+@Test
+public class SessionRegressionTestCaseSuit {
+    /**
+     * 测试内存会话的 ID 轮换 - 验证 ID 变更、数据保留、旧 ID 失效及新 ID 刷新
+     */
+    @TestCase
+    public func testMemorySessionRegenerateId() {
+        let storage = MemorySessionStorage()
+        let session = storage.getOrCreate("", 16)
+        let oldId = session.id
+        session.set("user", "alice")
+
+        session.regenerateId()
+        let newId = session.id
+
+        // ID 已更换，旧 ID 不再被存储索引
+        @Assert(newId != oldId)
+        @Assert(!storage.exists(oldId))
+        @Assert(storage.exists(newId))
+        @Assert(storage.size, 1)
+
+        // 会话数据完整保留
+        @Assert(session.get<String>("user") ?? "<none>", "alice")
+
+        // 刷新后仍可通过新 ID 取回数据
+        session.flush()
+        let reloaded = storage.getOrCreate(newId, 16)
+        @Assert(reloaded.id, newId)
+        @Assert(reloaded.get<String>("user") ?? "<none>", "alice")
+
+        // 旧 ID 按未知 ID 处理：生成全新会话且不含原数据
+        let stranger = storage.getOrCreate(oldId, 16)
+        @Assert(stranger.id != oldId)
+        @Assert(stranger.get<String>("user").isNone())
+    }
+
+    /**
+     * 测试文件会话的 ID 轮换 - 验证磁盘目录迁移、数据保留及新 ID 下的持久化
+     */
+    @TestCase
+    public func testFileSessionRegenerateId() {
+        let dir = "/tmp/cjoy-session-fix-verification"
+        removeIfExists(dir, recursive: true)
+        let storage = FileSessionStorage(dir)
+
+        let session = storage.getOrCreate("", 8)
+        let oldId = session.id
+        session.set("user", "bob")
+        session.flush()
+        @Assert(exists("${dir}/${oldId}/user"))
+
+        session.regenerateId()
+        let newId = session.id
+
+        // ID 已更换，磁盘目录与存储索引均迁移到新 ID
+        @Assert(newId != oldId)
+        @Assert(!storage.exists(oldId))
+        @Assert(storage.exists(newId))
+        @Assert(!exists("${dir}/${oldId}"))
+        @Assert(exists("${dir}/${newId}/user"))
+
+        // 会话数据完整保留，并在新 ID 下继续刷新持久化
+        @Assert(session.get<String>("user") ?? "<none>", "bob")
+        session.set("role", "admin")
+        session.flush()
+        @Assert(exists("${dir}/${newId}/role"))
+
+        // 通过新的存储实例从磁盘加载，确认数据保存在新 ID 目录下
+        let storage2 = FileSessionStorage(dir)
+        @Assert(!storage2.exists(oldId))
+        let loaded = storage2.getOrCreate(newId, 8)
+        @Assert(loaded.id, newId)
+        @Assert(loaded.get<String>("user") ?? "<none>", "bob")
+        @Assert(loaded.get<String>("role") ?? "<none>", "admin")
+
+        removeIfExists(dir, recursive: true)
     }
 }

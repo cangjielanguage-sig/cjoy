@@ -12,6 +12,7 @@ package cjoy.utils
 
 import std.unittest.testmacro.*
 import std.collection.{ArrayList, HashMap}
+import std.sync.AtomicInt64
 
 @Test
 public class CollectionTestCaseSuit {
@@ -143,6 +144,56 @@ public class CollectionTestCaseSuit {
         for (future in futures) {
             future.get()
         }
+
+        cache.close()
+    }
+}
+
+
+// ---- 回归测试（合并自专项验证用例） ----
+
+
+/**
+ * 修复验证：超时缓存只在过期后清理，并触发超时回调
+ */
+@Test
+public class UtilsCacheRegressionTestCaseSuit {
+    /**
+     * 未到期的条目不应被清理
+     */
+    @TestCase
+    public func testFreshEntryKept(): Unit {
+        let cache = TimeoutCache<String, Int>(Duration.millisecond * 800, {k, v => ()})
+        cache.add("fresh", 1)
+
+        sleep(Duration.millisecond * 150)
+        @Assert(cache.get("fresh").getOrThrow(), 1)
+
+        cache.close()
+    }
+
+    /**
+     * 过期条目被移除，且超时回调被调用一次
+     */
+    @TestCase
+    public func testExpiredEntryRemovedAndCallbackInvoked(): Unit {
+        let called = AtomicInt64(0)
+        let cache = TimeoutCache<String, Int>(Duration.millisecond * 500, {k, v =>
+            if (k == "old" && v == 7) {
+                called.fetchAdd(1)
+            }
+        })
+        cache.add("old", 7)
+
+        // 远小于 TTL，缓存项仍应存在且回调尚未触发
+        sleep(Duration.millisecond * 150)
+        @Assert(cache.get("old").getOrThrow(), 7)
+        @Assert(called.load(), 0)
+
+        // 超过 TTL 后等待清理线程扫描
+        sleep(Duration.millisecond * 1000)
+        @Assert(cache.get("old").isNone(), true)
+        @Assert(called.load(), 1)
 
         cache.close()
     }

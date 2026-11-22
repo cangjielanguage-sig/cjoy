@@ -11,7 +11,8 @@
 package cjoy.multipart
 
 import std.io.ByteBuffer
-import std.fs.{Path, exists, remove}
+import std.fs.{Path, exists, remove, File, OpenMode, removeIfExists}
+import std.collection.ArrayList
 import std.unittest.testmacro.*
 
 @Test
@@ -203,5 +204,133 @@ content
                 remove(config.fileCacheDir, recursive: true)
             }
         }
+    }
+}
+
+
+// ---- 回归测试（合并自专项验证用例） ----
+
+
+/**
+ * 多部分解析相关修复的验证测试
+ */
+@Test
+public class MultipartRegressionTestCaseSuit {
+    private func parse(body: String, handler: JoyMultiPartHandler, config: JoyMultiPartConfig): JoyMultiPartParser {
+        let buffer = ByteBuffer()
+        buffer.write(body.toArray())
+        let parser = JoyMultiPartParser(config, handler, buffer, "B")
+        parser.parseParts()
+        parser
+    }
+
+    private func collect(parser: JoyMultiPartParser): Array<JoyMultiPart> {
+        let parts = ArrayList<JoyMultiPart>()
+        for (p in parser) {
+            parts.add(p)
+        }
+        parts.toArray()
+    }
+
+    /**
+     * 修复 4：扩展名大小写不应影响 MIME 类型匹配
+     */
+    @TestCase
+    public func testMimeTypeIsCaseInsensitive() {
+        @Assert(getMimeTypeByExt(".PNG") ?? "", "image/png")
+        @Assert(getMimeTypeByExt(".PNG") ?? "", getMimeTypeByExt(".png") ?? "")
+        @Assert(getMimeTypeByExt(".Js") ?? "", "text/javascript")
+        @Assert(getMimeTypeByExt(".UNKNOWN").isNone(), true)
+    }
+
+    /**
+     * 修复 5：超过 30 字节的头名称必须能被正常解析
+     */
+    @TestCase
+    public func testLongHeaderNameIsParsed() {
+        let key = "X-Very-Long-Custom-Header-Name-That-Exceeds-Thirty-Bytes"
+        let body = "--B\r\n" +
+            "Content-Disposition: form-data; name=\"f\"\r\n" +
+            "${key}: the-value\r\n" +
+            "\r\n" +
+            "hello\r\n" +
+            "--B--\r\n"
+        let config = JoyMultiPartConfig()
+        let handler = JoyMultiPartFuncHandler({_: JoyMultiPart, _: Array<Byte> =>
+            ()
+        })
+        let parser = parse(body, handler, config)
+        let parts = collect(parser)
+        @Assert(parts.size, 1)
+        @Assert(parts[0].header(key) ?? "", "the-value")
+    }
+
+    /**
+     * 修复 6：同名的两个文本 part 必须各自保存独立内容
+     */
+    @TestCase
+    public func testSameNameMemoryPartsAreIndependent() {
+        let body = "--B\r\n" +
+            "Content-Disposition: form-data; name=\"field\"\r\n\r\n" +
+            "AAAA\r\n" +
+            "--B\r\n" +
+            "Content-Disposition: form-data; name=\"field\"\r\n\r\n" +
+            "BBBB\r\n" +
+            "--B--\r\n"
+        let config = JoyMultiPartConfig()
+        let handler = JoyMemoryMultiPartHandler(config)
+        let parser = parse(body, handler, config)
+        let parts = collect(parser)
+        @Assert(parts.size, 2)
+        @Assert(parts[0].text ?? "", "AAAA")
+        @Assert(parts[1].text ?? "", "BBBB")
+        handler.close()
+    }
+
+    /**
+     * 修复 6：同名的两个文件 part 必须使用独立文件，并有独立的大小限制
+     */
+    @TestCase
+    public func testSameNameFilePartsHaveIndependentLimits() {
+        let cacheDir = Path("./test_tmp_mp_fix_verify")
+        removeIfExists(cacheDir, recursive: true)
+
+        var config = JoyMultiPartConfig()
+        config.fileCacheDir = cacheDir.toString()
+        // 每个文件 4 字节；若错误地按名称合并，总大小 8 会超过限制
+        config.maxFileSize = JoyDataSize(6)
+
+        let body = "--B\r\n" +
+            "Content-Disposition: form-data; name=\"docs\"; filename=\"a.txt\"\r\n\r\n" +
+            "AAAA\r\n" +
+            "--B\r\n" +
+            "Content-Disposition: form-data; name=\"docs\"; filename=\"b.txt\"\r\n\r\n" +
+            "BBBB\r\n" +
+            "--B--\r\n"
+        let handler = JoyDiskMultiPartHandler(config)
+        try {
+            let parser = parse(body, handler, config)
+            let parts = collect(parser)
+            @Assert(parts.size, 2)
+            @Assert(parts[0].name, "docs")
+            @Assert(parts[1].name, "docs")
+
+            let f1 = parts[0].file.getOrThrow()
+            let f2 = parts[1].file.getOrThrow()
+            @Assert(f1.info.path != f2.info.path, true)
+            @Assert(readAll(f1.info.path), "AAAA")
+            @Assert(readAll(f2.info.path), "BBBB")
+        } finally {
+            handler.close()
+            removeIfExists(cacheDir, recursive: true)
+        }
+    }
+
+    private func readAll(path: Path): String {
+        let f = File(path, OpenMode.Read)
+        let buf = Array<Byte>(64, repeat: 0)
+        let n = f.read(buf)
+        f.close()
+        String.fromUtf8(buf[..n])
     }
 }

@@ -11,6 +11,8 @@
 package cjoy.framework
 
 import std.collection.*
+import std.collection.concurrent.ConcurrentHashMap
+import std.sync.SyncCounter
 import std.unittest.testmacro.*
 
 @Test
@@ -556,5 +558,83 @@ public class TreeNodeTestCaseSuit {
         let ri2 = RouteInfo<Int64>()
         let result2 = node.findRouteHandler(ri2, "GET", "/value/123")
         @Assert(result2.isNone(), true)
+    }
+}
+
+
+// ---- 回归测试（合并自专项验证用例） ----
+
+
+/**
+ * 修复验证：路由正则节点的空参数匹配以及默认实例并发创建
+ */
+@Test
+public class FrameworkRegressionTestCaseSuit {
+    /**
+     * 正则不接受空串时，不得以空参数命中路由
+     */
+    @TestCase
+    public func testRegexRejectsEmptyParam(): Unit {
+        let tree = TreeNode<Int64>(NT_STATIC, b'\0', "")
+        tree.addRoute("GET", "/{x:.+}/foo", 1)
+
+        let ri: RouteInfo<Int64> = RouteInfo()
+        let node = tree.findRouteHandler(ri, "GET", "//foo")
+        @Assert(node.isNone(), true)
+    }
+
+    /**
+     * 正则接受空串时仍可命中，且不影响正常的非空参数匹配
+     */
+    @TestCase
+    public func testRegexAcceptsEmptyParamOnlyWhenAllowed(): Unit {
+        let tree = TreeNode<Int64>(NT_STATIC, b'\0', "")
+        tree.addRoute("GET", "/{x:.+}/foo", 1)
+        tree.addRoute("GET", "/{p:[0-9]*}/test", 2)
+
+        // 非空参数照常匹配
+        let ri1: RouteInfo<Int64> = RouteInfo()
+        @Assert(tree.findRouteHandler(ri1, "GET", "/a/foo").isSome(), true)
+        @Assert(ri1.pattern, "/{x:.+}/foo")
+        @Assert(ri1.getParams().get("x").getOrThrow(), "a")
+
+        // .+ 不接受空串，//foo 仍然不匹配
+        let ri2: RouteInfo<Int64> = RouteInfo()
+        @Assert(tree.findRouteHandler(ri2, "GET", "//foo").isNone(), true)
+
+        // [0-9]* 接受空串，//test 仍能以空参数命中
+        let ri3: RouteInfo<Int64> = RouteInfo()
+        @Assert(tree.findRouteHandler(ri3, "GET", "//test").isSome(), true)
+        @Assert(ri3.pattern, "/{p:[0-9]*}/test")
+        let params = ri3.getParams()
+        @Assert(params.size, 1)
+        @Assert(params.get("p").getOrThrow(), "")
+    }
+
+    /**
+     * 并发调用 default() 时只允许创建一个实例
+     */
+    @TestCase
+    public func testConcurrentDefaultInstance(): Unit {
+        // 清理此前可能遗留的默认实例
+        Joy.default().shutdown()
+
+        let count = 16
+        let instances = ConcurrentHashMap<Int, Joy>()
+        let counter = SyncCounter(count)
+        for (i in 0..count) {
+            spawn {
+                let joy = Joy.default()
+                instances.add(i, joy)
+                counter.dec()
+            }
+        }
+        counter.waitUntilZero(timeout: Duration.second * 5)
+
+        let first = instances.get(0).getOrThrow()
+        for (i in 0..count) {
+            @Assert(refEq(instances.get(i).getOrThrow(), first), true)
+        }
+        first.shutdown()
     }
 }

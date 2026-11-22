@@ -11,6 +11,7 @@
 package cjoy.ioc
 
 import std.unittest.testmacro.*
+import std.sync.AtomicInt64
 
 class TestLifecycleBean <: BeanLifecycle {
     var destroyed = false
@@ -72,5 +73,134 @@ public class DefaultApplicationContextTestCaseSuit {
 
         let beans = ctx.getBeansByTypeName<TestLifecycleBean>("I")
         @Assert(beans.size, 2)
+    }
+}
+
+
+// ---- 回归测试（合并自专项验证用例） ----
+
+
+// 原型 Bean：用自增 id 区分每次创建的不同实例
+class ProtoBeanForFix <: BeanLifecycle {
+    static let seq = AtomicInt64(0)
+    let id: Int64 = ProtoBeanForFix.seq.fetchAdd(1)
+    var inited = false
+
+    public override func afterInit(): Unit {
+        inited = true
+    }
+}
+
+class ProtoFactoryForFix <: BeanFactory {
+    public prop beanType: String {
+        get() { "ProtoTypeForFix" }
+    }
+
+    public prop beanScope: BeanScope {
+        get() { PROTOTYPE }
+    }
+
+    public func create(ctx: ApplicationContext): (String, BeanLifecycle) {
+        ("foo", ProtoBeanForFix())
+    }
+}
+
+// 单例 Bean
+class SingleBeanForFix <: BeanLifecycle {
+    static let seq = AtomicInt64(0)
+    let id: Int64 = SingleBeanForFix.seq.fetchAdd(1)
+}
+
+// 通用单例工厂，可指定注册的类型名与 Bean 名称
+class SingleFactoryForFix <: BeanFactory {
+    SingleFactoryForFix(let typeName: String, let beanName: String) {}
+
+    public prop beanType: String {
+        get() { typeName }
+    }
+
+    public prop beanScope: BeanScope {
+        get() { SINGLETON }
+    }
+
+    public func create(ctx: ApplicationContext): (String, BeanLifecycle) {
+        (beanName, SingleBeanForFix())
+    }
+}
+
+@Test
+public class IocRegressionTestCaseSuit {
+    /**
+     * 测试按名称获取原型 Bean - 每次调用都应返回全新实例并执行初始化回调
+     */
+    @TestCase
+    public func testPrototypeLookupByName(): Unit {
+        let ctx = DefaultApplicationContext()
+        ctx._factories.add("ProtoTypeForFix", ProtoFactoryForFix())
+
+        let b1 = ctx.getBean<ProtoBeanForFix>("foo").getOrThrow()
+        let b2 = ctx.getBean<ProtoBeanForFix>("foo").getOrThrow()
+        @Assert(b1.id != b2.id, true)
+        @Assert(b1.inited, true)
+        @Assert(b2.inited, true)
+        @Assert(ctx.getBean<ProtoBeanForFix>("unknown").isNone(), true)
+    }
+
+    /**
+     * 测试单例按名称获取行为不变 - 始终返回同一实例
+     */
+    @TestCase
+    public func testSingletonLookupByNameUnchanged(): Unit {
+        let ctx = DefaultApplicationContext()
+        ctx._beanDependManager.addDepends("SingleTypeForFix", [])
+        ctx._factories.add("SingleTypeForFix", SingleFactoryForFix("SingleTypeForFix", "bar"))
+        ctx.createAllBeans()
+
+        let b1 = ctx.getBean<SingleBeanForFix>("bar").getOrThrow()
+        let b2 = ctx.getBean<SingleBeanForFix>("bar").getOrThrow()
+        @Assert(b1.id, b2.id)
+    }
+
+    /**
+     * 测试销毁后不重新启用后置函数执行标志 - 避免 destroy → init 重复执行路由/任务/订阅注册
+     */
+    @TestCase
+    public func testDestroyDoesNotReenablePostFuncs(): Unit {
+        let original = BeanFactoryManager.EXECUTED.load()
+        try {
+            let ctx = DefaultApplicationContext()
+            BeanFactoryManager.EXECUTED.store(true)
+            ctx.destroyAllBeans()
+            @Assert(BeanFactoryManager.EXECUTED.load(), true)
+        } finally {
+            BeanFactoryManager.EXECUTED.store(original)
+        }
+    }
+
+    /**
+     * 测试初始化失败后可重试 - 失败时回滚 _inited 并清理已创建的 Bean
+     */
+    @TestCase
+    public func testCreateAllBeansRetryAfterFailure(): Unit {
+        let ctx = DefaultApplicationContext()
+        ctx._beanDependManager.addDepends("SingleTypeForFix", [])
+        ctx._beanDependManager.addDepends("MissingTypeForFix", [])
+        ctx._factories.add("SingleTypeForFix", SingleFactoryForFix("SingleTypeForFix", "bar"))
+
+        var threw = false
+        try {
+            ctx.createAllBeans()
+        } catch (_: IocException) {
+            threw = true
+        }
+        @Assert(threw, true)
+        @Assert(ctx._inited.load(), false)
+        @Assert(ctx.getAllBeans().size, 0)
+
+        // 补齐缺失的工厂后重试，应能成功创建全部 Bean
+        ctx._factories.add("MissingTypeForFix", SingleFactoryForFix("MissingTypeForFix", "baz"))
+        ctx.createAllBeans()
+        @Assert(ctx._inited.load(), true)
+        @Assert(ctx.getAllBeans().size, 2)
     }
 }

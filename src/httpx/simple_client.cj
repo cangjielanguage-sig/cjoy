@@ -26,10 +26,10 @@ public struct JoySimpleHttpClient {
      * 连接到服务器发送事件 (SSE) 端点
      *
      * @param url SSE 端点 URL
-     * @param verify 是否验证 SSL 证书
+     * @param verify 是否验证 SSL 证书，默认验证；如需跳过验证可显式传入 false
      * @return SSE 事件流
      */
-    public static func sseConnect(url: String, verify!: Bool = false): JoySSEventStream {
+    public static func sseConnect(url: String, verify!: Bool = true): JoySSEventStream {
         let header = HashMap<String, String>()
         header.add(JoyHttpConsts.HEADER_ACCEPT, JoyHttpConsts.MIME_TEXT_EVENT_STREAM)
         let httpStream = asyncGet(url, header: header, body: None, verify: verify)
@@ -42,14 +42,14 @@ public struct JoySimpleHttpClient {
      * @param url 请求 URL
      * @param body 可选请求体
      * @param header 可选请求头
-     * @param verify 是否验证 SSL 证书
+     * @param verify 是否验证 SSL 证书，默认验证；如需跳过验证可显式传入 false
      * @return 响应体字符串，失败返回 None
      */
     public static func get(
         url: String,
         body!: Option<Array<Byte>> = None,
         header!: HashMap<String, String> = HashMap(),
-        verify!: Bool = false
+        verify!: Bool = true
     ): Option<String> {
         return send("GET", url, header, body, verify: verify)
     }
@@ -60,14 +60,14 @@ public struct JoySimpleHttpClient {
      * @param url 请求 URL
      * @param body 请求体
      * @param header 可选请求头
-     * @param verify 是否验证 SSL 证书
+     * @param verify 是否验证 SSL 证书，默认验证；如需跳过验证可显式传入 false
      * @return 响应体字符串，失败返回 None
      */
     public static func post(
         url: String,
         body: Array<Byte>,
         header!: HashMap<String, String> = HashMap(),
-        verify!: Bool = false
+        verify!: Bool = true
     ): Option<String> {
         return send("POST", url, header, body, verify: verify)
     }
@@ -79,7 +79,7 @@ public struct JoySimpleHttpClient {
      * @param url 请求 URL
      * @param header 请求头
      * @param body 可选请求体
-     * @param verify 是否验证 SSL 证书
+     * @param verify 是否验证 SSL 证书，默认验证；如需跳过验证可显式传入 false
      * @return 响应体字符串，失败返回 None
      */
     public static func send(
@@ -87,7 +87,7 @@ public struct JoySimpleHttpClient {
         url: String,
         header: HashMap<String, String>,
         body: Option<Array<Byte>>,
-        verify!: Bool = false
+        verify!: Bool = true
     ): Option<String> {
         logHttpInfo(method, url, header, body)
         let (client, resp) = sendHttp(method, url, header, body, verify)
@@ -109,14 +109,14 @@ public struct JoySimpleHttpClient {
      * @param url 请求 URL
      * @param body 可选请求体
      * @param header 可选请求头
-     * @param verify 是否验证 SSL 证书
+     * @param verify 是否验证 SSL 证书，默认验证；如需跳过验证可显式传入 false
      * @return HTTP 字节流
      */
     public static func asyncGet(
         url: String,
         body!: Option<Array<Byte>> = None,
         header!: HashMap<String, String> = HashMap(),
-        verify!: Bool = false
+        verify!: Bool = true
     ): JoyHttpStream {
         return asyncSend("GET", url, header, body, verify: verify)
     }
@@ -127,14 +127,14 @@ public struct JoySimpleHttpClient {
      * @param url 请求 URL
      * @param body 请求体
      * @param header 可选请求头
-     * @param verify 是否验证 SSL 证书
+     * @param verify 是否验证 SSL 证书，默认验证；如需跳过验证可显式传入 false
      * @return HTTP 字节流
      */
     public static func asyncPost(
         url: String,
         body: Array<Byte>,
         header!: HashMap<String, String> = HashMap(),
-        verify!: Bool = false
+        verify!: Bool = true
     ): JoyHttpStream {
         return asyncSend("POST", url, header, body, verify: verify)
     }
@@ -146,7 +146,7 @@ public struct JoySimpleHttpClient {
      * @param url 请求 URL
      * @param header 请求头
      * @param body 可选请求体
-     * @param verify 是否验证 SSL 证书
+     * @param verify 是否验证 SSL 证书，默认验证；如需跳过验证可显式传入 false
      * @return HTTP 字节流
      */
     public static func asyncSend(
@@ -221,7 +221,7 @@ public struct JoySimpleHttpClient {
      * @param url 请求 URL
      * @param header 请求头
      * @param body 可选请求体
-     * @param verify 是否验证 SSL 证书
+     * @param verify 是否验证 SSL 证书，默认验证；如需跳过验证可显式传入 false
      * @return HTTP 客户端和响应
      */
     private static func sendHttp(

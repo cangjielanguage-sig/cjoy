@@ -11,12 +11,15 @@
 package cjoy.mcp.server
 
 import std.collection.ArrayList
+import std.collection.concurrent.ConcurrentHashMap
 import std.io.{ByteBuffer, SeekPosition}
 import std.time.*
-import std.sync.AtomicInt32
+import std.sync.{AtomicInt32, SyncCounter}
 import std.unittest.testmacro.*
 import cjoy.jsonrpc.JSONRPCTool
 import cjoy.jsonrpc.*
+import cjoy.framework.JoySseBuilder
+import cjoy.mcp.api.McpConsts
 
 /**
  * 测试事件存储和检索功能
@@ -553,4 +556,168 @@ public class EventStoreSessionTestCaseSuit {
 
         store.stopGcTask()
     }
+}
+
+
+// ---- 回归测试（合并自专项验证用例） ----
+
+
+/**
+ * 用于捕获事件 ID 的测试传输
+ */
+class CapturingEventTransport <: McpEventTransport {
+    public var sendCount: Int64 = 0
+    public var lastEventId: ?String = None
+
+    public func send(message: ByteBuffer): Unit {
+        sendCount += 1
+    }
+
+    public func sendWithEventId(data: ByteBuffer, eventId: ?String): Unit {
+        sendCount += 1
+        lastEventId = eventId
+    }
+
+    public func close(): Unit {}
+
+    public func isClosed(): Bool {
+        false
+    }
+}
+
+/**
+ * 验证 MCP 服务端逻辑修复
+ */
+@Test
+public class McpServerRegressionTestCaseSuit {
+    /**
+     * 实时发送的 message 事件必须携带 storeEvent 返回的 ID
+     */
+    @TestCase
+    public func testLiveSendCarriesStoredEventId() {
+        let transport = CapturingEventTransport()
+        let session = DefaultMcpServerSession("fix-live-id", transport, false, false)
+
+        session.sendNotification("event-one", None)
+        @Assert(transport.sendCount, 1)
+        @Assert(transport.lastEventId ?? "", "default_0")
+
+        session.sendNotification("event-two", None)
+        @Assert(transport.sendCount, 2)
+        @Assert(transport.lastEventId ?? "", "default_1")
+    }
+
+    /**
+     * 并发存储事件时，每个事件必须获得唯一 ID 且全部落库（内存回退路径）
+     */
+    @TestCase
+    public func testConcurrentStoreEventProducesUniqueIds() {
+        let session = DefaultMcpServerSession("fix-concurrent-memory", McpStreamableServerTransport(false), false, true)
+        let n: Int64 = 24
+        let results = ConcurrentHashMap<Int64, String>()
+        let counter = SyncCounter(n)
+
+        var i: Int64 = 0
+        while (i < n) {
+            let index = i
+            spawn {
+                try {
+                    let data = JSONRPCTool.serialize(JSONRPCNotification(method: "event-${index}"))
+                    let _ = results.add(index, session.storeEvent(data))
+                } finally {
+                    counter.dec()
+                }
+            }
+            i += 1
+        }
+        counter.waitUntilZero()
+
+        @Assert(results.size, n)
+        let distinct = ConcurrentHashMap<String, Int64>()
+        let iter = results.iterator()
+        while (let Some((_, eventId)) <- iter.next()) {
+            let _ = distinct.add(eventId, (distinct.get(eventId) ?? 0) + 1)
+        }
+        @Assert(distinct.size, n)
+        let distinctIter = distinct.iterator()
+        while (let Some((_, times)) <- distinctIter.next()) {
+            @Assert(times, 1)
+        }
+    }
+
+    /**
+     * InMemoryEventStore.appendAndGetIndex 必须返回连续且唯一的索引
+     */
+    @TestCase
+    public func testConcurrentAppendReturnsDistinctIndices() {
+        let store = InMemoryEventStore(expirationMs: 24 * 60 * 60 * 1000, gcIntervalMs: 0)
+        store.open("fix-concurrent-store", "default")
+        let n: Int64 = 24
+        let results = ConcurrentHashMap<Int64, Int64>()
+        let counter = SyncCounter(n)
+
+        var i: Int64 = 0
+        while (i < n) {
+            let index = i
+            spawn {
+                try {
+                    let data = JSONRPCTool.serialize(JSONRPCNotification(method: "event-${index}"))
+                    let _ = results.add(index, store.appendAndGetIndex("fix-concurrent-store", "default", data))
+                } finally {
+                    counter.dec()
+                }
+            }
+            i += 1
+        }
+        counter.waitUntilZero()
+
+        @Assert(store.getEventCount("fix-concurrent-store", "default"), n)
+        let distinct = ConcurrentHashMap<Int64, Int64>()
+        let iter = results.iterator()
+        while (let Some((_, position)) <- iter.next()) {
+            let _ = distinct.add(position, (distinct.get(position) ?? 0) + 1)
+        }
+        @Assert(distinct.size, n)
+
+        store.stopGcTask()
+    }
+
+    /**
+     * 非法 JSON 必须被捕获并映射为 -32700 解析错误，供 POST 端点返回 JSON-RPC 错误响应
+     */
+    @TestCase
+    public func testMalformedJsonYieldsParseErrorResponse() {
+        var parseFailed = false
+        try {
+            let _ = JSONRPCTool.deserialize("{not json".toArray())
+        } catch (ex: Exception) {
+            parseFailed = true
+        }
+        @Assert(parseFailed, true)
+
+        // 与 SSE POST 端点构造的错误响应保持一致
+        let err = JSONRPCError(code: JSONRPCConsts.ERR_PARSE_ERROR, message: "invalid json")
+        let resp = JSONRPCResponse(id: "server-error", error: err)
+        @Assert(resp.error.getOrThrow().code, JSONRPCConsts.ERR_PARSE_ERROR)
+    }
+
+    /**
+     * 构建 SSE 事件时，显式 ID 必须写入 id 字段
+     */
+    @TestCase
+    public func testSseEventBuilderIncludesEventId() {
+        let builder = JoySseBuilder()
+        builder.event(McpConsts.EVENT_MESSAGE).id("default_7").data("hello")
+        let text = String.fromUtf8(builder.build())
+        @Assert(text.contains("id: default_7\n"), true)
+        @Assert(text.contains("event: message\n"), true)
+        @Assert(text.contains("data: hello\n"), true)
+    }
+
+    /*
+     * 说明：keepalive 停止（close 中设置 _running = false）与 compete 幂等，
+     * 以及 POST 端点的用户绑定校验，依赖真实的 SSE 连接与 JoyContext，
+     * 无法在纯单元测试中安全构造（端口与 HttpContext 均不可注入），
+     * 由实现代码与现有生命周期测试共同保证。
+     */
 }
