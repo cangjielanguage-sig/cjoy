@@ -20,7 +20,7 @@ public class PropertiesConfigTestCaseSuit {
      */
     @TestCase
     public func testSimple1(): Unit {
-        let loader = PropertiesConfigLoader("./testdata/joy.properties")
+        let loader = PropertiesConfigLoader("./testdata/config/joy.properties")
         let data = loader.load()
         let manager = ConfigManager()
         manager.addLoader(loader)
@@ -47,7 +47,7 @@ public class PropertiesConfigTestCaseSuit {
      */
     @TestCase
     public func testEmptyFile(): Unit {
-        let loader = PropertiesConfigLoader("./testdata/empty.properties")
+        let loader = PropertiesConfigLoader("./testdata/config/empty.properties")
         let data = loader.load()
         @Assert(data.size, 0)
     }
@@ -57,7 +57,7 @@ public class PropertiesConfigTestCaseSuit {
      */
     @TestCase
     public func testValueWithEqualSign(): Unit {
-        let loader = PropertiesConfigLoader("./testdata/equal-sign.properties")
+        let loader = PropertiesConfigLoader("./testdata/config/equal-sign.properties")
         let data = loader.load()
         let manager = ConfigManager()
         manager.addLoader(loader)
@@ -71,7 +71,7 @@ public class PropertiesConfigTestCaseSuit {
      */
     @TestCase
     public func testCommentLines(): Unit {
-        let loader = PropertiesConfigLoader("./testdata/comments.properties")
+        let loader = PropertiesConfigLoader("./testdata/config/comments.properties")
         let data = loader.load()
         let manager = ConfigManager()
         manager.addLoader(loader)
@@ -85,7 +85,7 @@ public class PropertiesConfigTestCaseSuit {
      */
     @TestCase
     public func testSingleCharKey(): Unit {
-        let loader = PropertiesConfigLoader("./testdata/single-char.properties")
+        let loader = PropertiesConfigLoader("./testdata/config/single-char.properties")
         let manager = ConfigManager()
         manager.addLoader(loader)
         @Assert(manager.getValue("a", ""), "1")
@@ -97,8 +97,8 @@ public class PropertiesConfigTestCaseSuit {
      */
     @TestCase
     public func testPriority(): Unit {
-        let loader1 = PropertiesConfigLoader("./testdata/joy.properties", priorityNum: 10)
-        let loader2 = PropertiesConfigLoader("./testdata/joy.properties", priorityNum: 20)
+        let loader1 = PropertiesConfigLoader("./testdata/config/joy.properties", priorityNum: 10)
+        let loader2 = PropertiesConfigLoader("./testdata/config/joy.properties", priorityNum: 20)
         @Assert(loader1.priority, 10)
         @Assert(loader2.priority, 20)
     }
@@ -108,7 +108,7 @@ public class PropertiesConfigTestCaseSuit {
      */
     @TestCase
     public func testSpecialChars(): Unit {
-        let loader = PropertiesConfigLoader("./testdata/special-chars.properties")
+        let loader = PropertiesConfigLoader("./testdata/config/special-chars.properties")
         let data = loader.load()
         let manager = ConfigManager()
         manager.addLoader(loader)

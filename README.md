@@ -9,7 +9,7 @@
 <p align="center">
   <img alt="Release" src="https://img.shields.io/badge/release-v1.0.4-brightgreen" />
   <img alt="Cangjie Version" src="https://img.shields.io/badge/cjc-v1.2.0-brightgreen" />
-  <img alt="Code Coverage" src="https://img.shields.io/badge/cjcov-70%25+-brightgreen" />
+  <img alt="Code Coverage" src="https://img.shields.io/badge/cjcov-80%25+-brightgreen" />
   <img alt="State" src="https://img.shields.io/badge/state-孵化-brightgreen" />
   <img alt="Domain" src="https://img.shields.io/badge/domain-cloud-brightgreen" />
   <img alt="License" src="https://img.shields.io/badge/License-MulanPSL2-orange.svg?style=flat-square&logo=opensourceinitiative" />
@@ -209,7 +209,7 @@ CJoy 内置丰富的示例与测试用例，请移步 [examples](examples/README
 
 ## 版本说明
 
-CJoy 已完成第一个正式版本开发，已形成完善的文档指导，700+用例70%+的行覆盖。1.0.0 版本发布之后，项目会稳定 API 与目录结构。
+CJoy 已完成第一个正式版本开发，已形成完善的文档指导，850+用例80%+的行覆盖。1.0.0 版本发布之后，项目会稳定 API 与目录结构。
 
 **版本发布方式**：采用打 Tag 的方式。
 

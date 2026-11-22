@@ -89,10 +89,10 @@ public class WebSocketTestCaseSuit {
     func testTextOneFrame() {
         _textWsHandler.reset()
 
-        let url = URL.parse("ws://127.0.0.1:18881/ws/text/xiao")
+        let url = URL.parse("ws://127.0.0.1:18881/ws/text/demo")
         let (websocket, _) = WebSocket.upgradeFromClient(_client, url)
         sleep(Duration.millisecond * 200)
-        @Assert(_textWsHandler.name, "xiao")
+        @Assert(_textWsHandler.name, "demo")
 
         for (_ in 0..10) {
             websocket.write(TextWebFrame, "hello".toArray())
@@ -114,7 +114,7 @@ public class WebSocketTestCaseSuit {
     func testTextMultiFramesMerge() {
         _textWsHandler.reset()
 
-        let url = URL.parse("ws://127.0.0.1:18881/ws/text/xiao")
+        let url = URL.parse("ws://127.0.0.1:18881/ws/text/demo")
         let (websocket, _) = WebSocket.upgradeFromClient(_client, url)
         sleep(Duration.millisecond * 200)
 
@@ -138,7 +138,7 @@ public class WebSocketTestCaseSuit {
         _textWsHandler.reset()
         _textWsHandler.merge = false
 
-        let url = URL.parse("ws://127.0.0.1:18881/ws/text/xiao")
+        let url = URL.parse("ws://127.0.0.1:18881/ws/text/demo")
         let (websocket, _) = WebSocket.upgradeFromClient(_client, url)
         sleep(Duration.millisecond * 200)
 

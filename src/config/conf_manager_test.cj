@@ -250,8 +250,8 @@ public class ConfigManagerTestCaseSuit {
      */
     @TestCase
     public func testPriority(): Unit {
-        let loader1 = PropertiesConfigLoader("./testdata/joy.properties")
-        let loader2 = JsonConfigLoader("./testdata/joy.json")
+        let loader1 = PropertiesConfigLoader("./testdata/config/joy.properties")
+        let loader2 = JsonConfigLoader("./testdata/config/joy.json")
         let manager = ConfigManager()
         manager.addLoader(loader1)
         manager.addLoader(loader2)

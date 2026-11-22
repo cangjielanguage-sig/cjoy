@@ -381,8 +381,8 @@ public class ValidateTestCaseSuit {
      */
     @TestCase
     public func testEmailOk() {
-        testEmailConstraint("12@163.com")
-        testEmailConstraint("xiao@163.com")
+        testEmailConstraint("12@example.com")
+        testEmailConstraint("user@example.com")
         testEmailConstraint("john.doe+tag@example.com")
     }
 
@@ -419,7 +419,7 @@ public class ValidateTestCaseSuit {
     @TestCase
     public func testEmailFaild() {
         try {
-            testEmailConstraint("@163.com")
+            testEmailConstraint("@example.com")
             @Fail("shoud throw a validate exception")
         } catch (ex: JoyValidationException) {
             @Assert(ex.message.startsWith("this constraint of value is email"), true)

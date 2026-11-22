@@ -45,7 +45,7 @@ main(): Int64 {
 
     // 2. 注册 CsrfProtect 中间件
     let csrf = CsrfProtect(
-        secret: "your-secret-key-here"
+        secret: "example-csrf-secret"
     )
     joy.router.use(csrf)
 
@@ -104,11 +104,11 @@ func showForm(ctx: JoyContext): Unit {
 
 ```cangjie
 // 默认不保护 GET、HEAD、OPTIONS
-let csrf = CsrfProtect(secret: "my-secret")
+let csrf = CsrfProtect(secret: "example-csrf-secret")
 
 // 只保护 POST 方法
 let csrf = CsrfProtect(
-    secret: "my-secret",
+    secret: "example-csrf-secret",
     ignoreMethods: ["GET", "HEAD", "OPTIONS", "PUT", "DELETE", "PATCH"]
 )
 ```
@@ -127,19 +127,19 @@ let csrf = CsrfProtect(
 ```cangjie
 // 从请求头获取（默认）
 let csrf = CsrfProtect(
-    secret: "my-secret",
+    secret: "example-csrf-secret",
     lookupKey: "header:X-CSRF-TOKEN"
 )
 
 // 从表单获取
 let csrf = CsrfProtect(
-    secret: "my-secret",
+    secret: "example-csrf-secret",
     lookupKey: "form:csrf_token"
 )
 
 // 从查询参数获取
 let csrf = CsrfProtect(
-    secret: "my-secret",
+    secret: "example-csrf-secret",
     lookupKey: "query:token"
 )
 ```
@@ -150,7 +150,7 @@ let csrf = CsrfProtect(
 
 ```cangjie
 let csrf = CsrfProtect(
-    secret: "my-secret",
+    secret: "example-csrf-secret",
     filterHandler: {
         ctx: JoyContext =>
             // 公开 API 不需要 CSRF 保护
@@ -165,7 +165,7 @@ let csrf = CsrfProtect(
 
 ```cangjie
 let csrf = CsrfProtect(
-    secret: "my-secret",
+    secret: "example-csrf-secret",
     errorHandler: {
         ctx: JoyContext =>
             ctx.status(401).json(@ToJson({
@@ -196,7 +196,7 @@ main(): Int64 {
 
     // 注册 CsrfProtect
     let csrf = CsrfProtect(
-        secret: "my-csrf-secret-key",
+        secret: "example-csrf-secret",
         lookupKey: "form:csrf_token"
     )
     joy.router.use(csrf)
@@ -263,7 +263,7 @@ fetch('/api/data', {
 
 ```cangjie
 let csrf = CsrfProtect(
-    secret: "my-secret",
+    secret: "example-csrf-secret",
     lookupKey: "header:X-CSRF-TOKEN"  // 从请求头获取
 )
 joy.router.use(csrf)

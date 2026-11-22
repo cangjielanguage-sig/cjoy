@@ -34,7 +34,7 @@ func getUserName(@PathParam name: String): (UInt16, String) {
 func listUsers(@QueryParam[name = id, default = "00009527"] id: String): UserInfo {
     let usr = UserInfo()
     usr.id = id
-    usr.name = "xiao"
+    usr.name = "demo"
     usr.address = "shenzhen"
     usr
 }

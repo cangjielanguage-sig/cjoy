@@ -161,7 +161,7 @@ func submitForm(ctx: JoyContext): Unit {
     
     let formData = Form()
     form.add("username", "testuser")
-    form.add("password", "testpass")
+    form.add("password", "example-password")
     form.add("remember", "true")
 
     // 表单编码提交
@@ -229,7 +229,7 @@ func basicAuthExample(ctx: JoyContext): Unit {
     let authClient = BasicAuthClient(
         http: baseClient,
         username: "testuser",
-        password: "testpass"
+        password: "example-password"
     )
     
     let response = authClient.get(ctx, "/basic-auth/user/pass")
@@ -623,7 +623,7 @@ func configExample(ctx: JoyContext): Unit {
         host: "proxy.example.com",
         port: 8080,
         username: "proxyuser",
-        password: "proxypass"
+        password: "example-proxy-password"
     )
     
     // 重试配置

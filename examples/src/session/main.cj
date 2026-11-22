@@ -25,7 +25,7 @@ func getSession1(ctx: JoyContext): String {
     let session = getSession(ctx).getOrThrow()
     let user = UserInfo()
     user.id = "0009527"
-    user.name = "xiao"
+    user.name = "demo"
     user.address = "shenzhen"
     // 在Session上存储信息
     session.set("user", user)

@@ -79,7 +79,7 @@ public class JoyHttpClientServiceTestCaseSuit {
 
     @BeforeAll
     func setup() {
-        let basicAuth = BasicAuth("test", HashMap<String, String>([("xiao", "xiao")]))
+        let basicAuth = BasicAuth("test", HashMap<String, String>([("demo", "demo-password")]))
         let tokenAuth = TokenAuth("abcd")
         spawn {
             let joy = Joy.default()
@@ -283,7 +283,7 @@ public class JoyHttpClientServiceTestCaseSuit {
      */
     @TestCase
     public func testBasicAuth() {
-        let c = BasicAuthClient(_client, username: "xiao", password: "xiao")
+        let c = BasicAuthClient(_client, username: "demo", password: "demo-password")
         let tc = RetryClient(c)
         try (rsp = tc.get(_ctx, "/basic_auth")) {
             assertReponse(rsp, "basic_auth")

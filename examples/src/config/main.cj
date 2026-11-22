@@ -40,8 +40,8 @@ main(args: Array<String>): Int64 {
     let config = ConfigManager.INSTANCE;
     // 命令行参数，Properties与Json文件配置，根据优先级获取对应的配置
     let loader1 = ArgConfigLoader(args)
-    let loader2 = PropertiesConfigLoader("../testdata/joy.properties")
-    let loader3 = JsonConfigLoader("../testdata/joy.json")
+    let loader2 = PropertiesConfigLoader("../testdata/config/joy.properties")
+    let loader3 = JsonConfigLoader("../testdata/config/joy.json")
     config.addLoader(loader1, loader2, loader3)
 
     // 创建joy实例

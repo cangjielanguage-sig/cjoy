@@ -495,14 +495,14 @@ public class OAuth2RegressionTestCaseSuit {
     @TestCase
     public func testClientSecretConstantTimeValidation() {
         let clientStore = MemoryClientStore()
-        clientStore.add(ClientInfo(id: "c2", secret: "topsecret", domain: "http://localhost"))
+        clientStore.add(ClientInfo(id: "c2", secret: "placeholder-client-secret", domain: "http://localhost"))
         let manager = DefaultOAuth2Manager(clientStore: clientStore, tokenStore: VerificationTokenStore())
 
-        let okReq = TokenGenerateRequest(request: mock<JoyContext>(), clientId: "c2", clientSecret: "topsecret")
+        let okReq = TokenGenerateRequest(request: mock<JoyContext>(), clientId: "c2", clientSecret: "placeholder-client-secret")
         let token = manager.generateAccessToken(OAuthConsts.GRANT_TYPE_CLIENT_CREDENTIALS, okReq)
         @Assert(token.access != "")
 
-        let badReq = TokenGenerateRequest(request: mock<JoyContext>(), clientId: "c2", clientSecret: "topsecreX")
+        let badReq = TokenGenerateRequest(request: mock<JoyContext>(), clientId: "c2", clientSecret: "placeholder-client-secreX")
         try {
             manager.generateAccessToken(OAuthConsts.GRANT_TYPE_CLIENT_CREDENTIALS, badReq)
             @Fail("should throw exception for bad client secret")

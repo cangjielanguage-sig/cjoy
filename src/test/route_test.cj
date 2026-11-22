@@ -166,9 +166,9 @@ public class RouteTestCaseSuit {
      */
     @TestCase
     public func testRoutePathParam() {
-        let rsp = _client.get("http://127.0.0.1:18881/users/xiao")
+        let rsp = _client.get("http://127.0.0.1:18881/users/demo")
         let reader = StringReader(rsp.body)
-        @Assert(reader.readToEnd(), "/users/xiao")
+        @Assert(reader.readToEnd(), "/users/demo")
     }
 
     /**
@@ -176,9 +176,9 @@ public class RouteTestCaseSuit {
      */
     @TestCase
     public func testRoutePathParamTwo() {
-        let rsp = _client.get("http://127.0.0.1:18881/users/xiao/posts/1")
+        let rsp = _client.get("http://127.0.0.1:18881/users/demo/posts/1")
         let reader = StringReader(rsp.body)
-        @Assert(reader.readToEnd(), "/users/xiao/posts/1")
+        @Assert(reader.readToEnd(), "/users/demo/posts/1")
     }
 
     /**
@@ -223,7 +223,7 @@ public class RouteTestCaseSuit {
     @TestCase
     public func testRouteJson() {
         let userInfo = UserInfo()
-        userInfo.name = "xiao"
+        userInfo.name = "demo"
         userInfo.address = "shenzhen"
 
         let req = HttpRequestBuilder()

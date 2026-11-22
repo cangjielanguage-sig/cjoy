@@ -24,10 +24,10 @@ public class BasicAuthTestCaseSuit {
 
     @BeforeAll
     func setup() {
-        let basicAuth = BasicAuth("test", HashMap<String, String>([("xiao", "xiao"), ("lanling", "lanling"),
-            ("colon", "xiao:extra")]))
+        let basicAuth = BasicAuth("test", HashMap<String, String>([("demo", "demo"), ("user2", "user2"),
+            ("colon", "demo:extra")]))
         let basicAuthWithValFunc = BasicAuth("test", HashMap<String, String>(), validateFunc: {
-            ctx: JoyContext, username: String, password: String => username == "xiao" && password == "xiao"
+            ctx: JoyContext, username: String, password: String => username == "demo" && password == "demo"
         })
 
         spawn {
@@ -61,8 +61,8 @@ public class BasicAuthTestCaseSuit {
         _instance?.shutdown()
     }
 
-    private func createAuthHeader(pwd!: String = "xiao"): String {
-        let user = "xiao"
+    private func createAuthHeader(pwd!: String = "demo"): String {
+        let user = "demo"
         "Basic " + toBase64String((user + ":" + pwd).toArray())
     }
 
@@ -104,7 +104,7 @@ public class BasicAuthTestCaseSuit {
         let req = HttpRequestBuilder()
             .url("http://127.0.0.1:18881/basic_auth")
             .method("GET")
-            .header(JoyHttpConsts.HEADER_AUTHORIZATION, "Basic " + toBase64String("colon:xiao:extra".toArray()))
+            .header(JoyHttpConsts.HEADER_AUTHORIZATION, "Basic " + toBase64String("colon:demo:extra".toArray()))
             .build()
         let rsp = _client.send(req)
         @Assert(rsp.status, 200)
@@ -118,7 +118,7 @@ public class BasicAuthTestCaseSuit {
         let req = HttpRequestBuilder()
             .url("http://127.0.0.1:18881/basic_auth")
             .method("GET")
-            .header(JoyHttpConsts.HEADER_AUTHORIZATION, "basic " + toBase64String("xiao:xiao".toArray()))
+            .header(JoyHttpConsts.HEADER_AUTHORIZATION, "basic " + toBase64String("demo:demo".toArray()))
             .build()
         let rsp = _client.send(req)
         @Assert(rsp.status, 200)

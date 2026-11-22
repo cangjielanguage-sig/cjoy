@@ -20,7 +20,7 @@ public class JsonConfigTestCaseSuit {
      */
     @TestCase
     public func testSimple1(): Unit {
-        let loader = JsonConfigLoader("./testdata/joy.json")
+        let loader = JsonConfigLoader("./testdata/config/joy.json")
         let data = loader.load()
         let manager = ConfigManager()
         manager.addLoader(loader)
@@ -48,7 +48,7 @@ public class JsonConfigTestCaseSuit {
     @TestCase
     public func testInvalidJson(): Unit {
         try {
-            let loader = JsonConfigLoader("./testdata/invalid.json")
+            let loader = JsonConfigLoader("./testdata/config/invalid.json")
             loader.load()
             @Fail("should throw exception")
         } catch (ex: Exception) {
@@ -62,7 +62,7 @@ public class JsonConfigTestCaseSuit {
     @TestCase
     public func testEmptyFile(): Unit {
         try {
-            let loader = JsonConfigLoader("./testdata/empty.json")
+            let loader = JsonConfigLoader("./testdata/config/empty.json")
             loader.load()
             @Fail("should throw exception for empty file")
         } catch (ex: Exception) {
@@ -75,7 +75,7 @@ public class JsonConfigTestCaseSuit {
      */
     @TestCase
     public func testComplexJson(): Unit {
-        let loader = JsonConfigLoader("./testdata/complex.json")
+        let loader = JsonConfigLoader("./testdata/config/complex.json")
         let data = loader.load()
         let manager = ConfigManager()
         manager.addLoader(loader)
@@ -93,8 +93,8 @@ public class JsonConfigTestCaseSuit {
      */
     @TestCase
     public func testPriority(): Unit {
-        let loader1 = JsonConfigLoader("./testdata/joy.json", priorityNum: 10)
-        let loader2 = JsonConfigLoader("./testdata/joy.json", priorityNum: 20)
+        let loader1 = JsonConfigLoader("./testdata/config/joy.json", priorityNum: 10)
+        let loader2 = JsonConfigLoader("./testdata/config/joy.json", priorityNum: 20)
         @Assert(loader1.priority, 10)
         @Assert(loader2.priority, 20)
     }
@@ -104,7 +104,7 @@ public class JsonConfigTestCaseSuit {
      */
     @TestCase
     public func testSpecialChars(): Unit {
-        let loader = JsonConfigLoader("./testdata/special-chars.json")
+        let loader = JsonConfigLoader("./testdata/config/special-chars.json")
         let data = loader.load()
         let manager = ConfigManager()
         manager.addLoader(loader)
