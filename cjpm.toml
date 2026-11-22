@@ -9,7 +9,7 @@
   name = "cjoy"
   output-type = "static"
   override-compile-option = ""
-  version = "1.0.4"
+  version = "1.0.5"
   authors = ["lanlingx"]
   repository = "https://gitcode.com/Cangjie-SIG/cjoy"
   tag = ["cangjie", "web"]
