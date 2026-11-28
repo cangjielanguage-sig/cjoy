@@ -146,9 +146,29 @@ class JoyFileSystemServeHandler <: JoyRequestHandler {
         JoyFileServer.serveFile(ctx, realPath)
     }
 
+    /**
+     * 判断路径是否位于根目录之内（跨平台，不依赖路径分隔符）。
+     * 通过逐级比较 Path 的父目录，避免 Windows 的反斜杠与 POSIX 斜杠差异。
+     *
+     * @param root 文件服务根目录
+     * @param path 已 canonicalize 的目标路径
+     * @return 位于根目录内（含根目录自身）返回 true
+     */
     private func isWithinRoot(root: Path, path: Path): Bool {
-        let realRoot = canonicalize(root).toString().trimEnd("/")
-        let realFile = path.toString()
-        realFile == realRoot || realFile.startsWith(realRoot + "/")
+        let realRoot = canonicalize(root)
+        var current = path
+        var found = false
+        while (!found) {
+            if (current == realRoot) {
+                found = true
+                break
+            }
+            let parent = current.parent
+            if (parent == current) {
+                break
+            }
+            current = parent
+        }
+        found
     }
 }

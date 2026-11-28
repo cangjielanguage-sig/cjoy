@@ -22,12 +22,15 @@ class TextEchoJoyWebSocketHandler <: JoyWebSocketHandler {
     var closeStatus: UInt16 = 0
     var isErr = false
     var merge = true
+    // 每次 reset 递增，用于忽略上一条连接迟到的回调
+    private var generation = 0
 
     public func mergeFrames(): Bool {
         merge
     }
 
     public func reset() {
+        generation += 1
         name = ""
         isOpen = false
         msgNum = 0
@@ -36,22 +39,37 @@ class TextEchoJoyWebSocketHandler <: JoyWebSocketHandler {
         merge = true
     }
 
+    // 判断回调是否来自当前测试的连接
+    private func isCurrent(session: JoyWebSocketSession): Bool {
+        (session.get<String>("cjoy.test.generation") ?? "") == "${generation}"
+    }
+
     public func onOpen(session: JoyWebSocketSession): Unit {
+        session.set("cjoy.test.generation", "${generation}")
         name = session.getParam("name").getOrThrow()
         isOpen = true
     }
 
     public func onMessage(session: JoyWebSocketSession, message: JoyWebSocketMessage): Unit {
+        if (!isCurrent(session)) {
+            return
+        }
         msgNum += 1
         session.send(message)
     }
 
-    public func onClose(_: JoyWebSocketSession, closeStatus: UInt16): Unit {
+    public func onClose(session: JoyWebSocketSession, closeStatus: UInt16): Unit {
+        if (!isCurrent(session)) {
+            return
+        }
         isOpen = false
         this.closeStatus = closeStatus
     }
 
-    public func onError(_: JoyWebSocketSession, ex: Exception): Unit {
+    public func onError(session: JoyWebSocketSession, ex: Exception): Unit {
+        if (!isCurrent(session)) {
+            return
+        }
         isErr = true
         ex.printStackTrace()
     }

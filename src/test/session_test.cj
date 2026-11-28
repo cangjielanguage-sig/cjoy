@@ -196,7 +196,9 @@ public class SessionTestCaseSuit {
      */
     @TestCase
     public func testFileSessionStorageOk() {
-        let tempDir = "/tmp/cjoy-session-test"
+        // 使用当前目录下的临时路径，避免 Windows 下 /tmp 不存在导致权限错误
+        let tempDir = "./test_tmp_session_storage"
+        removeIfExists(tempDir, recursive: true)
         let fileStorage = FileSessionStorage(tempDir)
         // 测试会话创建和获取
         let session1 = fileStorage.getOrCreate("test-session-id", 32)

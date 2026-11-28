@@ -295,7 +295,8 @@ public class SessionRegressionTestCaseSuit {
      */
     @TestCase
     public func testFileSessionRegenerateId() {
-        let dir = "/tmp/cjoy-session-fix-verification"
+        // 使用当前目录下的临时路径，避免 Windows 下 /tmp 不存在导致权限错误
+        let dir = "./test_tmp_session_regenerate"
         removeIfExists(dir, recursive: true)
         let storage = FileSessionStorage(dir)
 
