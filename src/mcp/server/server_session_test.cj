@@ -18,7 +18,7 @@ import std.sync.{AtomicInt32, SyncCounter}
 import std.unittest.testmacro.*
 import cjoy.jsonrpc.JSONRPCTool
 import cjoy.jsonrpc.*
-import cjoy.framework.JoySseBuilder
+import cjoy.framework.chunked.JoySseBuilder
 import cjoy.mcp.api.McpConsts
 
 /**

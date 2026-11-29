@@ -8,7 +8,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
-package cjoy.framework
+package cjoy.framework.api
 
 /**
  * HTTP 常量，包括方法名称、内容类型和头名称

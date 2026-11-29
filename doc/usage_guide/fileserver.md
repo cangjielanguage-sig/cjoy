@@ -15,10 +15,10 @@ CJoy 文件服务器系统基于以下核心功能设计：
 - **高性能**：32KB 缓冲区优化，支持流式传输
 
 ### 核心接口定义
-- `JoyFileServer`：核心文件服务类，参见 [file_server.cj](../../src/fs/file_server.cj)
-- `JoyFileServeHandler`：单文件处理器，参见 [handler.cj](../../src/fs/handler.cj)
-- `JoyFileSystemServeHandler`：文件系统处理器，参见 [handler.cj](../../src/fs/handler.cj)
-- `downloadAttachment`：附件下载函数，参见 [download.cj](../../src/fs/download.cj)
+- `JoyFileServer`：核心文件服务类，参见 [file_server.cj](../../src/framework/fs/file_server.cj)
+- `JoyFileServeHandler`：单文件处理器，参见 [handler.cj](../../src/framework/fs/handler.cj)
+- `JoyFileSystemServeHandler`：文件系统处理器，参见 [handler.cj](../../src/framework/fs/handler.cj)
+- `downloadAttachment`：附件下载函数，参见 [download.cj](../../src/framework/fs/download.cj)
 
 ### HTTP 特性支持
 
@@ -194,7 +194,7 @@ curl http://localhost:18881/static/.git/config
 使用 `downloadAttachment` 函数强制浏览器下载文件而不是显示文件内容。
 
 ```cangjie
-import cjoy.fs.downloadAttachment
+import cjoy.framework.fs.downloadAttachment
 import std.fs.Path
 
 @Get[path = "/download/report"]
@@ -235,7 +235,7 @@ downloadAttachment(ctx, Path("./data/file\"name\"test.txt"))
 ### 3.4 完整下载示例
 
 ```cangjie
-import cjoy.fs.downloadAttachment
+import cjoy.framework.fs.downloadAttachment
 import std.fs.{Path, exists}
 import std.io.IOException
 
@@ -454,7 +454,7 @@ CJoy 根据文件扩展名自动识别MIME类型：
 ### 5.3 自定义处理器
 
 ```cangjie
-import cjoy.fs.{JoyFileServer, Path}
+import cjoy.framework.fs.{JoyFileServer, Path}
 
 @Get[path = "/custom-file"]
 func customFileServe(ctx: JoyContext): Unit {

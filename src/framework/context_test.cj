@@ -11,9 +11,9 @@
 package cjoy.framework
 
 import std.unittest.testmacro.*
-import std.collection.HashMap
 import std.sync.AtomicBool
 import cjoy.context.ServiceContainer
+import cjoy.framework.chunked.{ChunkedWriter, JoyChunkedWriter, JoySseBuilder, JoySseEmitter}
 import stdx.net.http.Cookie
 
 @Test

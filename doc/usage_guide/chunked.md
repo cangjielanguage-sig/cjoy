@@ -13,8 +13,8 @@ CJoy 分块传输系统基于以下核心概念设计：
 - **链式调用**：响应方法支持链式调用，如 `.json(obj).header(h, v).status(200)`
 
 核心接口定义：
-- `JoyChunkedWriter`：分块写入接口，参见 [chunked.cj](../../src/framework/chunked.cj)
-- `JoySseEmitter`：SSE 事件发送接口，参见 [chunked.cj](../../src/framework/chunked.cj)
+- `JoyChunkedWriter`：分块写入接口，参见 [chunked.cj](../../src/framework/chunked/chunked.cj)
+- `JoySseEmitter`：SSE 事件发送接口，参见 [chunked.cj](../../src/framework/chunked/chunked.cj)
 
 ---
 

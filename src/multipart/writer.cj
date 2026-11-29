@@ -13,7 +13,7 @@ package cjoy.multipart
 import std.io.{OutputStream, BufferedOutputStream}
 import stdx.net.http.HttpHeaders
 import cjoy.utils.{StrExt, secureRandStr}
-import cjoy.framework.{JoyHttpConsts}
+import cjoy.framework.api.JoyHttpConsts
 
 /**
  * 多部分内容写入器

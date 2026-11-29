@@ -12,7 +12,7 @@ package cjoy.httpx
 
 import std.io.InputStream
 import stdx.net.http.*
-import cjoy.framework.JoySseBuilder
+import cjoy.framework.chunked.JoySseBuilder
 
 /** 用于捕获客户端构建器参数的辅助类 */
 class VerifyCapture {

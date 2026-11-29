@@ -8,7 +8,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
-package cjoy.framework
+package cjoy.framework.chunked
 
 import std.io.ByteBuffer
 import stdx.net.http.{HttpContext, HttpResponseWriter}
@@ -129,11 +129,11 @@ public class JoySseBuilder {
  * 服务器发送事件 (SSE) 写入器
  */
 public class JoySseEmitter <: ChunkedWriter {
-    init(httpContext: HttpContext) {
+    public init(httpContext: HttpContext) {
         super(httpContext)
         let responseBuilder = httpContext.responseBuilder
-        responseBuilder.header(JoyHttpConsts.HEADER_CONTENT_TYPE, JoyHttpConsts.MIME_TEXT_EVENT_STREAM)
-        responseBuilder.header(JoyHttpConsts.HEADER_CACHE_CONTROL, "no-cache")
+        responseBuilder.header("Content-Type", "text/event-stream")
+        responseBuilder.header("Cache-Control", "no-cache")
     }
 
     /**

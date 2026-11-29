@@ -8,12 +8,12 @@
  * See the Mulan PSL v2 for more details.
  */
 
-package cjoy.fs
+package cjoy.framework.fs
 
 import std.fs.{Path, exists, File, OpenMode}
 import std.io.IOException
 import stdx.net.http.HttpResponseWriter
-import cjoy.framework.{JoyContext, JoyHttpConsts}
+import cjoy.framework.api.{JoyContext, JoyHttpConsts}
 import cjoy.multipart.{getMimeTypeByExt, escapeQuotes}
 
 /**

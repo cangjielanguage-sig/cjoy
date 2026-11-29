@@ -9,14 +9,14 @@
  *
  */
 
-package cjoy.fs
+package cjoy.framework.fs
 
 import std.collection.ArrayList
 import std.fs.{Path, exists, File, OpenMode, FileInfo, Directory}
 import std.io.SeekPosition
 import std.time.DateTime
 import stdx.net.http.{HttpStatusCode, HttpResponseWriter}
-import cjoy.framework.{JoyContext, JoyHttpConsts}
+import cjoy.framework.api.{JoyContext, JoyHttpConsts}
 import cjoy.multipart.{getMimeTypeByExt, JoyMultiPartWriter}
 
 /**

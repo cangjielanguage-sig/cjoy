@@ -19,12 +19,14 @@ import stdx.encoding.url.URL
 import stdx.encoding.json.stream.{JsonDeserializable, JsonSerializable, JsonReader, JsonWriter}
 import stdx.encoding.base64.fromBase64String
 import cjoy.bind.JoyBindable
+import cjoy.framework.api.{JoyContext, JoyConfig, JoyHttpConsts}
+import cjoy.framework.chunked.{ChunkedWriter, JoyChunkedWriter, JoySseBuilder, JoySseEmitter}
+import cjoy.framework.fs.{JoyFileServer, downloadAttachment}
 import cjoy.context.{Context, ServiceContainer}
-import cjoy.ioc.BeanFactoryManager
 
-class JoyHttpContext <: JoyContext {
+public class JoyHttpContext <: JoyContext {
     let _httpContext: HttpContext
-    let _services: ServiceContainer
+    public let _services: ServiceContainer
     private let _config: JoyConfig
     private let _paramMap: HashMap<String, String>
     private let _ctxParamMap: HashMap<String, Any>
@@ -38,7 +40,7 @@ class JoyHttpContext <: JoyContext {
     // the index of executing handler chain
     var _handleIndex: Int = 0
 
-    init(services: ServiceContainer, httpContext: HttpContext, paramMap: HashMap<String, String>, config: JoyConfig,
+    public init(services: ServiceContainer, httpContext: HttpContext, paramMap: HashMap<String, String>, config: JoyConfig,
         ctxParamMap: HashMap<String, Any>) {
         _services = services
         _httpContext = httpContext
@@ -50,7 +52,7 @@ class JoyHttpContext <: JoyContext {
     /**
      * reset the context state
      */
-    func reset(): Unit {
+    public func reset(): Unit {
         _paramMap.clear()
         _ctxParamMap.clear()
         _cookieCache.clear()
@@ -65,7 +67,7 @@ class JoyHttpContext <: JoyContext {
     /**
      * reset the handler chain index
      */
-    func resetHandleIndex(): Unit {
+    public func resetHandleIndex(): Unit {
         _handleIndex = 0
     }
 
@@ -74,12 +76,12 @@ class JoyHttpContext <: JoyContext {
      *
      * @return the new handler chain index
      */
-    func addHandleIndex(): Int {
+    public func addHandleIndex(): Int {
         _handleIndex += 1
         _handleIndex
     }
 
-    prop handleIndex: Int {
+    public prop handleIndex: Int {
         get() {
             _handleIndex
         }
@@ -90,7 +92,7 @@ class JoyHttpContext <: JoyContext {
      *
      * @return the cloned path params map
      */
-    func copyParams(): HashMap<String, String> {
+    public func copyParams(): HashMap<String, String> {
         _paramMap.clone()
     }
 
@@ -99,7 +101,7 @@ class JoyHttpContext <: JoyContext {
      *
      * @return the cloned context params map
      */
-    func copyCtxParams(): HashMap<String, Any> {
+    public func copyCtxParams(): HashMap<String, Any> {
         _ctxParamMap.clone()
     }
 
@@ -372,8 +374,7 @@ class JoyHttpContext <: JoyContext {
             notFound()
         } else {
             let fp = canonicalize(filePath)
-            let factory = getJoyFileHandlerFactory()
-            factory.serveFile(this, fp)
+            JoyFileServer.serveFile(this, fp)
         }
         this
     }
@@ -383,8 +384,7 @@ class JoyHttpContext <: JoyContext {
             notFound()
         } else {
             let fp = canonicalize(filePath)
-            let factory = getJoyFileHandlerFactory()
-            factory.downloadFile(this, fp)
+            downloadAttachment(this, fp)
         }
         this
     }
@@ -512,9 +512,5 @@ class JoyHttpContext <: JoyContext {
      */
     public func getService<T>(name: String): ?T {
         _services.getService<T>(name)
-    }
-
-    private func getJoyFileHandlerFactory(): JoyFileHandlerFactory {
-        BeanFactoryManager.getApplicationContext().getBean<JoyFileHandlerFactory>().getOrThrow()
     }
 }

@@ -15,5 +15,3 @@ public import cjoy.context.*
 public import cjoy.bind.*
 // framework depends on context, log, bind
 public import cjoy.framework.*
-// DONOT remove it
-import cjoy.fs

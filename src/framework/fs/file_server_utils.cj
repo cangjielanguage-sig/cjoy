@@ -9,11 +9,11 @@
  *
  */
 
-package cjoy.fs
+package cjoy.framework.fs
 
 import std.time.{DateTime, DateTimeFormat}
 import stdx.net.http.HttpStatusCode
-import cjoy.framework.{JoyContext, JoyHttpConsts}
+import cjoy.framework.api.{JoyContext, JoyHttpConsts}
 import cjoy.utils.trimString
 
 /**

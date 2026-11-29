@@ -12,7 +12,7 @@ package cjoy.multipart
 
 import std.collection.HashMap
 import stdx.net.http.HttpRequest
-import cjoy.framework.{JoyContext, JoyHttpConsts}
+import cjoy.framework.api.{JoyContext, JoyHttpConsts}
 
 /**
  * 多部分表单数据处理器

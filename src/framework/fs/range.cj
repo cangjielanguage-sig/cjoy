@@ -8,13 +8,13 @@
  * See the Mulan PSL v2 for more details.
  */
 
-package cjoy.fs
+package cjoy.framework.fs
 
 import std.collection.ArrayList
 import std.convert.RadixConvertible
 import std.io.OutputStream
 import stdx.net.http.HttpHeaders
-import cjoy.framework.JoyHttpConsts
+import cjoy.framework.api.JoyHttpConsts
 import cjoy.utils.{StrExt, trimString}
 import cjoy.multipart.JoyMultiPartWriter
 

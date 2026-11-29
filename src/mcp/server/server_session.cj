@@ -21,7 +21,8 @@ import cjoy.jsonrpc.{JSONRPCRequest, JSONRPCResponse, JSONRPCMessage, JSONRPCToo
     JSONRPCException, JSONRPCNotification}
 import cjoy.log.macros.*
 import cjoy.json.JsonTool
-import cjoy.framework.{JoyContext, JoySseEmitter}
+import cjoy.framework.{JoyContext}
+import cjoy.framework.chunked.JoySseEmitter
 
 /**
  * 支持携带事件 ID 发送的 MCP 传输接口

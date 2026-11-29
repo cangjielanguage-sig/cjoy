@@ -9,11 +9,11 @@
  *
  */
 
-package cjoy.fs
+package cjoy.framework.fs
 
 import std.io.OutputStream
 import stdx.net.http.HttpResponseWriter
-import cjoy.framework.JoyContext
+import cjoy.framework.api.JoyContext
 
 /**
  * 将 HTTP 响应写入器包装为输出流

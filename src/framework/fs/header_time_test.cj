@@ -8,7 +8,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
-package cjoy.fs
+package cjoy.framework.fs
 
 import std.unittest.testmacro.*
 import std.time.*

@@ -11,4 +11,8 @@
 package cjoy.framework
 
 // 重新导出路由树子包，保持 cjoy.framework 与 cjoy 的对外接口不变
-public import cjoy.framework.tree.{TreeNode, RouteInfo}
+public import cjoy.framework.tree.*
+// 重新导出分块与 SSE 子包，保持 cjoy.framework 与 cjoy 的对外接口不变
+public import cjoy.framework.chunked.*
+// 重新导出 API 子包，保持 JoyConfig、JoyContext 等类型仍可从 cjoy.framework 与 cjoy 访问
+public import cjoy.framework.api.*

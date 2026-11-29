@@ -12,6 +12,7 @@ package cjoy.framework
 
 import std.unittest.testmacro.*
 import cjoy.context.ServiceContainer
+import cjoy.framework.chunked.*
 
 @Test
 public class ChunkedTestCaseSuit {

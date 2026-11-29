@@ -9,7 +9,7 @@
  *
  */
 
-package cjoy.fs
+package cjoy.framework.fs
 
 import std.time.{DateTime, TimeParseException}
 

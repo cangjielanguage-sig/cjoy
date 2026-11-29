@@ -8,10 +8,9 @@
  * See the Mulan PSL v2 for more details.
  */
 
-package cjoy.fs
+package cjoy.multipart
 
 import std.unittest.testmacro.*
-import cjoy.multipart.getMimeTypeByExt
 
 @Test
 public class MimeTestCaseSuit {

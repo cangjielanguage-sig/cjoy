@@ -9,74 +9,27 @@
  *
  */
 
-package cjoy.fs
+package cjoy.framework.fs
 
 import stdx.net.http.{HttpStatusCode}
-import cjoy.framework.{JoyFileHandlerFactory, JoyRequestHandler, JoyConfig, JoyContext}
+import cjoy.framework.api.{JoyRequestHandler, JoyConfig, JoyContext}
 import std.fs.{Path, FileInfo, exists, canonicalize}
-import cjoy.ioc.*
-import cjoy.ioc.macros.Component
 import cjoy.log.macros.*
 
-@JoyCreateLogger("cjoy.eventbus")
-
-/**
- * JoyFileHandlerFactory 的默认实现
- */
-@Component[extends = ["JoyFileHandlerFactory"]]
-class DefaultJoyFileHandlerFactory <: JoyFileHandlerFactory {
-    /**
-     * 为给定文件路径创建文件服务处理器
-     *
-     * @param filePath 要服务的文件路径
-     * @return 用于服务文件的 JoyRequestHandler
-     */
-    public func createFileServeHandler(filePath: String): JoyRequestHandler {
-        JoyFileServeHandler(filePath)
-    }
-
-    /**
-     * 为给定根路径创建文件系统服务处理器
-     *
-     * @param root 要服务的文件系统根路径
-     * @param confg JoyConfig 实例
-     * @return 用于服务文件系统的 JoyRequestHandler
-     */
-    public func createFileSystemServeHandler(root: Path, confg: JoyConfig): JoyRequestHandler {
-        JoyFileSystemServeHandler(root, confg)
-    }
-
-    /**
-     * 从给定文件路径提供文件服务
-     *
-     * @param ctx JoyContext 实例
-     * @param filePath 要服务的文件路径
-     */
-    public func serveFile(ctx: JoyContext, filePath: Path): Unit {
-        JoyFileServer.serveFile(ctx, filePath)
-    }
-
-    /**
-     * 将文件作为附件下载
-     *
-     * @param ctx JoyContext 实例
-     * @param filePath 要下载的文件路径
-     */
-    public func downloadFile(ctx: JoyContext, filePath: Path): Unit {
-        downloadAttachment(ctx, filePath)
-    }
-}
 
 /**
  * 用于服务单个文件的 JoyRequestHandler
  */
-class JoyFileServeHandler <: JoyRequestHandler {
+public class JoyFileServeHandler <: JoyRequestHandler {
+    private let _filePath: String
+
     /**
      * 创建新的 JoyFileServeHandler 实例
      *
      * @param filePath 要服务的文件路径
      */
-    JoyFileServeHandler(let filePath: String) {
+    public init(filePath: String) {
+        this._filePath = filePath
     }
 
     /**
@@ -85,21 +38,27 @@ class JoyFileServeHandler <: JoyRequestHandler {
      * @param ctx JoyContext 实例
      */
     public func handle(ctx: JoyContext): Unit {
-        JoyFileServer.serveFile(ctx, Path(filePath))
+        JoyFileServer.serveFile(ctx, Path(_filePath))
     }
 }
 
 /**
  * 用于服务文件系统目录的 JoyRequestHandler
  */
-class JoyFileSystemServeHandler <: JoyRequestHandler {
+public class JoyFileSystemServeHandler <: JoyRequestHandler {
+    private let _root: Path
+    private let _config: JoyConfig
+
     /**
      * 创建新的 JoyFileSystemServeHandler 实例
      *
      * @param root 要服务的文件系统根路径
      * @param confg JoyConfig 实例
      */
-    public JoyFileSystemServeHandler(let root: Path, let confg: JoyConfig) {}
+    public init(root: Path, config: JoyConfig) {
+        this._root = root
+        this._config = config
+    }
 
     /**
      * 处理文件系统请求
@@ -111,7 +70,7 @@ class JoyFileSystemServeHandler <: JoyRequestHandler {
         if (let Some(path) <- pathOpt) {
             serves(ctx, path)
         } else {
-            confg.notFoundHandler.handle(ctx)
+            _config.notFoundHandler.handle(ctx)
         }
     }
 
@@ -122,15 +81,15 @@ class JoyFileSystemServeHandler <: JoyRequestHandler {
             return
         }
 
-        let filePath = root.join(path).normalize()
+        let filePath = _root.join(path).normalize()
         if (!exists(filePath)) {
-            confg.notFoundHandler.handle(ctx)
+            _config.notFoundHandler.handle(ctx)
             return
         }
 
         // normalize 不解析符号链接，必须 realpath 后才能判断是否越出根目录
         let realPath = canonicalize(filePath)
-        if (!isWithinRoot(root, realPath)) {
+        if (!isWithinRoot(_root, realPath)) {
             @JoyLogWarn("forbidden to donwnload file ${filePath}")
             ctx.status(HttpStatusCode.STATUS_FORBIDDEN)
             return

@@ -8,7 +8,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
-package cjoy.framework
+package cjoy.framework.chunked
 
 import std.io.ByteBuffer
 import stdx.net.http.{HttpContext, HttpResponseWriter, HttpStatusCode}
@@ -35,8 +35,8 @@ public open class ChunkedWriter {
         _httpContext = httpContext
         let responseBuilder = httpContext.responseBuilder
         responseBuilder.status(HttpStatusCode.STATUS_OK)
-        responseBuilder.header(JoyHttpConsts.HEADER_TRANSFER_ENCODING, "chunked")
-        responseBuilder.header(JoyHttpConsts.HEADER_CONNECTION, "keep-alive")
+        responseBuilder.header("Transfer-Encoding", "chunked")
+        responseBuilder.header("Connection", "keep-alive")
         _httpResponseWriter = HttpResponseWriter(httpContext)
     }
 
@@ -78,7 +78,7 @@ public class JoyChunkedWriter <: ChunkedWriter {
      *
      * @param httpContext HTTP 响应上下文
      */
-    init(httpContext: HttpContext) {
+    public init(httpContext: HttpContext) {
         super(httpContext)
     }
 

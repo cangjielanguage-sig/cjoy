@@ -15,7 +15,8 @@ import std.collection.{any, map, collectArrayList}
 import std.io.ByteBuffer
 import std.time.DateTime
 import stdx.net.http.HttpStatusCode
-import cjoy.framework.{JoyContext, JoyHttpConsts, JoySseBuilder}
+import cjoy.framework.{JoyContext, JoyHttpConsts}
+import cjoy.framework.chunked.JoySseBuilder
 import cjoy.utils.secureRandStr
 import cjoy.mcp.api.*
 import cjoy.jsonrpc.api.{JSONRPCRequest, JSONRPCResponse, JSONRPCMessage, JSONRPCTool, JSONRPCException}
