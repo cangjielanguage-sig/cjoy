@@ -12,17 +12,18 @@ package cjoy.framework
 
 import std.collection.{HashMap, ArrayList}
 import std.io.{InputStream, ByteBuffer, copy, StringReader, BufferedInputStream, SeekPosition}
-import std.fs.{canonicalize, exists}
+import std.fs.{Path, canonicalize, exists, File, OpenMode}
 import std.net.IPAddress
-import stdx.net.http.{HttpContext, RedirectHandler, HttpStatusCode, HttpResponseBuilder, Cookie}
+import stdx.net.http.{HttpContext, RedirectHandler, HttpStatusCode, HttpResponseBuilder, HttpResponseWriter, Cookie}
 import stdx.encoding.url.URL
 import stdx.encoding.json.stream.{JsonDeserializable, JsonSerializable, JsonReader, JsonWriter}
 import stdx.encoding.base64.fromBase64String
 import cjoy.bind.JoyBindable
 import cjoy.framework.api.{JoyContext, JoyConfig, JoyHttpConsts}
-import cjoy.framework.chunked.{ChunkedWriter, JoyChunkedWriter, JoySseBuilder, JoySseEmitter}
-import cjoy.framework.fs.{JoyFileServer, downloadAttachment}
-import cjoy.context.{Context, ServiceContainer}
+import cjoy.framework.chunked.{JoyChunkedWriter, JoySseEmitter}
+import cjoy.framework.fs.JoyFileServer
+import cjoy.multipart.{getMimeTypeByExt, escapeQuotes}
+import cjoy.context.{ServiceContainer}
 
 public class JoyHttpContext <: JoyContext {
     let _httpContext: HttpContext
@@ -384,7 +385,24 @@ public class JoyHttpContext <: JoyContext {
             notFound()
         } else {
             let fp = canonicalize(filePath)
-            downloadAttachment(this, fp)
+            let filename = fp.fileName
+            let contentType = getMimeTypeByExt(".${fp.extensionName}") ?? JoyHttpConsts.MIME_APP_OCTET_STREAM
+            header(JoyHttpConsts.HEADER_CONTENT_DISPOSITION, "attachment; filename=\"${escapeQuotes(filename)}\"")
+            header(JoyHttpConsts.HEADER_CONTENT_TYPE, contentType)
+            header(JoyHttpConsts.HEADER_TRANSFER_ENCODING, "chunked")
+
+            try (file = File(fp, OpenMode.Read)) {
+                let writer = HttpResponseWriter(_httpContext)
+                let buf = Array<UInt8>(1024, repeat: 0)
+                while (true) {
+                    let readLen = file.read(buf)
+                    if (readLen > 0) {
+                        writer.write(buf[..readLen])
+                    } else {
+                        break
+                    }
+                }
+            }
         }
         this
     }

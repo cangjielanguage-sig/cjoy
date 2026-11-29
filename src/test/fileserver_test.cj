@@ -39,6 +39,7 @@ public class FileServerTestCaseSuit {
             router.staticFile("/static/logo.png", "./doc/imgs/logo.png")
             router.staticFs("/static", "./doc")
             router.staticFs("/fix", _rangeBase.toString())
+            router.get("/attachment", {ctx: JoyContext => ctx.attachment("./doc/imgs/logo.png")})
             _instance = joy
             joy.run("127.0.0.1", 18882)
         }
@@ -86,6 +87,18 @@ public class FileServerTestCaseSuit {
     public func testStaticFsGetTextFile() {
         let rsp = _client.get("http://127.0.0.1:18882/static/dev_guide/README.md")
         @Assert(rsp.status, 200)
+        rsp.close()
+    }
+
+    /**
+     * 测试 JoyContext.attachment 以附件方式返回文件
+     */
+    @TestCase
+    public func testContextAttachment() {
+        let rsp = _client.get("http://127.0.0.1:18882/attachment")
+        @Assert(rsp.status, 200)
+        @Assert(rsp.headers.getFirst("Content-Disposition"), "attachment; filename=\"logo.png\"")
+        @Assert(rsp.headers.getFirst("Content-Type"), "image/png")
         rsp.close()
     }
 

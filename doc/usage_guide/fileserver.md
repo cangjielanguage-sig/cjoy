@@ -16,9 +16,9 @@ CJoy 文件服务器系统基于以下核心功能设计：
 
 ### 核心接口定义
 - `JoyFileServer`：核心文件服务类，参见 [file_server.cj](../../src/framework/fs/file_server.cj)
-- `JoyFileServeHandler`：单文件处理器，参见 [handler.cj](../../src/framework/fs/handler.cj)
-- `JoyFileSystemServeHandler`：文件系统处理器，参见 [handler.cj](../../src/framework/fs/handler.cj)
-- `downloadAttachment`：附件下载函数，参见 [download.cj](../../src/framework/fs/download.cj)
+- `JoyFileServeHandler`：单文件处理器，参见 [file_handler.cj](../../src/framework/fs/file_handler.cj)
+- `JoyFileSystemServeHandler`：文件系统处理器，参见 [file_handler.cj](../../src/framework/fs/file_handler.cj)
+- `JoyContext.attachment`：附件下载方法，参见 [context_api.cj](../../src/framework/api/context_api.cj)
 
 ### HTTP 特性支持
 
@@ -191,22 +191,19 @@ curl http://localhost:18881/static/.git/config
 
 ### 3.1 强制下载模式
 
-使用 `downloadAttachment` 函数强制浏览器下载文件而不是显示文件内容。
+使用 `JoyContext.attachment` 方法强制浏览器下载文件而不是显示文件内容。
 
 ```cangjie
-import cjoy.framework.fs.downloadAttachment
-import std.fs.Path
-
 @Get[path = "/download/report"]
 func downloadReport(ctx: JoyContext): Unit {
     // 强制下载报告文件
-    downloadAttachment(ctx, Path("./reports/monthly-report.pdf"))
+    ctx.attachment("./reports/monthly-report.pdf")
 }
 
 @Get[path = "/download/archive"]
 func downloadArchive(ctx: JoyContext): Unit {
     // 下载压缩包
-    downloadAttachment(ctx, Path("./archives/project-backup.tar.gz"))
+    ctx.attachment("./archives/project-backup.tar.gz")
 }
 ```
 
@@ -224,18 +221,17 @@ func downloadArchive(ctx: JoyContext): Unit {
 
 ```cangjie
 // 文件名会自动处理特殊字符
-downloadAttachment(ctx, Path("./data/我的文件 包含空格.zip"))
+ctx.attachment("./data/我的文件 包含空格.zip")
 // 响应头: Content-Disposition: attachment; filename="我的文件 包含空格.zip"
 
 // 文件名中的引号会自动转义
-downloadAttachment(ctx, Path("./data/file\"name\"test.txt"))
+ctx.attachment("./data/file\"name\"test.txt")
 // 响应头: Content-Disposition: attachment; filename="file\"name\"test.txt"
 ```
 
 ### 3.4 完整下载示例
 
 ```cangjie
-import cjoy.framework.fs.downloadAttachment
 import std.fs.{Path, exists}
 import std.io.IOException
 
@@ -252,7 +248,7 @@ func downloadFile(ctx: JoyContext): String {
         }
         
         // 执行下载
-        downloadAttachment(ctx, filePath)
+        ctx.attachment(filePath.toString())
         return ""
     } catch (e: IOException) {
         ctx.status(500)
