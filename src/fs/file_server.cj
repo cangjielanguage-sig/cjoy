@@ -204,13 +204,13 @@ public class JoyFileServer {
         try {
             ranges = JoyHttpRange.parse(rangeStr, size)
         } catch (e: JoyHttpRangeNotSatisfiableException) {
-            // 所有范围均越界，按 RFC 7233 返回 416 及 Content-Range: bytes */size
-            ctx.header(JoyHttpConsts.HEADER_CONTENT_RANGE, "bytes */${size}")
-            writeError(ctx, "Requested Range Not Satisfiable", HttpStatusCode.STATUS_REQUESTED_RANGE_NOT_SATISFIABLE)
+            // 所有范围均越界，按 RFC 忽略 Range 头，返回 200 完整文件
+            sendWholeFile(ctx, filePath, size, contentType)
             return
         } catch (e: IllegalArgumentException) {
-            // 格式非法时忽略 Range，返回 200 完整文件
-            sendWholeFile(ctx, filePath, size, contentType)
+            // 格式非法时按 RFC 7233 返回 416 及 Content-Range: bytes */size
+            ctx.header(JoyHttpConsts.HEADER_CONTENT_RANGE, "bytes */${size}")
+            writeError(ctx, "Requested Range Not Satisfiable", HttpStatusCode.STATUS_REQUESTED_RANGE_NOT_SATISFIABLE)
             return
         }
 
