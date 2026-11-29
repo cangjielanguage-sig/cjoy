@@ -12,7 +12,8 @@ package cjoy.session
 
 import std.time.*
 import std.unittest.testmacro.*
-import std.fs.{exists, removeIfExists}
+import std.fs.{Path, Directory, exists, removeIfExists}
+import std.env.getTempDirectory
 
 /**
  * 测试 AbstractSession 抽象基类的实现
@@ -295,16 +296,15 @@ public class SessionRegressionTestCaseSuit {
      */
     @TestCase
     public func testFileSessionRegenerateId() {
-        // 使用当前目录下的临时路径，避免 Windows 下 /tmp 不存在导致权限错误
-        let dir = "./test_tmp_session_regenerate"
-        removeIfExists(dir, recursive: true)
-        let storage = FileSessionStorage(dir)
+        // 使用系统临时目录下的独立子目录，兼容 Linux/Windows
+        let dir = Directory.createTemp(getTempDirectory())
+        let storage = FileSessionStorage(dir.toString())
 
         let session = storage.getOrCreate("", 8)
         let oldId = session.id
         session.set("user", "bob")
         session.flush()
-        @Assert(exists("${dir}/${oldId}/user"))
+        @Assert(exists(dir.join(oldId).join("user")))
 
         session.regenerateId()
         let newId = session.id
@@ -313,17 +313,17 @@ public class SessionRegressionTestCaseSuit {
         @Assert(newId != oldId)
         @Assert(!storage.exists(oldId))
         @Assert(storage.exists(newId))
-        @Assert(!exists("${dir}/${oldId}"))
-        @Assert(exists("${dir}/${newId}/user"))
+        @Assert(!exists(dir.join(oldId)))
+        @Assert(exists(dir.join(newId).join("user")))
 
         // 会话数据完整保留，并在新 ID 下继续刷新持久化
         @Assert(session.get<String>("user") ?? "<none>", "bob")
         session.set("role", "admin")
         session.flush()
-        @Assert(exists("${dir}/${newId}/role"))
+        @Assert(exists(dir.join(newId).join("role")))
 
         // 通过新的存储实例从磁盘加载，确认数据保存在新 ID 目录下
-        let storage2 = FileSessionStorage(dir)
+        let storage2 = FileSessionStorage(dir.toString())
         @Assert(!storage2.exists(oldId))
         let loaded = storage2.getOrCreate(newId, 8)
         @Assert(loaded.id, newId)

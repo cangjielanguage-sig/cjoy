@@ -12,6 +12,7 @@ package cjoy.test
 
 import std.io.*
 import std.fs.*
+import std.env.getTempDirectory
 import stdx.net.http.*
 import cjoy.*
 import cjoy.json.*
@@ -196,10 +197,9 @@ public class SessionTestCaseSuit {
      */
     @TestCase
     public func testFileSessionStorageOk() {
-        // 使用当前目录下的临时路径，避免 Windows 下 /tmp 不存在导致权限错误
-        let tempDir = "./test_tmp_session_storage"
-        removeIfExists(tempDir, recursive: true)
-        let fileStorage = FileSessionStorage(tempDir)
+        // 使用系统临时目录下的独立子目录，兼容 Linux/Windows
+        let tempDir = Directory.createTemp(getTempDirectory())
+        let fileStorage = FileSessionStorage(tempDir.toString())
         // 测试会话创建和获取
         let session1 = fileStorage.getOrCreate("test-session-id", 32)
         @Assert(session1.id != "")
@@ -215,9 +215,7 @@ public class SessionTestCaseSuit {
         @Assert(!fileStorage.exists(session1.id))
 
         // 清理临时目录
-        if (exists(tempDir)) {
-            removeIfExists(tempDir, recursive: true)
-        }
+        removeIfExists(tempDir, recursive: true)
     }
 
     /**

@@ -11,7 +11,8 @@
 package cjoy.multipart
 
 import std.io.ByteBuffer
-import std.fs.{Path, exists, remove, File, OpenMode, removeIfExists}
+import std.fs.{Path, Directory, exists, remove, File, OpenMode, removeIfExists}
+import std.env.getTempDirectory
 import std.collection.ArrayList
 import std.unittest.testmacro.*
 
@@ -187,7 +188,7 @@ public class MultiPartHandlerTestCaseSuit {
     public func testDiskHandlerSizeLimitPerPart() {
         var config = JoyMultiPartConfig()
         config.maxFileSize = JoyDataSize(10)
-        config.fileCacheDir = "./test_tmp_handler"
+        config.fileCacheDir = Directory.createTemp(getTempDirectory()).toString()
         let handler = JoyDiskMultiPartHandler(config)
         let str = #"--B
 Content-Disposition: form-data; name="a"; filename="x.txt"
@@ -223,7 +224,7 @@ abcdef
     @TestCase
     public func testDiskHandlerRejectsUnsafeFileName() {
         var config = JoyMultiPartConfig()
-        config.fileCacheDir = "./test_tmp_handler"
+        config.fileCacheDir = Directory.createTemp(getTempDirectory()).toString()
         let handler = JoyDiskMultiPartHandler(config)
         let str = #"--B
 Content-Disposition: form-data; name="a"; filename="../../evil.txt"
@@ -334,8 +335,7 @@ public class MultipartRegressionTestCaseSuit {
      */
     @TestCase
     public func testSameNameFilePartsHaveIndependentLimits() {
-        let cacheDir = Path("./test_tmp_mp_fix_verify")
-        removeIfExists(cacheDir, recursive: true)
+        let cacheDir = Directory.createTemp(getTempDirectory())
 
         var config = JoyMultiPartConfig()
         config.fileCacheDir = cacheDir.toString()

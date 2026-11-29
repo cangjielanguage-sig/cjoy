@@ -11,26 +11,33 @@
 package cjoy.session
 
 import std.fs.*
+import std.env.getTempDirectory
 
 @Test
 public class FileSessionStorageTestCaseSuit {
+    // 创建独立的临时目录，保证测试互不干扰且兼容 Linux/Windows
+    private func newTempDir(): Path {
+        Directory.createTemp(getTempDirectory())
+    }
+
     /**
      * 测试文件会话存储保存功能 - 验证会话数据保存到文件系统
      */
     @TestCase
     public func testFileStorageSave() {
-        let storage = FileSessionStorage("./session")
+        let dir = newTempDir()
+        let storage = FileSessionStorage(dir.toString())
         let session = storage.createSession("123")
         session.set("1", "value1")
         session.set("2", "value2")
         session.flush()
-        @Assert(exists("./session/123/1"))
-        @Assert(exists("./session/123/2"))
+        @Assert(exists(dir.join("123").join("1")))
+        @Assert(exists(dir.join("123").join("2")))
 
         session.invalidate()
-        @Assert(!exists("./session/123/1"))
-        @Assert(!exists("./session/123/2"))
-        removeIfExists("./session", recursive: true)
+        @Assert(!exists(dir.join("123").join("1")))
+        @Assert(!exists(dir.join("123").join("2")))
+        removeIfExists(dir, recursive: true)
     }
 
     /**
@@ -38,21 +45,22 @@ public class FileSessionStorageTestCaseSuit {
      */
     @TestCase
     public func testFileStorageSave2() {
-        let storage = FileSessionStorage("./session")
+        let dir = newTempDir()
+        let storage = FileSessionStorage(dir.toString())
         let session = storage.createSession("123")
         session.set("1", "value1")
         session.set("2", "value2")
         session.flush()
-        @Assert(exists("./session/123/1"))
-        @Assert(exists("./session/123/2"))
+        @Assert(exists(dir.join("123").join("1")))
+        @Assert(exists(dir.join("123").join("2")))
 
         session.remove<String>("2")
         session.flush()
-        @Assert(!exists("./session/123/2"))
+        @Assert(!exists(dir.join("123").join("2")))
 
         session.invalidate()
-        @Assert(!exists("./session/123/1"))
-        removeIfExists("./session", recursive: true)
+        @Assert(!exists(dir.join("123").join("1")))
+        removeIfExists(dir, recursive: true)
     }
 
     /**
@@ -60,7 +68,8 @@ public class FileSessionStorageTestCaseSuit {
      */
     @TestCase
     public func testFileStorageGet() {
-        let storage = FileSessionStorage("./session")
+        let dir = newTempDir()
+        let storage = FileSessionStorage(dir.toString())
         let session = storage.getOrCreate("", 8)
         session.set("1", "value1")
         session.flush()
@@ -75,7 +84,7 @@ public class FileSessionStorageTestCaseSuit {
         session.invalidate()
         @Assert(session.isInvalidated)
         @Assert(!storage.exists(session.id))
-        removeIfExists("./session", recursive: true)
+        removeIfExists(dir, recursive: true)
     }
 
     /**
@@ -83,7 +92,8 @@ public class FileSessionStorageTestCaseSuit {
      */
     @TestCase
     public func testFileStorageLoad() {
-        let storage = FileSessionStorage("./session")
+        let dir = newTempDir()
+        let storage = FileSessionStorage(dir.toString())
         let session = storage.createSession("123")
         session.set("1", "value1")
         session.flush()
@@ -92,7 +102,7 @@ public class FileSessionStorageTestCaseSuit {
         let sess = storage.getOrCreate("123", 8)
         let value = sess.get<String>("1") ?? ""
         @Assert(value, "value1")
-        removeIfExists("./session", recursive: true)
+        removeIfExists(dir, recursive: true)
     }
 
     /**
@@ -100,7 +110,8 @@ public class FileSessionStorageTestCaseSuit {
      */
     @TestCase
     public func testFileStorageClean() {
-        let storage = FileSessionStorage("./session", maxLifetime: Duration.second)
+        let dir = newTempDir()
+        let storage = FileSessionStorage(dir.toString(), maxLifetime: Duration.second)
         let session = storage.getOrCreate("", 8)
         session.set("1", "value1")
         session.flush()
@@ -109,8 +120,8 @@ public class FileSessionStorageTestCaseSuit {
         sleep(Duration.second*1.5)
         storage.clean()
         @Assert(!storage.exists(sid))
-        @Assert(exists("./session/${sid}/1"), false)
-        removeIfExists("./session", recursive: true)
+        @Assert(exists(dir.join(sid).join("1")), false)
+        removeIfExists(dir, recursive: true)
     }
 
     /**
@@ -118,7 +129,8 @@ public class FileSessionStorageTestCaseSuit {
      */
     @TestCase
     public func testFileStorageRemoveThenSet() {
-        let storage = FileSessionStorage("./session-regression")
+        let dir = newTempDir()
+        let storage = FileSessionStorage(dir.toString())
         let session = storage.createSession("rs")
         session.set("k", "old")
         session.flush()
@@ -129,7 +141,7 @@ public class FileSessionStorageTestCaseSuit {
 
         let loaded = storage.getOrCreate("rs", 8)
         @Assert(loaded.get<String>("k") ?? "<none>", "new")
-        removeIfExists("./session-regression", recursive: true)
+        removeIfExists(dir, recursive: true)
     }
 
     /**
@@ -137,7 +149,8 @@ public class FileSessionStorageTestCaseSuit {
      */
     @TestCase
     public func testFileStorageGetAfterRemove() {
-        let storage = FileSessionStorage("./session-regression")
+        let dir = newTempDir()
+        let storage = FileSessionStorage(dir.toString())
         let session = storage.createSession("gr")
         session.set("k", "value1")
         session.flush()
@@ -148,7 +161,7 @@ public class FileSessionStorageTestCaseSuit {
         @Assert(removed.isSome())
         @Assert(removed.getOrThrow(), "value1")
         @Assert(loaded.get<String>("k").isNone())
-        removeIfExists("./session-regression", recursive: true)
+        removeIfExists(dir, recursive: true)
     }
 
     /**
@@ -156,7 +169,8 @@ public class FileSessionStorageTestCaseSuit {
      */
     @TestCase
     public func testFileStorageRemoveDiskValue() {
-        let storage = FileSessionStorage("./session-regression")
+        let dir = newTempDir()
+        let storage = FileSessionStorage(dir.toString())
         let session = storage.createSession("disk-remove")
         session.set("k", "value1")
         session.flush()
@@ -166,8 +180,8 @@ public class FileSessionStorageTestCaseSuit {
         @Assert(removed.isSome())
         @Assert(removed.getOrThrow(), "value1")
         loaded.flush()
-        @Assert(exists("./session-regression/disk-remove/k"), false)
-        removeIfExists("./session-regression", recursive: true)
+        @Assert(exists(dir.join("disk-remove").join("k")), false)
+        removeIfExists(dir, recursive: true)
     }
 
     /**
@@ -175,19 +189,20 @@ public class FileSessionStorageTestCaseSuit {
      */
     @TestCase
     public func testFileStorageExistsPersisted() {
-        let storage = FileSessionStorage("./session-regression")
+        let dir = newTempDir()
+        let storage = FileSessionStorage(dir.toString())
         let session = storage.getOrCreate("", 8)
         session.set("k", "v")
         session.flush()
         let sid = session.id
 
         // 新的存储实例内存为空，但磁盘中已有会话目录
-        let storage2 = FileSessionStorage("./session-regression")
+        let storage2 = FileSessionStorage(dir.toString())
         @Assert(storage2.exists(sid))
         let loaded = storage2.getOrCreate(sid, 8)
         @Assert(loaded.id, sid)
         @Assert(loaded.get<String>("k") ?? "<none>", "v")
-        removeIfExists("./session-regression", recursive: true)
+        removeIfExists(dir, recursive: true)
     }
 
     /**
@@ -195,15 +210,17 @@ public class FileSessionStorageTestCaseSuit {
      */
     @TestCase
     public func testFileStorageRejectsTraversalSid() {
-        Directory.create("./session-outside", recursive: true)
-        let storage = FileSessionStorage("./session-regression")
-        let session = storage.getOrCreate("../session-outside", 8)
-        @Assert(session.id != "../session-outside")
+        let root = newTempDir()
+        let outside = root.join("outside")
+        Directory.create(outside, recursive: true)
+        let dir = root.join("storage")
+        let storage = FileSessionStorage(dir.toString())
+        let session = storage.getOrCreate("../outside", 8)
+        @Assert(session.id != "../outside")
         session.set("k", "v")
         session.flush()
-        @Assert(exists("./session-outside/k"), false)
-        removeIfExists("./session-regression", recursive: true)
-        removeIfExists("./session-outside", recursive: true)
+        @Assert(exists(outside.join("k")), false)
+        removeIfExists(root, recursive: true)
     }
 
     /**
@@ -211,7 +228,8 @@ public class FileSessionStorageTestCaseSuit {
      */
     @TestCase
     public func testFileStorageRejectsTraversalKey() {
-        let storage = FileSessionStorage("./session-regression")
+        let dir = newTempDir()
+        let storage = FileSessionStorage(dir.toString())
         let session = storage.createSession("safe")
         var setThrew = false
         try {
@@ -228,6 +246,6 @@ public class FileSessionStorageTestCaseSuit {
             getThrew = true
         }
         @Assert(getThrew)
-        removeIfExists("./session-regression", recursive: true)
+        removeIfExists(dir, recursive: true)
     }
 }

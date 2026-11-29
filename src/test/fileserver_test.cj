@@ -15,19 +15,18 @@ import stdx.net.http.*
 import cjoy.*
 import std.convert.*
 import std.fs.{Path, Directory, File, OpenMode, removeIfExists}
+import std.env.getTempDirectory
 
 @Test
 public class FileServerTestCaseSuit {
     var _instance: ?Joy = None
     var _client = ClientBuilder().build()
-    // 用于 Range 回归测试的临时目录（外层套件统一清理）
-    private let _rangeBase = Path("./test_tmp_fs_range_regression")
+    // 用于 Range 回归测试的临时目录（系统临时目录，兼容 Linux/Windows）
+    private let _rangeBase = Directory.createTemp(getTempDirectory())
 
     @BeforeAll
     func setup() {
         // 构造回归测试所需的大文件与空文件
-        removeIfExists(_rangeBase, recursive: true)
-        Directory.create(_rangeBase, recursive: true)
         let big = File(_rangeBase.join("range.bin"), OpenMode.Write)
         big.write(Array<Byte>(4096, repeat: 0x41))
         big.close()

@@ -11,6 +11,7 @@
 package cjoy.fs
 
 import std.fs.{Path, Directory, File, OpenMode, exists, removeIfExists}
+import std.env.getTempDirectory
 import std.unittest.testmacro.*
 
 /**
@@ -18,13 +19,8 @@ import std.unittest.testmacro.*
  */
 @Test
 public class FileServerRegressionTestCaseSuit {
-    private let _base = Path("./test_tmp_fs_fix_verify")
-
-    @BeforeAll
-    func setup() {
-        removeIfExists(_base, recursive: true)
-        Directory.create(_base, recursive: true)
-    }
+    // 使用系统临时目录下的独立子目录，兼容 Linux/Windows
+    private let _base = Directory.createTemp(getTempDirectory())
 
     @AfterAll
     func tearDown() {

@@ -11,7 +11,8 @@
 package cjoy.multipart
 
 import std.io.ByteBuffer
-import std.fs.{remove, Path, exists}
+import std.fs.{remove, Path, Directory, exists}
+import std.env.getTempDirectory
 import std.collection.ArrayList
 import std.unittest.testmacro.*
 import stdx.net.http.*
@@ -44,7 +45,7 @@ PNG ... content of abc.png
             .header("Content-type", "multipart/form-data; boundary=WebKitFormBoundaryrGKCBY7qhFd3TrwA")
             .build()
         var config = JoyMultiPartConfig()
-        config.fileCacheDir = "./test_tmp"
+        config.fileCacheDir = Directory.createTemp(getTempDirectory()).toString()
         try (form = JoyMultiPartForm.create(request, config)) {
             form.parse()
             let text = form.getPart("text")?.text
@@ -126,7 +127,7 @@ custom value
             .header("Content-type", "multipart/form-data; boundary=WebKitFormBoundaryrGKCBY7qhFd3TrwA")
             .build()
         var config = JoyMultiPartConfig()
-        config.fileCacheDir = "./test_tmp"
+        config.fileCacheDir = Directory.createTemp(getTempDirectory()).toString()
 
         let capturedValue = StringBuilder()
         try (form = JoyMultiPartForm.create(request, config)) {
@@ -179,7 +180,7 @@ value3
             .header("Content-type", "multipart/form-data; boundary=WebKitFormBoundaryrGKCBY7qhFd3TrwA")
             .build()
         var config = JoyMultiPartConfig()
-        config.fileCacheDir = "./test_tmp"
+        config.fileCacheDir = Directory.createTemp(getTempDirectory()).toString()
 
         try (form = JoyMultiPartForm.create(request, config)) {
             form.parse()
