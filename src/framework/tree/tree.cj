@@ -8,7 +8,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
-package cjoy.framework
+package cjoy.framework.tree
 
 import std.regex.{Regex, RegexFlag}
 import std.collection.ArrayList
@@ -62,6 +62,15 @@ public class TreeNode<T> {
      */
     public init() {
         this(NT_STATIC, b'\0', "")
+    }
+
+    /**
+     * 创建静态树节点，并指定是否大小写不敏感匹配
+     *
+     * @param caseInsensitive 是否进行大小写不敏感匹配
+     */
+    public init(caseInsensitive!: Bool) {
+        this(NT_STATIC, b'\0', "", caseInsensitive: caseInsensitive)
     }
 
     /**
@@ -385,7 +394,7 @@ public class TreeNode<T> {
     // 通配节点回退匹配：方法不允许时不回退到通配路由（OPTIONS 例外）
     private func findCatchAll(ri: RouteInfo<T>, nds: ArrayList<TreeNode<T>>, search: String,
         method: String): (?TreeNode<T>, String) {
-        if (ri.methodNotAllowed && method != JoyHttpConsts.METHOD_OPTIONS) {
+        if (ri.methodNotAllowed && method != METHOD_OPTIONS) {
             return (None, "")
         }
         ri.routeParamValues.add(search)
@@ -487,7 +496,7 @@ public class TreeNode<T> {
      * @param pattern 要检查的路由模式
      * @return 如果模式存在返回 True，否则返回 False
      */
-    func findPattern(pattern: String): Bool {
+    public func findPattern(pattern: String): Bool {
         for (nds in _children) {
             if (nds.isEmpty()) {
                 continue

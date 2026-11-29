@@ -37,7 +37,7 @@ cd examples && cjpm run --name examples.simple
 
 - Framework wraps stdx `net.http.Server`. Entry points: `Joy.default()` / `joy.router` /
   `joy.run(host, port)`; dispatch goes through `TreeRouteDistributor` and the compressed
-  prefix tree in `src/framework/{route,tree,engine}.cj`.
+  prefix tree in `src/framework/route.cj` and `src/framework/tree/`.
 - Zero-reflection macro system: `src/macros/macros.cj` re-exports all feature macros;
   feature macro definitions/expansions live in `src/<feature>/macros/`.
 - Macro-generated handlers/middleware must be registered at startup:

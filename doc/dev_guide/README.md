@@ -107,8 +107,11 @@ cjoy/
      - 类Joy：引擎实例管理
      - 类JoyConfig：实例配置
  - 路由层
-   - ntree.cj：路由路径树
-     - 类TreeNode：压缩前辍树
+   - tree/：路由路径树（cjoy.framework.tree 包）
+     - tree.cj：类TreeNode，压缩前辍树
+     - tree_types.cj：类RouteInfo 与节点类型
+     - tree_nodes.cj / tree_segment.cj / tree_util.cj：树节点集合、路径段解析与辅助函数
+     - tree_test.cj：路由树测试
     - route.cj：路径与Handler注册
       - 接口JoyRouters：路由管理接口
       - 类JoyRouteGroup：实现JoyRouters接口

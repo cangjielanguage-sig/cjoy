@@ -10,6 +10,8 @@
 
 package cjoy.framework
 
+import std.collection.concurrent.ConcurrentHashMap
+import std.sync.SyncCounter
 import std.unittest.testmacro.*
 import stdx.net.http.*
 
@@ -592,5 +594,32 @@ public class EngineTestCaseSuit {
 
         // 注意：由于类型擦除，不同类型的获取需要转换
         engine.shutdown()
+    }
+
+    /**
+     * 并发调用 default() 时只允许创建一个实例
+     */
+    @TestCase
+    public func testConcurrentDefaultInstance(): Unit {
+        // 清理此前可能遗留的默认实例
+        Joy.default().shutdown()
+
+        let count = 16
+        let instances = ConcurrentHashMap<Int, Joy>()
+        let counter = SyncCounter(count)
+        for (i in 0..count) {
+            spawn {
+                let joy = Joy.default()
+                instances.add(i, joy)
+                counter.dec()
+            }
+        }
+        counter.waitUntilZero(timeout: Duration.second * 5)
+
+        let first = instances.get(0).getOrThrow()
+        for (i in 0..count) {
+            @Assert(refEq(instances.get(i).getOrThrow(), first), true)
+        }
+        first.shutdown()
     }
 }

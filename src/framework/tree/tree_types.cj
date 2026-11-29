@@ -8,7 +8,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
-package cjoy.framework
+package cjoy.framework.tree
 
 import std.collection.{ArrayList, HashMap}
 import cjoy.log.macros.*
@@ -92,6 +92,9 @@ const NT_STATIC: NodeType = 0
 const NT_REGEXP: NodeType = 1
 const NT_PARAM: NodeType = 2
 const NT_CATCH_ALL: NodeType = 3
+
+// 与 JoyHttpConsts.METHOD_OPTIONS 保持一致；此处独立定义，避免路由树反向依赖 cjoy.framework 包。
+const METHOD_OPTIONS: String = "OPTIONS"
 
 extend NodeType {
     public func str(): String {

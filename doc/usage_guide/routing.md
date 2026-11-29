@@ -14,7 +14,7 @@ CJoy 路由系统基于以下核心概念设计：
 
 核心接口定义：
 - `JoyRouters`：路由器接口，参见 [route.cj](../../src/framework/route.cj)
-- `TreeNode`：压缩前缀树节点，参见 [tree.cj](../../src/framework/tree.cj)
+- `TreeNode`：压缩前缀树节点，参见 [tree.cj](../../src/framework/tree/tree.cj)
 
 ---
 

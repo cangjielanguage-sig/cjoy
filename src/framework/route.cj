@@ -15,6 +15,7 @@ import std.fs.{canonicalize, FSException, exists, FileInfo}
 import stdx.encoding.url.URL
 import stdx.net.http.{HttpRequestDistributor, HttpRequestHandler, HttpRequest, HttpContext}
 import cjoy.context.ServiceContainer
+import cjoy.framework.tree.{TreeNode, RouteInfo}
 import cjoy.ioc.BeanFactoryManager
 import cjoy.log.macros.*
 
@@ -242,7 +243,7 @@ class TreeRouteDistributor <: HttpRequestDistributor & HttpRequestHandler {
     init(config: JoyConfig, services: ServiceContainer) {
         _config = config
         _services = services
-        _root = TreeNode<JoyRequestHandler>(NT_STATIC, b'\0', "", caseInsensitive: config.caseInsensitive)
+        _root = TreeNode<JoyRequestHandler>(caseInsensitive: config.caseInsensitive)
     }
 
     /**

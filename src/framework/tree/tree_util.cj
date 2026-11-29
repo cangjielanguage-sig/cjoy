@@ -8,7 +8,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
-package cjoy.framework
+package cjoy.framework.tree
 
 /*
  * 原为 TreeNode 的 private static 辅助函数，拆分文件后放宽为 internal（包内可见）。
