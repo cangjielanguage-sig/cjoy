@@ -1,6 +1,18 @@
 Changelog
 ------
 
+# v1.0.6
+
+- 修复：修正安全、Range 请求、multipart 与校验逻辑，并修正畸形/越界 Range 请求的状态码映射
+- 修复：加固 httpx 流式响应、IoC 按名查找、事件总线订阅顺序与配置环境变量键
+- 修复：隔离 websocket 回调并修正 Windows 下失败的测试
+- 特性：新增 ProxyLogger，支持在 main 启动后注册 LoggerCreator 时重新委托已创建的 Logger
+- 特性：新增自定义 Logger 示例（examples/src/customlogger）
+- 重构：将 tree、api、chunked、fs 与 route 实现拆分为独立子包，并通过 pkg.cj 重新导出保持兼容
+- 变更：附件下载统一走 JoyContext.attachment，downloadAttachment 保留为兼容包装
+- 变更：测试文件改用系统临时目录生成，兼容 Linux 与 Windows
+- 增强：补充上述修复与重构的回归测试
+
 # v1.0.5
 
 - 修复：修正路由树正则空值匹配与匹配失败后的错误回退，避免空参数绕过约束
