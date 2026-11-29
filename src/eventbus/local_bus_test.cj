@@ -337,4 +337,77 @@ public class EventBusRegressionTestCaseSuit {
         }
         @Assert(threw, true)
     }
+
+    /**
+     * 跨 pattern 分组时优先级仍然全局生效：
+     * 同一个事件同时命中多个 pattern，必须整体按优先级顺序回调
+     */
+    @TestCase
+    public func testPriorityAcrossPatternGroups(): Unit {
+        let bs = LocalEventBus()
+        let data = ArrayList<String>()
+        bs.onEvent(
+            "fix.a.b.*",
+            "low",
+            {
+                _: Context, evt: Event => data.add("low")
+            },
+            1
+        )
+        bs.onEvent(
+            "fix.a.*.c",
+            "high",
+            {
+                _: Context, evt: Event => data.add("high")
+            },
+            9
+        )
+        bs.onEvent(
+            "fix.**",
+            "mid",
+            {
+                _: Context, evt: Event => data.add("mid")
+            },
+            5
+        )
+        bs.fireEvent(MapContext(), Event.of("fix.a.b.c"))
+        // 高优先级先于低优先级，即使它们来自不同的 pattern 分组
+        @Assert(data.toArray(), ["high", "mid", "low"])
+    }
+
+    /**
+     * 关闭时必须先排空队列中已入队的异步事件，不能直接丢弃
+     */
+    @TestCase
+    public func testCloseAndWaitDrainsQueuedEvents(): Unit {
+        let bs = LocalEventBus(consumerNum: 1)
+        let total = 20
+        let counter = AtomicInt64(total)
+        bs.onEvent("fix.drain", "slow", {
+            _: Context, evt: Event =>
+            sleep(Duration.millisecond * 20)
+            counter.fetchAdd(-1)
+        })
+        for (_ in 0..total) {
+            bs.fireEventAsync(MapContext(), Event.of("fix.drain"))
+        }
+        bs.closeAndWait()
+        @Assert(counter.load(), 0)
+    }
+
+    /**
+     * 关闭后不再接受新的异步事件，避免事件静默丢失
+     */
+    @TestCase
+    public func testFireEventAsyncRejectedAfterClose(): Unit {
+        let bs = LocalEventBus()
+        bs.closeAndWait()
+        var threw = false
+        try {
+            bs.fireEventAsync(MapContext(), Event.of("fix.closed"))
+        } catch (e: EventBusException) {
+            threw = true
+        }
+        @Assert(threw, true)
+    }
 }

@@ -84,7 +84,6 @@ public class JoySSEventStream <: Iterator<JoySSEvent> {
      * 从流中读取下一个 SSE 事件
      *
      * @return SSE 事件，如果到达文件末尾返回 None
-     * @throws IllegalArgumentException 如果 SSE 消息格式无效
      */
     public func next(): Option<JoySSEvent> {
         if (this.eofDispatched) {
@@ -124,7 +123,9 @@ public class JoySSEventStream <: Iterator<JoySSEvent> {
                     event = JoySSEvent()
                     firstDataLine = true
                     hasNonCommentField = false
-                case _ => throw IllegalArgumentException("invalid SSE message ${line}")
+                case _ =>
+                    // SSE 规范：无法识别的字段行和裸行必须忽略，不能中断事件流
+                    ()
             }
         }
 

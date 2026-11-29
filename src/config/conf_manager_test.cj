@@ -397,6 +397,19 @@ public class ConfigManagerTestCaseSuit {
     }
 
     /**
+     * 测试 camelCase 环境变量覆盖 - 归一化 key 后应命中原始环境变量
+     */
+    @TestCase
+    public func testEnvVarCamelCaseKey(): Unit {
+        // 环境变量原始 key 为 camelCase，配置文件按 kebabCase 查询也应命中
+        setVariable("CjoyConfigTestMaxConnections", "4321")
+        let manager = ConfigManager()
+        @Assert(manager.hashKey("cjoy-config-test-max-connections"), true)
+        @Assert(manager.getValue("cjoy-config-test-max-connections") ?? "", "4321")
+        @Assert(manager.bind<Int>("cjoy-config-test-max-connections") ?? 0, 4321)
+    }
+
+    /**
      * 测试多个占位符 - 验证无循环引用时不受总数量限制
      */
     @TestCase

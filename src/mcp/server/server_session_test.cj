@@ -415,7 +415,7 @@ public class EventRelayTestCaseSuit {
     }
 
     /**
-     * 测试无效的 Last-Event-ID 格式
+     * 测试无效的 Last-Event-ID 格式：不得回放全部历史事件
      */
     @TestCase
     public func testInvalidEventIdFormat() {
@@ -426,13 +426,13 @@ public class EventRelayTestCaseSuit {
         let data = JSONRPCTool.serialize(JSONRPCNotification(method: "event1", params: "data1"))
         session.storeEvent(data)
 
-        // 使用无效格式的事件 ID 进行检索
-        // 无效格式应该返回所有事件（因为解析失败时返回 -1）
-        let events = session.retrieveEvents("invalid-format")
+        // 畸形 ID（包括负数索引）不应触发全量回放
+        @Assert(session.retrieveEvents("invalid-format").size, 0)
+        @Assert(session.retrieveEvents("??-1").size, 0)
+        @Assert(session.retrieveEvents("default_-1").size, 0)
 
-        // 由于格式无效，parseEventId 返回 (None, None)，lastIndex 为 -1
-        // 因此应该返回所有事件
-        @Assert(events.size, 1)
+        // 旧版纯数字 ID 仍代表从流起点回放
+        @Assert(session.retrieveEvents("0").size, 1)
     }
 
     /**

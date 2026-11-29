@@ -51,7 +51,8 @@ private func processVarDecl(vd: VarDecl, attr: Tokens, input: Tokens): Tokens {
         }
     }
 
-    let cfgExpr = attr[0]
+    // 属性可能是拼接表达式（如 @"a" + "b"），必须保留全部 token 而非只取第一个
+    let cfgExpr = attr[0..attr.size]
     let tokens = if (typeNode.genericIsPrimitive) {
         quote($(typeNode.genericType).tryParse(ConfigManager.INSTANCE.resolve($cfgExpr)))
     } else if (typeNode.isPrimitive) {

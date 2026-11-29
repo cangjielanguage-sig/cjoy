@@ -50,7 +50,8 @@ class DefaultApplicationContext <: ApplicationContext {
     /**
      * 按 Bean 名称查找原型工厂并创建实例。
      *
-     * 原型 Bean 不在启动时创建，因此只能通过工厂创建后取得其名称进行匹配。
+     * 原型 Bean 不在启动时创建，这里先用工厂声明的名称筛选，再构造匹配的工厂，
+     * 避免仅仅为了比对名称就实例化所有原型 Bean（原型构造可能带副作用）。
      *
      * @param name Bean 名称
      * @return 新建的 Bean 实例，如果未找到则返回 None
@@ -58,13 +59,15 @@ class DefaultApplicationContext <: ApplicationContext {
     private func getPrototypeBeanByName<T>(name: String): ?T {
         let iter = _factories.iterator()
         while (let Some((_, factory)) <- iter.next()) {
-            if (factory.beanScope == PROTOTYPE) {
-                let (beanName, bean) = factory.create(this)
-                if (beanName == name) {
-                    // 与单例 Bean 一样执行标准初始化回调
-                    bean.afterInit()
-                    return convert<T>(Some(bean))
-                }
+            // 先按工厂声明的名称筛选，再构造实例，避免为比对名称而实例化所有原型 Bean
+            if (factory.beanScope != PROTOTYPE || factory.beanName != name) {
+                continue
+            }
+            let (beanName, bean) = factory.create(this)
+            if (beanName == name) {
+                // 与单例 Bean 一样执行标准初始化回调
+                bean.afterInit()
+                return convert<T>(Some(bean))
             }
         }
         None
@@ -230,6 +233,9 @@ class DefaultApplicationContext <: ApplicationContext {
     /**
      * 按类型获取 Bean（内部）。
      *
+     * 单例 Bean 直接从已创建实例中筛选；原型 Bean 不在 _beans 中，
+     * 需要先由工厂创建再按类型匹配（每次查询都会得到全新实例）。
+     *
      * @return 匹配类型 T 的 Bean 数组
      */
     private func getBeansByType<T>(): ArrayList<T> {
@@ -240,6 +246,19 @@ class DefaultApplicationContext <: ApplicationContext {
                 // T 可以是 Bean 实现的接口，遍历所有 Bean 查找匹配 T 的 Bean
                 case x: T => res.add(x)
                 case _ => ()
+            }
+        }
+        // 原型 Bean 只能在创建后判断类型，这里补齐原型候选
+        let facIter = _factories.iterator()
+        while (let Some((_, factory)) <- facIter.next()) {
+            if (factory.beanScope == PROTOTYPE) {
+                let (_, bean) = factory.create(this)
+                match (convert<T>(Some(bean))) {
+                    case Some(x) =>
+                        bean.afterInit()
+                        res.add(x)
+                    case _ => ()
+                }
             }
         }
         return res

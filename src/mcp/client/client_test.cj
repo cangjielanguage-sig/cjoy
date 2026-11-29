@@ -74,6 +74,17 @@ public class McpClientRegressionTestCaseSuit {
     }
 
     /**
+     * CRLF 行尾的事件应被正确解析
+     */
+    @TestCase
+    public func testSseDataParsingWithCrlfLineEndings() {
+        let messages = parseSseDataLines("data:one\r\ndata: two\r\n\r\ndata:three\r\n\r\n")
+        @Assert(messages.size, 2)
+        @Assert(messages[0], "one\ntwo")
+        @Assert(messages[1], "three")
+    }
+
+    /**
      * 协议版本默认最新，且可由协商结果更新
      */
     @TestCase

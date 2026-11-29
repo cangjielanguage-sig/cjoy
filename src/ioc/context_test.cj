@@ -83,8 +83,13 @@ public class DefaultApplicationContextTestCaseSuit {
 // 原型 Bean：用自增 id 区分每次创建的不同实例
 class ProtoBeanForFix <: BeanLifecycle {
     static let seq = AtomicInt64(0)
+    static let created = AtomicInt64(0)
     let id: Int64 = ProtoBeanForFix.seq.fetchAdd(1)
     var inited = false
+
+    init() {
+        ProtoBeanForFix.created.fetchAdd(1)
+    }
 
     public override func afterInit(): Unit {
         inited = true
@@ -96,12 +101,43 @@ class ProtoFactoryForFix <: BeanFactory {
         get() { "ProtoTypeForFix" }
     }
 
+    public prop beanName: String {
+        get() { "foo" }
+    }
+
     public prop beanScope: BeanScope {
         get() { PROTOTYPE }
     }
 
     public func create(ctx: ApplicationContext): (String, BeanLifecycle) {
         ("foo", ProtoBeanForFix())
+    }
+}
+
+// 另一个原型 Bean：用于验证按名称查找时不会误创建其它原型 Bean
+class OtherProtoBeanForFix <: BeanLifecycle {
+    static let created = AtomicInt64(0)
+
+    init() {
+        OtherProtoBeanForFix.created.fetchAdd(1)
+    }
+}
+
+class OtherProtoFactoryForFix <: BeanFactory {
+    public prop beanType: String {
+        get() { "OtherProtoTypeForFix" }
+    }
+
+    public prop beanName: String {
+        get() { "bar2" }
+    }
+
+    public prop beanScope: BeanScope {
+        get() { PROTOTYPE }
+    }
+
+    public func create(ctx: ApplicationContext): (String, BeanLifecycle) {
+        ("bar2", OtherProtoBeanForFix())
     }
 }
 
@@ -113,10 +149,14 @@ class SingleBeanForFix <: BeanLifecycle {
 
 // 通用单例工厂，可指定注册的类型名与 Bean 名称
 class SingleFactoryForFix <: BeanFactory {
-    SingleFactoryForFix(let typeName: String, let beanName: String) {}
+    SingleFactoryForFix(let typeName: String, let customName: String) {}
 
     public prop beanType: String {
         get() { typeName }
+    }
+
+    public prop beanName: String {
+        get() { customName }
     }
 
     public prop beanScope: BeanScope {
@@ -124,7 +164,7 @@ class SingleFactoryForFix <: BeanFactory {
     }
 
     public func create(ctx: ApplicationContext): (String, BeanLifecycle) {
-        (beanName, SingleBeanForFix())
+        (customName, SingleBeanForFix())
     }
 }
 
@@ -202,5 +242,47 @@ public class IocRegressionTestCaseSuit {
         ctx.createAllBeans()
         @Assert(ctx._inited.load(), true)
         @Assert(ctx.getAllBeans().size, 2)
+    }
+
+    /**
+     * 按名称查找原型 Bean 时不应构造无关的原型 Bean（原型构造可能带副作用）
+     */
+    @TestCase
+    public func testPrototypeLookupDoesNotCreateUnrelatedBeans(): Unit {
+        let ctx = DefaultApplicationContext()
+        ctx._factories.add("ProtoTypeForFix", ProtoFactoryForFix())
+        ctx._factories.add("OtherProtoTypeForFix", OtherProtoFactoryForFix())
+
+        let otherBefore = OtherProtoBeanForFix.created.load()
+        let bean = ctx.getBean<ProtoBeanForFix>("foo").getOrThrow()
+        @Assert(bean.inited, true)
+        // 无关的同作用域原型 Bean 一次都没有被创建
+        @Assert(OtherProtoBeanForFix.created.load() - otherBefore, 0)
+    }
+
+    /**
+     * 按类型查询必须包含原型 Bean
+     */
+    @TestCase
+    public func testPluralByTypeIncludesPrototypes(): Unit {
+        let ctx = DefaultApplicationContext()
+        ctx._factories.add("ProtoTypeForFix", ProtoFactoryForFix())
+
+        let beans = ctx.getBeans<ProtoBeanForFix>()
+        @Assert(beans.size, 1)
+        @Assert(beans.toArray()[0].inited, true)
+    }
+
+    /**
+     * 类型唯一时按类型获取原型 Bean 应返回新实例
+     */
+    @TestCase
+    public func testSingleByTypeReturnsPrototype(): Unit {
+        let ctx = DefaultApplicationContext()
+        ctx._factories.add("ProtoTypeForFix", ProtoFactoryForFix())
+
+        let b1 = ctx.getBean<ProtoBeanForFix>().getOrThrow()
+        let b2 = ctx.getBean<ProtoBeanForFix>().getOrThrow()
+        @Assert(b1.id != b2.id, true)
     }
 }

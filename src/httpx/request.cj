@@ -24,6 +24,8 @@ import cjoy.multipart.JoyMultiPartWriter
 public class JoyHttpRequest {
     let _path: String
     var _method: String = JoyHttpConsts.METHOD_GET
+    // 记录方法是否由调用方显式设置，防止表单辅助方法覆盖
+    var _methodSet: Bool = false
     let _queries: Map<String, ToString> = HashMap()
     let _headers: HttpHeaders = HttpHeaders()
     var _body: Any = Option<Any>.None
@@ -52,6 +54,7 @@ public class JoyHttpRequest {
      */
     public func method(method: String): JoyHttpRequest {
         _method = method
+        _methodSet = true
         this
     }
 
@@ -215,6 +218,10 @@ public class JoyHttpRequest {
      * @return 此请求，用于链式调用
      */
     public func postform(name: String, value: String): JoyHttpRequest {
+        // 未显式设置方法时按语义使用 POST；已设置（含 multiPart）则保留
+        if (!_methodSet) {
+            post()
+        }
         if (let Some(f) <- _form) {
             f.add(name, value)
         } else {

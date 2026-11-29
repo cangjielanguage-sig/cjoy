@@ -242,12 +242,6 @@ class DefaultMcpServerSession <: McpServerSession & McpRequestHandler & McpRespo
     }
 
     /**
-     * 存储事件以供检索
-     *
-     * @param data 要存储的事件数据
-     * @return 唯一的事件标识符
-     */
-    /**
      * 使用 <streamID>_<index> 格式格式化事件 ID
      *
      * @param streamId 流标识符
@@ -259,31 +253,29 @@ class DefaultMcpServerSession <: McpServerSession & McpRequestHandler & McpRespo
     }
 
     /**
-     * 解析 <streamID>_<index> 格式的事件 ID
+     * 解析 <streamID>_<index> 格式的事件 ID；兼容旧版纯数字 ID（视为流起点）
      *
      * @param eventId 要解析的事件 ID
-     * @return 如果解析成功返回包含 (streamId, index) 的元组，否则返回 (None, None)
+     * @return 成功返回 (streamId, index)，旧版纯数字 ID 返回 (None, Some(-1))，
+     *         非法格式返回 (None, None)
      */
     private func parseEventId(eventId: String): (?String, ?Int64) {
         let parts = eventId.split("_")
-        if (parts.size != 2) {
-            @JoyLogDebug("[MCP] invalid eventId format: ${eventId}")
-            return (None, None)
-        }
-        let streamId = parts[0]
-        let indexStr = parts[1]
-        let parsedIndex = Int64.tryParse(indexStr)
-        if (let Some(index) <- parsedIndex) {
-            if (index >= 0) {
-                (Some(streamId), Some(index))
-            } else {
-                @JoyLogDebug("[MCP] invalid eventId index: ${indexStr}")
-                (None, None)
+        if (parts.size == 1) {
+            // 旧版纯数字 ID 表示从流起点回放；非数字或负数视为非法
+            let legacy = Int64.tryParse(parts[0]) ?? -1
+            if (legacy >= 0) {
+                return (None, Some(-1))
             }
-        } else {
-            @JoyLogDebug("[MCP] invalid eventId index: ${indexStr}")
-            (None, None)
+        } else if (parts.size == 2) {
+            if (let Some(index) <- Int64.tryParse(parts[1])) {
+                if (index >= 0) {
+                    return (Some(parts[0]), Some(index))
+                }
+            }
         }
+        @JoyLogDebug("[MCP] invalid eventId format: ${eventId}")
+        (None, None)
     }
 
     /**
@@ -346,9 +338,12 @@ class DefaultMcpServerSession <: McpServerSession & McpRequestHandler & McpRespo
         if (let Some(eventStore) <- _eventStore) {
             let streamId = "default" // TODO: support multiple streams per session
 
-            // Parse event ID to get last index
+            // 非法事件 ID 不回放历史事件，避免断线重连时重复投递全部事件
             let (_, lastIndex) = parseEventId(lastEventId)
-            let index = lastIndex ?? -1
+            let index = match (lastIndex) {
+                case Some(i) => i
+                case None => return ArrayList<(String, ByteBuffer)>()
+            }
             var events = ArrayList<(String, ByteBuffer)>()
 
             let iterator = eventStore.after(_sessionId, streamId, index)
@@ -364,7 +359,11 @@ class DefaultMcpServerSession <: McpServerSession & McpRequestHandler & McpRespo
         // Fallback to in-memory storage
         let events = ArrayList<(String, ByteBuffer)>()
         let (_, lastIndex) = parseEventId(lastEventId)
-        let id = lastIndex ?? -1
+        // 非法事件 ID 不回放历史事件
+        let id = match (lastIndex) {
+            case Some(i) => i
+            case None => return events
+        }
         synchronized(_eventLock) {
             var i = 0
             while (i < _events.size) {

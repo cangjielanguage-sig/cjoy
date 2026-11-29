@@ -49,13 +49,10 @@ class EventSubscriberGroup {
     }
 
     func forEach(fn: (subcriber: EventSubscriber) -> Bool): Unit {
-        let subscribers = synchronized(_mutex) {
-            _items |> map {it => it.subcriber} |> collectArrayList
-        }
-        for (it in subscribers) {
+        for (it in items()) {
             // 单个订阅者抛出异常不应中断其余订阅者的处理
             let abort = try {
-                fn(it)
+                fn(it.subcriber)
             } catch (e: Exception) {
                 @JoyLogWarn("[EventBus] subscriber handle event failed, message=${e.message}")
                 false
@@ -63,6 +60,19 @@ class EventSubscriberGroup {
             if (abort) {
                 return
             }
+        }
+    }
+
+    /**
+     * 获取订阅者快照（按优先级从高到低）
+     *
+     * 返回副本，调用方遍历时不受并发增删影响
+     *
+     * @return 订阅者列表
+     */
+    func items(): ArrayList<EventSubscriberItem> {
+        synchronized(_mutex) {
+            _items |> map {it => it} |> collectArrayList
         }
     }
 }

@@ -113,8 +113,23 @@ class Bean8 {
     let v4: ?String
 }
 
+// -------- @Value 属性为拼接表达式时不能丢失 token
+@Component
+class Bean9 {
+    @Value["a" + "b"]
+    let v5: String
+}
+
 @Test
 public class IocTestCaseSuit {
+    /**
+     * 测试 @Value 的拼接表达式属性 - 全部 token 参与求值，而不是只取第一个
+     */
+    @TestCase
+    public func testValueMacroKeepsConcatenatedExpression(): Unit {
+        @Expect(Bean9().v5, "ab")
+    }
+
     /**
      * 测试 IoC 容器功能 - 验证各种 IoC 容器功能，包括组件注册、依赖注入等
      */

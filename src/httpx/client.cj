@@ -154,7 +154,8 @@ public class JoyHttpClientService <: JoyHttpClient & Resource {
             if (request._headers.getFirst(JoyHttpConsts.HEADER_CONTENT_TYPE).isNone()) {
                 rb.header(JoyHttpConsts.HEADER_CONTENT_TYPE, JoyHttpConsts.MIME_APP_FORM_URL_ENCODED)
             }
-            rb.post().body(body)
+            // 方法已在 send() 中按 request._method 设置，此处不能覆盖
+            rb.body(body)
             return
         }
 

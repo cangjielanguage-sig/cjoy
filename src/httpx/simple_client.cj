@@ -91,7 +91,8 @@ public struct JoySimpleHttpClient {
     ): Option<String> {
         logHttpInfo(method, url, header, body)
         let (client, resp) = sendHttp(method, url, header, body, verify)
-        if (resp.status != HttpStatusCode.STATUS_OK) {
+        // 2xx 状态码（含 201/202/204）均视为成功
+        if (resp.status < 200 || resp.status >= 300) {
             let err = resp.text
             @JoyLogError("http request failed, ${method} ${url}, error:${err}")
             client.close()
@@ -167,18 +168,25 @@ public struct JoySimpleHttpClient {
             httpStream.markError(err)
         } else {
             spawn {
-                let buffer = Array<Byte>(1024 * 10, {_ => 0})
-                while (true) {
-                    let length = resp.body.read(buffer)
-                    if (length == 0) {
-                        httpStream.markEOF()
-                        break
-                    } else {
-                        httpStream.put(buffer[..length])
+                // 读取线程必须捕获异常并标记到流上，否则调用方会永久挂起且连接无法释放
+                try {
+                    let buffer = Array<Byte>(1024 * 10, {_ => 0})
+                    while (true) {
+                        let length = resp.body.read(buffer)
+                        if (length == 0) {
+                            httpStream.markEOF()
+                            break
+                        } else {
+                            httpStream.put(buffer[..length])
+                        }
                     }
+                } catch (ex: Exception) {
+                    @JoyLogError("async http read failed, ${method} ${url}, error:${ex.message}")
+                    httpStream.markError(ex.message)
+                } finally {
+                    resp.close()
+                    client.close()
                 }
-                resp.close()
-                client.close()
             }
         }
         return httpStream

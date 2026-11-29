@@ -130,7 +130,9 @@ class McpStreamableClientTransport <: McpClientTransport {
  */
 func parseSseDataLines(body: String): Array<String> {
     var messages = ArrayList<String>()
-    for (block in body.split("\n\n")) {
+    // 兼容 CRLF 行尾：先统一为 LF，再按 SSE 事件边界切分
+    let normalized = body.replace("\r\n", "\n")
+    for (block in normalized.split("\n\n")) {
         var data = StringBuilder()
         for (line in block.split("\n")) {
             if (line.startsWith("data:")) {

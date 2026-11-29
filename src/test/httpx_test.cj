@@ -48,6 +48,11 @@ private func sseHandler(ctx: JoyContext): Unit {
     }
 }
 
+@Handler[path = "/method_echo", methods = "GET,POST,PUT,DELETE,PATCH"]
+private func methodEcho(ctx: JoyContext): Unit {
+    ctx.string(ctx.method)
+}
+
 @Get[path = "/basic_auth"]
 private func basicAuth(ctx: JoyContext): Unit {
     ctx.string("basic_auth")
@@ -260,6 +265,18 @@ public class JoyHttpClientServiceTestCaseSuit {
     public func testPostForm2() {
         try (rsp = _client.send(_ctx, JoyHttpRequest.of("/httpx_handler").postform("p1", "v1"))) {
             assertReponse(rsp, "httpx_handlerv1")
+        }
+    }
+
+    /**
+     * 测试表单请求不会把原始 HTTP 方法覆盖为 POST
+     */
+    @TestCase
+    public func testFormPreservesHttpMethod() {
+        try (rsp = _client.send(_ctx,
+            JoyHttpRequest.of("/method_echo").method("PATCH").postform("p1", "v1"))) {
+            @Assert(rsp.status, 200)
+            @Assert(rsp.text, "PATCH")
         }
     }
 

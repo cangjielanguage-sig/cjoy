@@ -12,6 +12,7 @@ package cjoy.eventbus
 
 import std.collection.{ArrayList}
 import std.collection.concurrent.{ArrayBlockingQueue, ConcurrentHashMap}
+import std.sort.sort
 import std.sync.{SyncCounter, AtomicBool}
 import cjoy.context.{Context, MapContext, ServiceContainer}
 import cjoy.log.macros.*
@@ -35,6 +36,8 @@ public class LocalEventBus <: EventBus {
     private let _consumers: ArrayList<Future<Unit>> = ArrayList()
     private let _waitCounter: SyncCounter
     private let _inited: AtomicBool = AtomicBool(false)
+    // 关闭中标志：关闭后不再接受新的异步事件，保证 closeAndWait 能真正排空队列
+    private let _closing: AtomicBool = AtomicBool(false)
 
     /**
      * 创建新的 LocalEventBus
@@ -110,8 +113,16 @@ public class LocalEventBus <: EventBus {
     }
 
     public func fireEventAsync(_: Context, evts: Array<Event>): Unit {
+        // 关闭过程中入队的事件不会被排空，直接拒绝，避免事件静默丢失
+        if (_closing.load()) {
+            throw EventBusException("event bus is closing, async event is rejected")
+        }
         initConsumers()
         for (e in evts) {
+            // 关闭与入队之间仍有竞态：入队失败时同样视为被拒绝
+            if (_closing.load()) {
+                throw EventBusException("event bus is closing, async event is rejected")
+            }
             _queue.add(e)
         }
     }
@@ -128,31 +139,55 @@ public class LocalEventBus <: EventBus {
     }
 
     private func fireEventWildcard(ctx: Context, name: String, evt: Event): Unit {
-        // 后续考虑优化性能
+        // 先收集所有命中的订阅者，再按优先级做全局排序：
+        // 优先级只在单个 pattern 组内排序是不够的，跨组的顺序同样是调用方可见的语义
+        let matched = ArrayList<EventSubscriberItem>()
         let iter = _subcribers.iterator()
         while (let Some((pattern, sg)) <- iter.next()) {
             if (pattern == name || matchNode(pattern, name)) {
-                sg.forEach() {
-                    subcriber: EventSubscriber =>
-                    subcriber.handle(ctx, evt)
-                    evt.isAborted
-                }
-                if (evt.isAborted) {
-                    return
-                }
+                matched.add(all: sg.items())
+            }
+        }
+        if (matched.isEmpty()) {
+            return
+        }
+        sort(matched, by: {a, b => b.priority.compare(a.priority)}, stable: true)
+        for (item in matched) {
+            try {
+                item.subcriber.handle(ctx, evt)
+            } catch (e: Exception) {
+                @JoyLogWarn("[EventBus] subscriber handle event failed, message=${e.message}")
+            }
+            // 高优先级订阅者可以终止事件传递
+            if (evt.isAborted) {
+                return
             }
         }
     }
 
     /**
      * 关闭事件总线并等待所有异步事件完成
-     * 取消所有消费者线程并等待它们完成
+     *
+     * 先排空队列中已入队的事件，再取消消费者线程，避免已接受的异步事件被丢弃
      */
     public func closeAndWait(): Unit {
-        for (f in _consumers) {
-            f.cancel()
+        // 停止接受新事件，随后由当前线程排空剩余事件
+        _closing.store(true)
+        drainQueue()
+        // 消费者线程只在 initConsumers 之后存在，未启动时无需等待
+        if (_inited.load()) {
+            for (f in _consumers) {
+                f.cancel()
+            }
+            _waitCounter.waitUntilZero()
         }
-        _waitCounter.waitUntilZero()
+    }
+
+    // 排空队列中剩余事件：消费者线程可能并发取走事件，因此以队列为空为准而不是计数
+    private func drainQueue(): Unit {
+        while (let Some(evt) <- _queue.tryRemove()) {
+            fireEventSafely(evt)
+        }
     }
 }
 

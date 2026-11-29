@@ -108,13 +108,20 @@ public class ConfigManager <: Config {
     private let data = ArrayList<ConfigData>()
 
     init() {
-        // 加载环境变量，环境变量优先级最高
-        let envVars = getVariables()
-        for ((key, value) in envVars) {
-            envData.add(key, value)
-        }
+        // 加载环境变量，环境变量优先级最高；同时保存归一化 key，使 camelCase 环境变量可被 kebabCase 查询命中
+        loadEnvVariables()
         // 第一个为合并所有配置源的配置集
         data.add(ConfigData(HashMap<String, Any>(), Int64.Max))
+    }
+
+    private func loadEnvVariables(): Unit {
+        for ((key, value) in getVariables()) {
+            envData.add(key, value)
+            let normalized = convertKey(key)
+            if (normalized != key) {
+                envData.addIfAbsent(normalized, value)
+            }
+        }
     }
 
     /**
@@ -125,15 +132,17 @@ public class ConfigManager <: Config {
      */
     public func reset(): Unit {
         envData.clear()
-        for ((key, value) in getVariables()) {
-            envData.add(key, value)
-        }
+        loadEnvVariables()
         data.clear()
         data.add(ConfigData(HashMap<String, Any>(), Int64.Max))
     }
 
+    private func getEnvValue(key: String): ?String {
+        envData.get(key) ?? envData.get(convertKey(key))
+    }
+
     public func hashKey(key: String): Bool {
-        if (envData.contains(key)) {
+        if (getEnvValue(key).isSome()) {
             return true
         }
 
@@ -163,7 +172,7 @@ public class ConfigManager <: Config {
     }
 
     private func getValueInner(key: String): ?String {
-        let v = envData.get(key)
+        let v = getEnvValue(key)
         match (v) {
             case Some(x) => x
             case _ =>
@@ -179,9 +188,10 @@ public class ConfigManager <: Config {
     }
 
     public func bind<T>(key: String): ?T where T <: JoyBindable<T> {
-        let v = envData.get(key)
+        let v = getEnvValue(key)
         match (v) {
-            case Some(x) => T.bind(envData, key, None, None)
+            // 环境变量可能以原始 key 或归一化 key 存储，分别尝试绑定
+            case Some(x) => T.bind(envData, key, None, None) ?? T.bind(envData, convertKey(key), None, None)
             case _ => bindInner<T>(key)
         }
     }

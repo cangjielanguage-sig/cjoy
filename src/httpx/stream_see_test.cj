@@ -108,6 +108,22 @@ class CloseTrackingStream <: InputStream & Resource {
 }
 
 /**
+ * 读取时抛出异常的响应体，用于验证读取错误不会被当作正常结束
+ */
+class FailingBodyStream <: InputStream & Resource {
+    public func read(_: Array<Byte>): Int64 {
+        throw Exception("read failed")
+    }
+
+    public func isClosed(): Bool {
+        false
+    }
+
+    public func close(): Unit {
+    }
+}
+
+/**
  * 有限长度响应体，用于验证非流式响应关闭时会读取到末尾而不直接关闭连接
  */
 class FiniteBodyStream <: InputStream & Resource {
@@ -228,6 +244,32 @@ public class HttpStreamRegressionTestCaseSuit {
     }
 
     /**
+     * 测试无法识别的字段行和裸行被忽略，不影响后续事件解析
+     */
+    @TestCase
+    public func testUnknownLinesIgnored() {
+        let sse = sseStream("event: ping\ncustom:value\nbare line\ndata:real\n\n")
+        let event = sse.next().getOrThrow()
+        @Assert(event.data, "real")
+        @Assert(event.event, "ping")
+        @Assert(sse.next().isNone())
+    }
+
+    /**
+     * 测试带 charset 参数的事件流内容类型被正确识别（忽略大小写）
+     */
+    @TestCase
+    public func testEventStreamContentTypeWithCharset() {
+        let rsp = HttpResponseBuilder().status(200)
+            .header("content-type", "text/event-stream; charset=utf-8")
+            .body("data:hello\n\n").build()
+        let wrapped = JoyHttpResponse(rsp)
+        let event = wrapped.eventStream.next().getOrThrow()
+        @Assert(event.data, "hello")
+        wrapped.close()
+    }
+
+    /**
      * 测试关闭响应流会释放底层响应体与连接
      */
     @TestCase
@@ -265,6 +307,22 @@ public class HttpStreamRegressionTestCaseSuit {
         @Assert(wrapped.isClosed())
         // 非流式响应只排空响应体，不关闭底层 body（连接归还连接池）
         @Assert(!body.isClosed())
+    }
+
+    /**
+     * 测试读取响应体出错时向调用方抛出异常，而不是静默截断当作正常结束
+     */
+    @TestCase
+    public func testStreamReadErrorPropagates() {
+        let rsp = HttpResponseBuilder().status(200).body(FailingBodyStream()).build()
+        let stream = rsp.stream
+        var threw = false
+        try {
+            let _ = stream.next()
+        } catch (_: Exception) {
+            threw = true
+        }
+        @Assert(threw)
     }
 
     /**

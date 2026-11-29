@@ -120,6 +120,9 @@ open class ComponentClassInfo {
                 public prop beanType: String {
                     get() { $_beanType }
                 }
+                public prop beanName: String {
+                    get() { $_beanName }
+                }
                 public prop beanScope: BeanScope {
                     get() { $_beanScope }
                 }

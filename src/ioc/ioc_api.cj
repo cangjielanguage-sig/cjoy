@@ -139,6 +139,18 @@ public interface BeanFactory {
     prop beanType: String
 
     /**
+     * Bean 名称。
+     *
+     * 默认与类型名称相同，实现类可覆盖为 @Component[name = "..."] 指定的名称。
+     * 该属性不创建 Bean 实例，供按名称查找时先筛选工厂。
+     */
+    prop beanName: String {
+        get() {
+            beanType
+        }
+    }
+
+    /**
      * Bean 作用域（单例或原型）。
      */
     prop beanScope: BeanScope

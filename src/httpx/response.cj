@@ -124,7 +124,9 @@ public class JoyHttpResponse <: Resource {
             if (let Some(ss) <- _sseStream) {
                 return ss
             } else {
-                if (contentType != JoyHttpConsts.MIME_TEXT_EVENT_STREAM) {
+                // 内容类型可能带 charset 等参数，只比较分号前的媒体类型并忽略大小写
+                let mediaType = contentType.split(";")[0].toAsciiLower()
+                if (mediaType != JoyHttpConsts.MIME_TEXT_EVENT_STREAM) {
                     throw IllegalArgumentException("the response is not event stream")
                 }
                 _streaming = true
@@ -191,19 +193,18 @@ extend HttpResponse {
             } else {
                 spawn {
                     let buffer = Array<Byte>(1024 * 10, {_ => 0})
-                    while (true) {
-                        let length = try {
-                            this.body.read(buffer)
-                        } catch (_: Exception) {
-                            // 连接被关闭时读取会抛异常，结束读取线程
-                            0
-                        }
-                        if (length == 0) {
-                            httpStream.markEOF()
-                            break
-                        } else {
+                    try {
+                        while (true) {
+                            let length = this.body.read(buffer)
+                            if (length == 0) {
+                                httpStream.markEOF()
+                                break
+                            }
                             httpStream.put(buffer[..length])
                         }
+                    } catch (e: Exception) {
+                        // 读取异常必须向上游传播：若当作正常结束处理，调用方会收到被静默截断的数据
+                        httpStream.markError(e.message)
                     }
                 }
             }
