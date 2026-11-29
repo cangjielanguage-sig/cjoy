@@ -3,6 +3,7 @@
 ## 基础能力
 - [simple](src/simple/main.cj)：基本的API使用
 - [logger](src/logger/main.cj)：日志输出
+- [custom logger](src/customlogger/main.cj)：自定义Logger，注册到JoyLoggerFactory
 - [rest](src/rest/main.cj): Restful风格
 - [macros](src/macros/main.cj): 使用宏实现Handler注册与参数展开
 - [rest IoC](src/restioc/main.cj): Restful风格 + IoC
