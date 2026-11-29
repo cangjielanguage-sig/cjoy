@@ -11,6 +11,7 @@
 package cjoy.jwt
 
 import std.time.DateTime
+import stdx.crypto.keys.RSAPublicKey
 import cjoy.json.JsonTool
 import cjoy.utils.{rawBase64URLEncode, rawBase64URLDecode}
 
@@ -124,6 +125,9 @@ public class Jwt {
 
         let cfg = _parseConfig.getOrThrow()
         validateMethod(cfg)
+        // 密钥类型决定允许的算法族，未配置 validMethods 时也必须阻止算法混淆
+        // （例如把 RS256 公钥当作 HMAC 密钥重新签名，利用 header 中 alg:HS256 绕过校验）
+        validateKeyType(key)
 
         let sig = decodeSegemnt(_signature)
         _method.getOrThrow({=> JwtException("token is unverifiable, signing method is unspecified")})
@@ -164,6 +168,39 @@ public class Jwt {
     }
 
     /**
+     * 校验令牌声明的算法是否与传入密钥类型匹配，防止算法混淆攻击
+     *
+     * @param key 验签密钥
+     * @throws JwtException 当算法族与密钥类型不匹配时抛出
+     */
+    private func validateKeyType(key: Any): Unit {
+        let alg = _method?.alg ?? ""
+        if (key is Array<Byte>) {
+            if (!alg.startsWith("HS")) {
+                throw JwtException("token signature is invalid, signing method ${alg} does not match the key type")
+            }
+        } else if (key is RSAPublicKey) {
+            if (!alg.startsWith("RS") && !alg.startsWith("PS")) {
+                throw JwtException("token signature is invalid, signing method ${alg} does not match the key type")
+            }
+        }
+        // 其它密钥类型交由具体 SigningMethod.verify 按自身规则校验
+    }
+
+    /**
+     * 校验数值日期类型声明：声明存在但类型不是 NumericDate 时必须拒绝，
+     * 避免字符串等类型的 exp/nbf/iat 被静默忽略而绕过时间校验
+     *
+     * @param key 声明名称
+     * @throws JwtException 当声明存在但不是合法数值日期时抛出
+     */
+    private func validateNumericClaim(key: String): Unit {
+        if (_claims.get(key).isSome() && _claims.toNumberDate(key).isNone()) {
+            throw JwtException("token claim '${key}' must be a NumericDate")
+        }
+    }
+
+    /**
      *
      *  The "exp" (expiration time) claim identifies the expiration time on
      *  or after which the JWT MUST NOT be accepted for processing.  The
@@ -172,6 +209,7 @@ public class Jwt {
      * @throws JwtException if validate failed
      */
     private func validateExpirationTime(cfg: ParserConfig, now: DateTime): Unit {
+        validateNumericClaim("exp")
         if (let Some(v) <- _claims.getExpirationTime()) {
             if ((v.value + cfg.leeway) <= now) {
                 throw JwtException("token is expired")
@@ -196,6 +234,7 @@ public class Jwt {
      * @throws JwtException if validate failed
      */
     private func validateNotBefore(cfg: ParserConfig, now: DateTime): Unit {
+        validateNumericClaim("nbf")
         if (let Some(v) <- _claims.getNotBefore()) {
             if ((v.value - cfg.leeway) > now) {
                 throw JwtException("token is not valid yet")
@@ -217,6 +256,7 @@ public class Jwt {
      * @throws JwtException if validate failed
      */
     private func validateIssuedAt(cfg: ParserConfig, now: DateTime): Unit {
+        validateNumericClaim("iat")
         if (let Some(v) <- _claims.getIssuedAt()) {
             if ((v.value - cfg.leeway) > now) {
                 throw JwtException("token used before issued")

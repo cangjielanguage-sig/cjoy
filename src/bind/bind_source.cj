@@ -13,7 +13,7 @@ package cjoy.bind
 import std.collection.{Map, HashMap, ArrayList}
 import stdx.encoding.url.Form
 import stdx.net.http.HttpHeaders
-import cjoy.utils.snakeCase
+import cjoy.utils.kebabCase
 import cjoy.log.macros.*
 
 /**
@@ -39,7 +39,7 @@ public class MapContainer <: JoyBindSource & ToString {
         var v = data.get(name)
         if (v.isNone()) {
             // 配置键会被统一转换为连字符形式，绑定字段名仍为 camelCase
-            v = data.get(snakeCase(name))
+            v = data.get(kebabCase(name))
         }
         getValue<Any, T>(v, name)
     }
@@ -54,7 +54,7 @@ public class MapContainer <: JoyBindSource & ToString {
         let res = ArrayList<T>()
         var value = data.get(name)
         if (value.isNone()) {
-            value = data.get(snakeCase(name))
+            value = data.get(kebabCase(name))
         }
         if (let Some(val) <- value) {
             match (val) {

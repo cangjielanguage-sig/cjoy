@@ -118,6 +118,22 @@ func testEnumIntConstraint(@EnumInt[values = [2, 4, 6]] number: Int): Unit {
 }
 
 @Validated
+func testEnumIntFloatConstraint(@EnumInt[values = [2, 4, 6]] number: Float64): Unit {
+}
+
+@Valid
+@Json
+public struct NestedStringCollectionData {
+    @NotEmpty
+    @NestedValid
+    var arr: Array<String> = []
+}
+
+@Validated
+func testNestedStringCollection(@NestedValid data: NestedStringCollectionData): Unit {
+}
+
+@Validated
 func testEqualFieldConstraint(@EqualField[field = "password"] confirmPassword: String, password: String): Unit {
 }
 
@@ -495,6 +511,37 @@ public class ValidateTestCaseSuit {
     }
 
     /**
+     * 测试 EnumInt 约束对浮点类型同样生效（2.0 应等价于 2）
+     */
+    @TestCase
+    public func testEnumIntFloatConstraint() {
+        testEnumIntFloatConstraint(2.0)
+        testEnumIntFloatConstraint(6.0)
+        try {
+            testEnumIntFloatConstraint(3.0)
+            @Fail("shoud throw a validate exception")
+        } catch (ex: JoyValidationException) {
+            @Assert(ex.message.startsWith("this constraint of value is ["), true)
+        }
+        try {
+            testEnumIntFloatConstraint(2.5)
+            @Fail("shoud throw a validate exception")
+        } catch (ex: JoyValidationException) {
+            @Assert(ex.message.startsWith("this constraint of value is ["), true)
+        }
+    }
+
+    /**
+     * 测试嵌套集合校验时，集合级约束（NotEmpty）不会被错误应用到元素上。
+     * 旧实现会把 NotEmptyConstraint 传给每个 String 元素，导致含空字符串的数组误报。
+     */
+    @TestCase
+    public func testNestedCollectionConstraintsNotLeaked() {
+        let data = NestedStringCollectionData(arr: ["ok", "", "also ok"])
+        testNestedStringCollection(data)
+    }
+
+    /**
      * 测试 EqualField 约束 - 验证字段相等时通过验证
      */
     @TestCase
@@ -520,6 +567,7 @@ public class ValidateTestCaseSuit {
             @Fail("shoud throw a validate exception")
         } catch (ex: JoyValidationException) {
             @Assert(ex.message.startsWith("两次输入的密码不一致"), true)
+            @Assert(ex.field == "confirmPassword", true)
         }
     }
 

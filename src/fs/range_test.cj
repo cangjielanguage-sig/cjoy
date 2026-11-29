@@ -18,13 +18,28 @@ class RangeTest {
 }
 
 @Test
+public class JoyHttpEtagTestCaseSuit {
+    /**
+     * 测试弱 ETag 比较 - trimStart 按字符集裁剪会把 "WW/" 误判为弱前缀
+     */
+    @TestCase
+    public func testWeakMatchOnlyStripsExactWeakPrefix() {
+        @Assert(JoyHttpEtag.weakMatch("W/\"x\"", "\"x\""), true)
+        @Assert(JoyHttpEtag.weakMatch("\"x\"", "W/\"x\""), true)
+        @Assert(JoyHttpEtag.weakMatch("\"x\"", "\"y\""), false)
+        @Assert(JoyHttpEtag.weakMatch("WW/\"x\"", "W/\"x\""), false)
+        @Assert(JoyHttpEtag.weakMatch("/W/\"x\"", "\"x\""), false)
+    }
+}
+
+@Test
 public class RangeTestCaseSuit {
     /**
      * 测试解析无效的 HTTP 范围请求 - 验证无效的范围字符串会抛出 IllegalArgumentException
      */
     @TestCase
     public func testParseRangeInvalidCases() {
-        // Test cases that should throw IllegalArgumentException or return empty
+        // 格式非法、应抛出 IllegalArgumentException 的范围字符串（可满足性错误单独测试）
         let invalidCases: Array<(String, Int)> = [
             ("", 0),
             ("", 1000),
@@ -33,7 +48,7 @@ public class RangeTestCaseSuit {
             ("bytes=", 0),
             ("bytes=7", 10),
             ("bytes= 7 ", 10),
-            ("bytes=1-", 0),
+
             ("bytes=5-4", 10),
             ("bytes=0-2,5-4", 10),
             ("bytes=2-5,4-3", 10),
@@ -47,9 +62,7 @@ public class RangeTestCaseSuit {
             ("bytes=0x01-0x02", 10),
             ("bytes=         ", 10),
             ("bytes= , , ,   ", 10),
-            ("bytes=-0", 10),
-            ("bytes=10-", 10),
-            ("bytes=0-", 0)
+            ("bytes=-0", 10)
         ]
 
         for ((s, length) in invalidCases) {
@@ -61,6 +74,27 @@ public class RangeTestCaseSuit {
             }
             if (!result) {
                 @Fail("parseRange(${s}) should throw IllegalArgumentException")
+            }
+        }
+    }
+
+    /**
+     * 测试所有范围均越界时抛出专用的不可满足异常（用于返回 416）
+     */
+    @TestCase
+    public func testUnsatisfiableRangeThrowsNotSatisfiable() {
+        for (s in ["bytes=10-", "bytes=20-30", "bytes=10-20,30-40", "bytes=0-", "bytes=-10"]) {
+            let size = if (s == "bytes=0-" || s == "bytes=-10") { 0 } else { 10 }
+            let result = try {
+                JoyHttpRange.parse(s, size)
+                false
+            } catch (e: JoyHttpRangeNotSatisfiableException) {
+                true
+            } catch (_: IllegalArgumentException) {
+                false
+            }
+            if (!result) {
+                @Fail("parseRange(${s}) should throw JoyHttpRangeNotSatisfiableException")
             }
         }
     }

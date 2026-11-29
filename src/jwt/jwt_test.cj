@@ -11,6 +11,8 @@
 package cjoy.jwt
 
 import std.time.DateTime
+import std.fs.{File, OpenMode}
+import std.io.readToEnd
 import stdx.crypto.keys.{RSAPrivateKey, RSAPublicKey}
 
 @Test
@@ -468,6 +470,88 @@ public class JwtTestCaseSuit {
         let token = jwt.signWith(priv)
         let jwt2 = Jwt.parse(token).verifyWith(pub)
         assertJwt(jwt2)
+    }
+
+    /**
+     * 测试 PS* 使用盐长度等于哈希长度的签名 - 必须与 openssl 互操作（RFC 8017 / JWA）
+     */
+    @TestCase
+    public func testPssSaltMatchesHashLength() {
+        let cases = ["PS256", "PS384", "PS512"]
+        for (alg in cases) {
+            let priv = RSAPrivateKey(2048)
+            let pub = RSAPublicKey(priv)
+            let jwt = createJwt(alg)
+            let token = jwt.signWith(priv)
+            let jwt2 = Jwt.parse(token).verifyWith(pub)
+            assertJwt(jwt2)
+        }
+    }
+
+    /**
+     * 测试算法混淆攻击被拒绝 - 不得用 RS256 公钥字节作为 HS256 密钥验证伪造令牌
+     */
+    @TestCase
+    public func testAlgorithmConfusionRejected() {
+        let priv = RSAPrivateKey(2048)
+        let pub = RSAPublicKey(priv)
+        let jwt = createJwt("RS256")
+        let token = jwt.signWith(priv)
+
+        // 伪造 header 的 alg 为 HS256，并用公钥 PEM 内容作为 HMAC 密钥重新签名
+        let pem = File("./testdata/rsa_public.pem", OpenMode.Read)
+        let pubPemBytes = readToEnd(pem).toArray()
+        pem.close()
+        let forged = Jwt.create()
+        forged.alg("HS256")
+        forged.copyClaims(jwt)
+        let forgedToken = forged.signWith(pubPemBytes)
+
+        try {
+            Jwt.parse(forgedToken).verifyWith(pub)
+            @Fail("should reject HS256 token when verifying with an RSA public key")
+        } catch (ex: JwtException) {
+            @Assert(ex.message.contains("does not match the key type"))
+        }
+
+        // 合法 RS256 令牌仍可正常验证；token 变量用于确认原令牌可验签
+        Jwt.parse(token).verifyWith(pub)
+    }
+
+    /**
+     * 测试算法混淆攻击被拒绝 - 不得用 HMAC 密钥验证 RS256 令牌
+     */
+    @TestCase
+    public func testAlgorithmConfusionRejectedReverse() {
+        let key = "abcd".toArray()
+        let priv = RSAPrivateKey(2048)
+        let jwt = createJwt("RS256")
+        let token = jwt.signWith(priv)
+
+        try {
+            Jwt.parse(token).verifyWith(key)
+            @Fail("should reject RS256 token when verifying with an HMAC key")
+        } catch (ex: JwtException) {
+            @Assert(ex.message.contains("does not match the key type"))
+        }
+    }
+
+    /**
+     * 测试字符串类型的日期声明被拒绝 - 不得将非 NumericDate 的 exp 静默忽略而绕过时间校验
+     */
+    @TestCase
+    public func testStringTypedDateClaimRejected() {
+        let key = "abcd".toArray()
+        let jwt = Jwt.create()
+        jwt.alg("HS256")
+        jwt.claims.claim("exp", ["9999999999"]).issuer("cjoy").audience("aud")
+        let token = jwt.signWith(key)
+        try {
+            Jwt.parse(token).verifyWith(key)
+            @Fail("should reject string-typed exp claim")
+        } catch (ex: JwtException) {
+            @Assert(ex.message.contains("must be a NumericDate"))
+        }
     }
 
     /**

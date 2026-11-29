@@ -58,7 +58,8 @@ public class JoyMultiPart {
      */
     public prop contentType: String {
         get() {
-            _headers.getFirst("Content-Type").getOrThrow()
+            // 普通表单字段没有 Content-Type 头，返回空字符串而不是抛出异常
+            _headers.getFirst("Content-Type") ?? ""
         }
     }
 

@@ -24,8 +24,7 @@ class FuncInfo {
     func addFuncBody(): Unit {
         let exprs = ArrayList<Tokens>()
         for (fp in decl.funcParams) {
-            let name = fp.identifier.value
-            let fieldInfo = FieldInfoCache.findByName(name)
+            let fieldInfo = FieldInfoCache.findByKey(true, fp.identifier.value)
             if (let Some(fi) <- fieldInfo) {
                 // println("===========${fi.name()} begin=============")
                 let code = fi.genValidateTokens()

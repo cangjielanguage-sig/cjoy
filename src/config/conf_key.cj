@@ -12,7 +12,7 @@ package cjoy.config
 
 import std.collection.{Map, List, HashMap, ArrayList}
 import std.convert.Parsable
-import cjoy.utils.snakeCase
+import cjoy.utils.kebabCase
 import cjoy.log.macros.*
 
 /**
@@ -39,12 +39,12 @@ public class ConfigKey <: ToString {
 }
 
 func convertKey(key: String): String {
-    snakeCase(key)
+    kebabCase(key)
 }
 
 /**
- * 将配置映射中的所有键递归转换为 snake_case 格式
- * 这将把 camelCase 键转换为 snake_case（例如，"userName" -> "user_name"）
+ * 将配置映射中的所有键递归转换为连字符分隔的小写格式（kebab-case）
+ * 这将把 camelCase 键转换为 kebab-case（例如，"userName" -> "user-name"）
  *
  * @param data: 要转换键的配置映射
  */

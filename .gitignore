@@ -19,7 +19,6 @@ cjcov_logs/
 log.txt
 cjpm.lock
 examples/cjpm.lock
-.claude/commands
-.claude/skills
-.opencode/commands
-.opencode/skills
+.claude
+.opencode
+.omo

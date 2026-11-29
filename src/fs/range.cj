@@ -62,7 +62,8 @@ class JoyHttpRange {
      * @param str 要解析的 Range 头字符串
      * @param size 内容的总大小
      * @return 解析后的 HTTP 范围列表
-     * @throws IllegalArgumentException 如果范围字符串无效
+     * @throws IllegalArgumentException 如果范围字符串格式非法
+     * @throws JoyHttpRangeNotSatisfiableException 如果所有范围均无法满足
      */
     public static func parse(str: String, size: Int): JoyHttpRangs {
         if (str.isEmpty() || !str.startsWith(PREFIX)) {
@@ -100,7 +101,7 @@ class JoyHttpRange {
 
         if (res.isEmpty()) {
             if (noOverlap) {
-                throw IllegalArgumentException("invalid range: failed to overlap")
+                throw JoyHttpRangeNotSatisfiableException()
             } else {
                 throw IllegalArgumentException("invalid range: ${str}")
             }
@@ -129,7 +130,8 @@ class JoyHttpRange {
             i = size
         }
         if (i == 0) {
-            throw IllegalArgumentException("invalid http range, ${str}")
+            // 内容为空时任何后缀范围都无法满足（RFC 7233 要求 416）
+            throw JoyHttpRangeNotSatisfiableException()
         }
         JoyHttpRange(start: size - i, length: i)
     }
@@ -141,14 +143,15 @@ class JoyHttpRange {
      * @param end 结束位置字符串（已去除空白，可为空）
      * @param size 内容的总大小
      * @param str 原始 Range 头，用于构造异常信息
-     * @return 解析后的 HTTP 范围；起始位置越界时返回 None
+     * @return 解析后的 HTTP 范围；起始位置超出内容长度时返回 None
      */
     private static func parseSingleRange(start: String, end: String, size: Int, str: String): Option<JoyHttpRange> {
         var istart = Int.parse(start, radix: 10)
         if (istart < 0) {
             throw IllegalArgumentException("invalid http range, ${str}")
         }
-        if (istart > size) {
+        // first-byte-pos 大于等于内容长度时该范围无法满足
+        if (istart >= size) {
             return None
         }
 
@@ -169,6 +172,15 @@ class JoyHttpRange {
             throw IllegalArgumentException("invalid http range, ${str}")
         }
         Some(JoyHttpRange(start: istart, length: ilen))
+    }
+}
+
+/**
+ * 表示 Range 请求的所有范围均无法满足（RFC 7233 要求返回 416）
+ */
+public class JoyHttpRangeNotSatisfiableException <: Exception {
+    public init() {
+        super("invalid range: failed to overlap")
     }
 }
 

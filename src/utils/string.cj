@@ -77,12 +77,14 @@ protected func unhex(c: Byte): Byte {
 }
 
 /**
- * 将 CamelCase 字符串转换为 snake_case 字符串
+ * 将 CamelCase 字符串转换为连字符分隔的小写字符串（kebab-case）
+ *
+ * 大写字母前插入连字符并转为小写，用作配置键的规范化格式
  *
  * @param str CamelCase 格式的输入字符串
- * @return snake_case 格式的字符串
+ * @return 连字符分隔的小写字符串（kebab-case）
  */
-protected func snakeCase(str: String): String {
+protected func kebabCase(str: String): String {
     let arr = str.toRuneArray()
     let builder = StringBuilder()
     var upper = false

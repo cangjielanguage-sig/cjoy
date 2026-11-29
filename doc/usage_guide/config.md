@@ -489,7 +489,7 @@ let dbConfig = config.bind<DatabaseConfig>("database")
 
 1. **优先级顺序**：环境变量 > 命令行参数 > JSON 文件 > Properties 文件 > 自定义加载器
 
-2. **名称转换**：配置名自动转换为 snake_case，如 `JoyServerAddress` 转换为 `joy_server_address`
+2. **名称转换**：配置名自动转换为 kebab-case，如 `JoyServerAddress` 转换为 `joy-server-address`
 
 3. **循环引用**：不支持配置项之间的循环引用，会抛出 `ConfigException`
 

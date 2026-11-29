@@ -55,6 +55,18 @@ open class FieldInfo {
         identifier.value
     }
 
+    /**
+     * 缓存匹配键：字段所在上下文（函数参数 / 类字段）+ 字段名，
+     * 防止同名局部变量与类字段互相污染缓存。
+     */
+    func key(): String {
+        if (inFunc) {
+            "F#" + identifier.value
+        } else {
+            "C#" + identifier.value
+        }
+    }
+
     func typeName(): String {
         declaredTypeName
     }
@@ -212,8 +224,9 @@ class FieldInfoCache {
     }
 
     static func addCache(identifier: Token, inFunc: Bool, constraint: Tokens, `when`: String, typeName!: String = ""): Unit {
+        let key = if (inFunc) { "F#" + identifier.value } else { "C#" + identifier.value }
         for (fd in PARAMS) {
-            if (fd.name() == identifier.value) {
+            if (fd.key() == key) {
                 fd.constraints.add((constraint, `when`))
                 if (typeName != "") {
                     // 缓存项可能由 @NestedValid 先创建，这里补充字段的声明类型
@@ -229,8 +242,9 @@ class FieldInfoCache {
     }
 
     static func setNestedValid(identifier: Token, inFunc: Bool, typeName!: String = ""): Unit {
+        let key = if (inFunc) { "F#" + identifier.value } else { "C#" + identifier.value }
         for (fd in PARAMS) {
-            if (fd.name() == identifier.value) {
+            if (fd.key() == key) {
                 fd.nestedValid = true
                 if (typeName != "") {
                     fd.declaredTypeName = typeName
@@ -244,8 +258,16 @@ class FieldInfoCache {
         addCache(info)
     }
 
-    static func findByName(name: String): ?FieldInfo {
-        PARAMS |> filter {it: FieldInfo => it.name() == name} |> first
+    /**
+     * 按字段所在上下文与字段名精确查找缓存项。
+     *
+     * @param inFunc 是否为函数参数
+     * @param name 字段名
+     * @return 匹配的 FieldInfo，不存在时返回 None
+     */
+    static func findByKey(inFunc: Bool, name: String): ?FieldInfo {
+        let key = if (inFunc) { "F#" + name } else { "C#" + name }
+        PARAMS |> filter {it: FieldInfo => it.key() == key} |> first
     }
 }
 
@@ -493,11 +515,13 @@ class EqualFieldConstraintGenerator <: ConstraintGenerator {
 
     protected func toConstraint(): Tokens {
         let tf = Token(TokenKind.IDENTIFIER, targetField)
+        // 使用被标注字段（field）作为错误字段名，保证异常定位到实际违反约束的字段
+        let fieldName = Token(TokenKind.IDENTIFIER, "\"" + field.value + "\"")
 
         quote(
             if($field != $tf) {
                 let constraint = EqualFieldConstraint($targetField, $msg)
-                throw JoyValidationException(constraint.message, constraint.field, constraint)
+                throw JoyValidationException(constraint.message, $fieldName, constraint)
             }
         )
     }

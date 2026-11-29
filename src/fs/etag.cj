@@ -37,7 +37,16 @@ class JoyHttpEtag {
      * @return 如果 ETag 弱匹配返回 True，否则返回 False
      */
     static func weakMatch(a: String, b: String): Bool {
-        a.trimStart(PREFIX) == b.trimStart(PREFIX)
+        stripWeakPrefix(a) == stripWeakPrefix(b)
+    }
+
+    private static func stripWeakPrefix(s: String): String {
+        // trimStart 按字符集裁剪，会错误地把 "WW/\"x\"" 也当作弱 ETag
+        if (s.startsWith(PREFIX)) {
+            s[PREFIX.size..]
+        } else {
+            s
+        }
     }
 
     /**

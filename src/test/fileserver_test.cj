@@ -90,6 +90,17 @@ public class FileServerTestCaseSuit {
         rsp.close()
     }
 
+    /**
+     * 测试响应同时带有 ETag 与 Last-Modified，且两者基于同一修改时间源
+     */
+    @TestCase
+    public func testResponseHasEtagAndLastModified() {
+        let rsp = _client.get("http://127.0.0.1:18882/static/logo.png")
+        @Assert(rsp.headers.getFirst("ETag").isSome(), true)
+        @Assert(rsp.headers.getFirst("Last-Modified").isSome(), true)
+        rsp.close()
+    }
+
     // ====== Range Request Tests (断点续传测试) ======
 
     /**

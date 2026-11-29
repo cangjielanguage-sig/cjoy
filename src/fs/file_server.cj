@@ -86,19 +86,12 @@ public class JoyFileServer {
             return
         }
 
-        // 获取修改时间
-        let fileModTime = fileInfo.lastModificationTime
-        let realModTime = modTime ?? fileModTime
+        // 获取修改时间，ETag 与 Last-Modified 必须使用同一时间源
+        let realModTime = modTime ?? fileInfo.lastModificationTime
+        setLastLastModified(ctx, realModTime)
 
         // 生成ETag
-        let realETag = eTag ?? JoyHttpEtag.generate(size, fileModTime)
-
-        // 设置Last-Modified头
-        if (let Some(mt) <- modTime) {
-            setLastLastModified(ctx, mt)
-        } else {
-            setLastLastModified(ctx, fileModTime)
-        }
+        let realETag = eTag ?? JoyHttpEtag.generate(size, realModTime)
 
         // 设置ETag头
         ctx.header(JoyHttpConsts.HEADER_ETAG, realETag)
@@ -206,19 +199,23 @@ public class JoyFileServer {
             return
         }
 
-        // 解析 Range 头；解析失败且已写入 416 响应时直接返回
-        let parsed = parseRanges(ctx, rangeStr, size)
-        if (parsed.isNone()) {
+        // 解析 Range 头；解析失败且已写入错误响应时直接返回
+        var ranges: JoyHttpRangs
+        try {
+            ranges = JoyHttpRange.parse(rangeStr, size)
+        } catch (e: JoyHttpRangeNotSatisfiableException) {
+            // 所有范围均越界，按 RFC 7233 返回 416 及 Content-Range: bytes */size
+            ctx.header(JoyHttpConsts.HEADER_CONTENT_RANGE, "bytes */${size}")
+            writeError(ctx, "Requested Range Not Satisfiable", HttpStatusCode.STATUS_REQUESTED_RANGE_NOT_SATISFIABLE)
+            return
+        } catch (e: IllegalArgumentException) {
+            // 格式非法时忽略 Range，返回 200 完整文件
+            sendWholeFile(ctx, filePath, size, contentType)
             return
         }
-        var ranges = parsed.getOrThrow()
 
-        if (ranges.sumSize() > size) {
-            // 所有范围的总字节数大于文件本身，可能是攻击或异常客户端，忽略 Range 请求
-            ranges = JoyHttpRangs()
-        }
         if (ranges.isEmpty()) {
-            // 越界范围或总大小异常时按 RFC 忽略 Range，返回 200 完整文件
+            // 没有可切分的字节范围时按 RFC 忽略 Range，返回 200 完整文件
             sendWholeFile(ctx, filePath, size, contentType)
             return
         }
@@ -227,28 +224,6 @@ public class JoyFileServer {
             sendSingleRange(ctx, filePath, ranges[0], size, contentType)
         } else {
             sendMultiRange(ctx, filePath, ranges, size, contentType)
-        }
-    }
-
-    /**
-     * 解析 Range 头；越界范围按 RFC 忽略，非法格式写入 416 响应
-     *
-     * @param ctx joy 上下文
-     * @param rangeStr Range 头字符串
-     * @param size 文件大小
-     * @return 范围列表；已写入错误响应时返回 None
-     */
-    private static func parseRanges(ctx: JoyContext, rangeStr: String, size: Int64): Option<JoyHttpRangs> {
-        try {
-            return Some(JoyHttpRange.parse(rangeStr, size))
-        } catch (e: IllegalArgumentException) {
-            if (e.message.indexOf("overlap").isSome()) {
-                // 一些客户端会在所有请求中添加 Range 头限制响应大小，此时忽略范围头部
-                return Some(JoyHttpRangs())
-            }
-            ctx.header(JoyHttpConsts.HEADER_CONTENT_RANGE, "bytes */${size}")
-            writeError(ctx, "Requested Range Not Satisfiable", HttpStatusCode.STATUS_REQUESTED_RANGE_NOT_SATISFIABLE)
-            return None
         }
     }
 

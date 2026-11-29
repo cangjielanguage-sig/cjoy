@@ -151,8 +151,24 @@ func validateNumber<T>(value: T, field: String, constraints: Array<JoyConstraint
                     throw JoyValidationException(c.message, field, c)
                 }
             case c: EnumIntConstraint =>
-                if (let Some(f) <- toFn && !c.values.contains(f())) {
-                    throw JoyValidationException(c.message, field, c)
+                if (let Some(f) <- toFn) {
+                    if (!c.values.contains(f())) {
+                        throw JoyValidationException(c.message, field, c)
+                    }
+                } else {
+                    // 浮点类型按数值校验：仅当值恰好为某个枚举整数（如 2.0 等价 2）时通过
+                    let num = Float64.parse(value.toString())
+                    let truncated = Int64(num)
+                    var found = false
+                    for (v in c.values) {
+                        if (Int64(v) == truncated) {
+                            found = true
+                            break
+                        }
+                    }
+                    if (num != Float64(truncated) || !found) {
+                        throw JoyValidationException(c.message, field, c)
+                    }
                 }
             case c: EnumStrConstraint =>
                 if (!c.values.contains(value.toString())) {
@@ -272,6 +288,7 @@ extend Float64 <: JoyValidatable {
  * @throws JoyValidationException 如果验证失败
  */
 func validateCollection<T>(col: Collection<T>, field: String, nestedValid: Bool, constraints: Array<JoyConstraint>): Unit {
+    let elementConstraints = ArrayList<JoyConstraint>()
     for (condition in constraints) {
         match (condition) {
             case c: SizeConstraint =>
@@ -282,7 +299,9 @@ func validateCollection<T>(col: Collection<T>, field: String, nestedValid: Bool,
                 if (col.isEmpty()) {
                     throw JoyValidationException(c.message, field, c)
                 }
-            case _ => ()
+            // EqualFieldConstraint 需要访问对象其它字段，无法统一施加到元素上
+            case c: EqualFieldConstraint => ()
+            case _ => elementConstraints.add(condition)
         }
     }
 
@@ -290,7 +309,7 @@ func validateCollection<T>(col: Collection<T>, field: String, nestedValid: Bool,
         var idx = 0
         for (c in col) {
             match (c) {
-                case v: JoyValidatable => v.validate("${field}.${idx}", nestedValid, constraints)
+                case v: JoyValidatable => v.validate("${field}.${idx}", false, elementConstraints.toArray())
                 case _ => ()
             }
             idx++

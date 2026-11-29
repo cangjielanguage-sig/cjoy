@@ -234,6 +234,38 @@ public class DefaultOAuth2ManagerTestCaseSuit {
     }
 
     /**
+     * 测试机密客户端空密钥不得绕过认证 - 空密钥的机密客户端必须拒绝任意请求密钥
+     */
+    @TestCase
+    public func testConfidentialClientWithEmptySecretRejected() {
+        let clientStore = MemoryClientStore()
+        clientStore.add(ClientInfo(id: "1", secret: "", domain: "http://localhost", isPublic: false))
+        let manager = DefaultOAuth2Manager(clientStore: clientStore)
+        let tgr = TokenGenerateRequest(request: mock<JoyContext>(), clientId: "1", clientSecret: "any-secret")
+
+        try {
+            manager.generateAccessToken(OAuthConsts.GRANT_TYPE_CLIENT_CREDENTIALS, tgr)
+            @Fail("should reject empty secret for confidential client")
+        } catch (ex: OAuthException) {
+            @Assert(ex.errorInfo.code, OAuthErrors.INVALID_CLIENT.code)
+        }
+    }
+
+    /**
+     * 测试公开客户端空密钥可跳过校验 - 公开客户端不配置密钥时应允许无密钥请求
+     */
+    @TestCase
+    public func testPublicClientWithEmptySecretAccepted() {
+        let clientStore = MemoryClientStore()
+        clientStore.add(ClientInfo(id: "1", secret: "", domain: "http://localhost", isPublic: true))
+        let manager = DefaultOAuth2Manager(clientStore: clientStore)
+        let tgr = TokenGenerateRequest(request: mock<JoyContext>(), clientId: "1", clientSecret: "any-secret")
+
+        let token = manager.generateAuthToken(OAuthConsts.RESPONSE_TYPE_CODE, tgr)
+        @Assert(token.code != "")
+    }
+
+    /**
      * 测试自定义客户端密码验证器 - 验证器返回 true 时不应再强制比对原始 secret
      */
     @TestCase

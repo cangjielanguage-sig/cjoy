@@ -29,10 +29,10 @@ import cjoy.bind.JoyBindable
  * -env变量：
  *   - HOME, USER
  *
- * 如果密钥包含大写字母，它将被转换为下划线+小写，例如：
+ * 如果密钥包含大写字母，它将被转换为连字符+小写，例如：
  *
- * - aBc->a_bc
- * - aBC->a_bc
+ * - aBc->a-bc
+ * - aBC->a-bc
  */
 public interface Config {
     /**

@@ -22,8 +22,7 @@ class ValidClassInfo {
         this.classId = classId
         this.fields = ArrayList<FieldInfo>()
         for (vd in vars) {
-            let name = vd.identifier.value
-            this.fields.add(FieldInfoCache.findByName(name) ?? FieldInfo(vd.identifier, false))
+            this.fields.add(FieldInfoCache.findByKey(false, vd.identifier.value) ?? FieldInfo(vd.identifier, false))
         }
     }
 

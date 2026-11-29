@@ -72,10 +72,12 @@ class JoyMemoryMultiPartHandler <: JoyMultiPartHandler & Resource {
      * @throws MultiPartLimitReachedException 如果达到内存大小限制
      */
     public func onPart(part: JoyMultiPart, data: Array<Byte>): Unit {
-        _size += data.size
-        if (_size > _config.maxMemSize.value) {
-            throw MultiPartLimitReachedException("memory size limit reached, ${_size} > ${_config.maxMemSize.value}")
+        let newSize = _size + data.size
+        if (newSize > _config.maxMemSize.value) {
+            // 超限请求不得污染后续请求的统计：不累计被拒绝的数据量
+            throw MultiPartLimitReachedException("memory size limit reached, ${newSize} > ${_config.maxMemSize.value}")
         }
+        _size = newSize
 
         let key = "${part.id}"
         if (let Some(c) <- _cache.get(key)) {

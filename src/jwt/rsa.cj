@@ -105,16 +105,15 @@ private func readPermFile(path: String): String {
     ""
 }
 
-const PSS_LEN: Int32 = 16
-
 let _: Unit = SigningMethods.register("RS256", SigningMethodRsa("RS256", SHA256(), PadOption.PKCS1))
 
 let _: Unit = SigningMethods.register("RS384", SigningMethodRsa("RS384", SHA384(), PadOption.PKCS1))
 
 let _: Unit = SigningMethods.register("RS512", SigningMethodRsa("RS512", SHA512(), PadOption.PKCS1))
 
-let _: Unit = SigningMethods.register("PS256", SigningMethodRsa("PS256", SHA256(), PadOption.PSS(PSSOption(PSS_LEN))))
+// PS* 的 salt 长度必须等于哈希输出长度（RFC 8017 / JWA）：SHA-256 为 32、SHA-384 为 48、SHA-512 为 64 字节
+let _: Unit = SigningMethods.register("PS256", SigningMethodRsa("PS256", SHA256(), PadOption.PSS(PSSOption(Int32(SHA256().size)))))
 
-let _: Unit = SigningMethods.register("PS384", SigningMethodRsa("PS384", SHA384(), PadOption.PSS(PSSOption(PSS_LEN))))
+let _: Unit = SigningMethods.register("PS384", SigningMethodRsa("PS384", SHA384(), PadOption.PSS(PSSOption(Int32(SHA384().size)))))
 
-let _: Unit = SigningMethods.register("PS512", SigningMethodRsa("PS512", SHA512(), PadOption.PSS(PSSOption(PSS_LEN))))
+let _: Unit = SigningMethods.register("PS512", SigningMethodRsa("PS512", SHA512(), PadOption.PSS(PSSOption(Int32(SHA512().size)))))

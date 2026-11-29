@@ -58,6 +58,48 @@ public class MultiPartHandlerTestCaseSuit {
     }
 
     /**
+     * 测试普通字段没有 Content-Type 头时返回空串而不是抛异常
+     */
+    @TestCase
+    public func testPlainFieldContentTypeReturnsEmpty() {
+        let config = JoyMultiPartConfig()
+        let handler = JoyMemoryMultiPartHandler(config)
+        let str = "--B\r\n" +
+            "Content-Disposition: form-data; name=\"field\"\r\n\r\n" +
+            "value\r\n" +
+            "--B--\r\n"
+        let buffer = ByteBuffer()
+        buffer.write(str.toArray())
+        let parser = JoyMultiPartParser(config, handler, buffer, "B")
+        parser.parseParts()
+        for (p in parser) {
+            @Assert(p.contentType, "")
+        }
+    }
+
+    /**
+     * 测试超限被拒绝后计数器不被污染 - 后续请求仍可在限额内写入
+     */
+    @TestCase
+    public func testMemoryHandlerRejectedDataDoesNotCount() {
+        var config = JoyMultiPartConfig()
+        config.maxMemSize = JoyDataSize(10)
+        let handler = JoyMemoryMultiPartHandler(config)
+        let part1 = JoyMultiPart()
+        try {
+            handler.onPart(part1, "12345678901".toArray())
+            @Fail("should throw MultiPartLimitReachedException")
+        } catch (e: MultiPartLimitReachedException) {
+        }
+        let part2 = JoyMultiPart()
+        handler.onPart(part2, "1234567890".toArray())
+        let content = handler.getContentById(part2.id)
+        if (content.isNone()) {
+            @Fail("second part should be stored within limit")
+        }
+    }
+
+    /**
      * 测试函数式处理器 - 验证 JoyMultiPartFuncHandler 可以通过回调函数处理分块数据
      */
     @TestCase

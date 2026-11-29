@@ -114,17 +114,17 @@ public class StringTestCaseSuit {
     }
 
     /**
-     * 测试驼峰式命名转换为蛇形命名 - 验证 snakeCase 方法的转换功能
+     * 测试驼峰式命名转换为连字符小写格式 - 验证 kebabCase 方法的转换功能
      */
     @TestCase
     public func testSnakeCase() {
-        @Assert(snakeCase("HelloWorld"), "hello-world")
-        @Assert(snakeCase("helloWOrld"), "hello-world")
-        @Assert(snakeCase("HelloWorldTest"), "hello-world-test")
-        @Assert(snakeCase("HELLoWorld"), "hello-world")
-        @Assert(snakeCase("Hello"), "hello")
-        @Assert(snakeCase("aB"), "a-b")
-        @Assert(snakeCase(""), "")
+        @Assert(kebabCase("HelloWorld"), "hello-world")
+        @Assert(kebabCase("helloWOrld"), "hello-world")
+        @Assert(kebabCase("HelloWorldTest"), "hello-world-test")
+        @Assert(kebabCase("HELLoWorld"), "hello-world")
+        @Assert(kebabCase("Hello"), "hello")
+        @Assert(kebabCase("aB"), "a-b")
+        @Assert(kebabCase(""), "")
     }
 
     /**

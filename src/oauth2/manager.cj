@@ -257,7 +257,12 @@ public class DefaultOAuth2Manager <: OAuth2Manager {
                 @JoyLogError("[OAuth2] verify password failed")
                 throw OAuthException(OAuthErrors.INVALID_CLIENT)
             }
-        } else if (client.secret != "" && !constantTimeEqual(secret, client.secret)) {
+        } else if (client.isPublic) {
+            // 公开客户端没有密钥，跳过校验；安全性由 PKCE 等机制保障
+            return
+        } else if (client.secret.isEmpty() || !constantTimeEqual(secret, client.secret)) {
+            // 机密客户端必须配置非空密钥，且请求密钥必须与之相等；
+            // 空密钥不再意味着跳过校验，否则任何密码都能通过认证
             @JoyLogError("[OAuth2] invalid client, client secret is invalid")
             throw OAuthException(OAuthErrors.INVALID_CLIENT)
         }
