@@ -11,6 +11,7 @@
 package cjoy.log
 
 import std.collection.concurrent.ConcurrentHashMap
+import std.sync.Mutex
 import stdx.log.{Logger, LogValue}
 import cjlog.{getLogger as cjGetLogger, MDC}
 
@@ -33,11 +34,16 @@ public type LoggerMDCHookFunc = (name: String, value: LogValue) -> Unit
  * 如果未注册创建器，则使用默认的 ConsoleLogger。
  */
 public class JoyLoggerFactory {
-    private static var _creator: ?LoggerCreatorFunc = None
+    // 包内可见，便于测试中切换创建器
+    static var _creator: ?LoggerCreatorFunc = None
+    private static let _lock = Mutex()
     private static let _loggers: ConcurrentHashMap<String, Logger> = ConcurrentHashMap()
 
     /**
      * 使用已注册的创建器或默认 ConsoleLogger 创建日志记录器。
+     *
+     * <p>未注册创建器时返回一个代理，代理内部委托默认的 cjlog 日志记录器；
+     * 之后注册创建器时，工厂会重新创建日志记录器并重新委托，代理对象本身不变。</p>
      *
      * @param name 日志记录器名称
      * @return 日志记录器实例
@@ -48,17 +54,24 @@ public class JoyLoggerFactory {
             return logger
         }
 
-        // 缓存中不存在，创建新的 Logger
-        let logger = if (let Some(c) <- _creator) {
-            c(name)
-        } else {
-            // 默认使用cjlog框架
-            cjGetLogger(name)
+        // 先取出创建器再调用，避免创建器内部再次调用本方法时死锁
+        var creator: ?LoggerCreatorFunc = None
+        synchronized(_lock) {
+            creator = _creator
         }
 
-        // 存入缓存
-        _loggers.add(name, logger)
-        return logger
+        // 缓存中不存在，创建新的 Logger
+        let logger = match (creator) {
+            case Some(c) => c(name)
+            // 未注册创建器时使用代理委托cjlog框架，便于之后重新委托
+            case None => ProxyLogger(name, cjGetLogger(name))
+        }
+
+        // 存入缓存，并发下以先入缓存者为准
+        if (let Some(existed) <- _loggers.addIfAbsent(name, logger)) {
+            return existed
+        }
+        logger
     }
 
     /**
@@ -74,12 +87,31 @@ public class JoyLoggerFactory {
     /**
      * 注册外部日志框架创建器。
      *
-     * 调用此方法与您首选的日志框架集成。
+     * <p>调用此方法与您首选的日志框架集成。注册后会重新创建此前由默认实现创建的
+     * 日志记录器，并重新委托给相应的代理；已被业务代码持有的代理无需替换。</p>
      *
      * @param fn 接受名称并返回 Logger 实例的日志记录器创建器函数
      */
     public static func registerCreator(fn: LoggerCreatorFunc): Unit {
-        _creator = fn
+        synchronized(_lock) {
+            _creator = fn
+        }
+        reloadLoggers(fn)
+    }
+
+    /**
+     * 使用新的创建器重建此前未由创建器创建的日志记录器。
+     *
+     * @param fn 已注册的日志记录器创建器函数
+     */
+    private static func reloadLoggers(fn: LoggerCreatorFunc): Unit {
+        for ((name, logger) in _loggers) {
+            match (logger) {
+                // 只有代理才需要重新委托，由创建器直接创建的日志记录器保持不变
+                case proxy: ProxyLogger => proxy.reDelegate(fn(name))
+                case _ => ()
+            }
+        }
     }
 }
 
