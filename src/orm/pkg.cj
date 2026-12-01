@@ -12,4 +12,8 @@ package cjoy.orm
 
 // 重新导出 ORM API 子包，便于通过 import cjoy.orm.* 使用
 public import cjoy.orm.api.*
+// 重新导出内置方言子包
+public import cjoy.orm.dialect.*
+// 重新导出实体与 Spec 子包
+public import cjoy.orm.entity.*
 

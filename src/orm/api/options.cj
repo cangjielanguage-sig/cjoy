@@ -14,6 +14,18 @@ import std.collection.ArrayList
 import std.database.sql.{PooledDatasource, SqlOption}
 
 /**
+ * SQL 中列名的生成风格
+ */
+public enum ColumnNameType {
+    /** 使用实体定义的原始字段名 */
+    | Original
+    /** 使用 snake_case 列名 */
+    | SnakeCase
+    /** 使用 UPPER_SNAKE_CASE 列名 */
+    | UpperSnakeCase
+}
+
+/**
  * 数据库连接与连接池配置。
  *
  * 通过命名参数配置，作为 [Database.open] 的参数传入。
@@ -28,6 +40,7 @@ public class Options {
     private let _idleTimeout: Duration
     private let _maxLifeTime: Duration
     private let _keepaliveTime: Duration
+    private let _columnNameType: ColumnNameType
 
     /** 连接用户名，空字符串表示不设置 */
     public prop user: String {
@@ -85,6 +98,13 @@ public class Options {
         }
     }
 
+    /** SQL 列名的生成风格，默认 snake_case */
+    public prop columnNameType: ColumnNameType {
+        get() {
+            _columnNameType
+        }
+    }
+
     /**
      * 创建连接配置，各参数均可按名称指定
      *
@@ -96,11 +116,12 @@ public class Options {
      * @param idleTimeout 空闲连接超时时间
      * @param maxLifeTime 连接最大存活时间
      * @param keepaliveTime 空闲连接健康检查周期
+     * @param columnNameType SQL 列名生成风格
      */
     public init(user!: String = "", password!: String = "", maxPoolSize!: Int32 = 10,
         maxIdleSize!: Int32 = 0, connectionTimeout!: Duration = Duration.second * 30,
         idleTimeout!: Duration = Duration.minute * 10, maxLifeTime!: Duration = Duration.minute * 30,
-        keepaliveTime!: Duration = Duration.minute) {
+        keepaliveTime!: Duration = Duration.minute, columnNameType!: ColumnNameType = ColumnNameType.SnakeCase) {
         this._user = user
         this._password = password
         this._maxPoolSize = maxPoolSize
@@ -109,6 +130,7 @@ public class Options {
         this._idleTimeout = idleTimeout
         this._maxLifeTime = maxLifeTime
         this._keepaliveTime = keepaliveTime
+        this._columnNameType = columnNameType
     }
 
     /**

@@ -26,10 +26,13 @@ public class Session <: Resource {
 
     /** 当前会话使用的方言 */
     public let dialect: Dialect
+    /** 打开数据库时使用的配置 */
+    public let options: Options
 
-    internal init(dialect: Dialect, connection: Connection) {
+    internal init(dialect: Dialect, connection: Connection, options: Options) {
         this.dialect = dialect
         this._connection = connection
+        this.options = options
     }
 
     /**

@@ -1,0 +1,210 @@
+/*
+ * Copyright (c) 2025 lanlingx(xiaotengfei) All rights reserved.
+ * CJoy is licensed under Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
+ * You may obtain a copy of Mulan PSL v2 at:
+ *          http://license.coscl.org.cn/MulanPSL2
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+ * See the Mulan PSL v2 for more details.
+ */
+
+package cjoy.orm
+
+import std.unittest.testmacro.*
+import cjoy.orm.api.*
+import cjoy.orm.dialect.*
+
+@Test
+public class SqlBuilderTestCaseSuit {
+    /**
+     * 测试方言占位符改写，字符串字面量中的问号保持不变
+     */
+    @TestCase
+    public func testDialectRewrite(): Unit {
+        FakeDriver.reset()
+        let db = Database.open("${NUMBERED_DIALECT}://localhost/testdb")
+        let session = db.openSession()
+        let result = session.query("select '?', ?, ?", [SqlValue.Value(1), SqlValue.Value(2)])
+        result.close()
+        @Assert(FakeDriver.lastSql, "select '?', $1, $2")
+        session.close()
+        db.close()
+    }
+
+    /**
+     * 测试使用 Expr 与 Clause 构建 SELECT 语句
+     */
+    @TestCase
+    public func testBuildSelect(): Unit {
+        let dialect = BasicDialect(TEST_DIALECT)
+        let stmt = SqlStmt([
+            Clause.Select([
+                Expr.Column("id"),
+                Expr.As(Expr.Column("name"), "n"),
+                Expr.Call("COUNT", [Expr.Star])
+            ]),
+            Clause.From("app.user"),
+            Clause.Join("app.order", Expr.Eq(Expr.Column("user.id"), Expr.Column("order.user_id"))),
+            Clause.Where([
+                Expr.And([
+                    Expr.Eq(Expr.Column("user.id"), Expr.Value(SqlValue.Value(Int64(1)))),
+                    Expr.Range(
+                        Expr.Column("user.age"),
+                        Expr.Value(SqlValue.Value(Int64(18))),
+                        Expr.Value(SqlValue.Value(Int64(60)))
+                    ),
+                    Expr.In(Expr.Column("user.status"), [
+                        Expr.Value(SqlValue.Value("A")),
+                        Expr.Value(SqlValue.Value("B"))
+                    ])
+                ])
+            ]),
+            Clause.OrderBy([Expr.Ordered(Expr.Column("user.id"), OrderDirection.Desc)]),
+            Clause.Limit(10),
+            Clause.Offset(5)
+        ])
+        @Assert(stmt.sql(dialect),
+            "SELECT \"id\", \"name\" AS \"n\", COUNT(*) FROM \"app\".\"user\" " +
+            "JOIN \"app\".\"order\" ON \"user\".\"id\" = \"order\".\"user_id\" " +
+            "WHERE (\"user\".\"id\" = ? AND \"user\".\"age\" BETWEEN ? AND ? " +
+            "AND \"user\".\"status\" IN (?, ?)) " +
+            "ORDER BY \"user\".\"id\" DESC LIMIT 10 OFFSET 5")
+        let params = stmt.params(dialect)
+        @Assert(params.size, 5)
+    }
+
+    /**
+     * 测试构建 UPDATE 与 INSERT 语句
+     */
+    @TestCase
+    public func testBuildWrite(): Unit {
+        let dialect = BasicDialect(TEST_DIALECT)
+        let updateStmt = SqlStmt([
+            Clause.Update("user"),
+            Clause.Set([
+                ("name", Expr.Value(SqlValue.Value("Tom"))),
+                ("age", Expr.Value(SqlValue.Value(Int64(20))))
+            ]),
+            Clause.Where([Expr.Eq(Expr.Column("id"), Expr.Value(SqlValue.Value(Int64(1))))])
+        ])
+        @Assert(updateStmt.sql(dialect),
+            "UPDATE \"user\" SET \"name\" = ?, \"age\" = ? WHERE \"id\" = ?")
+        @Assert(updateStmt.params(dialect).size, 3)
+
+        let insertStmt = SqlStmt([
+            Clause.Insert("user"),
+            Clause.Columns(["name", "age"]),
+            Clause.Values([
+                [Expr.Value(SqlValue.Value("A")), Expr.Value(SqlValue.Value(Int64(1)))],
+                [Expr.Value(SqlValue.Value("B")), Expr.Value(SqlValue.Value(Int64(2)))]
+            ])
+        ])
+        @Assert(insertStmt.sql(dialect),
+            "INSERT INTO \"user\" (\"name\", \"age\") VALUES (?, ?), (?, ?)")
+        @Assert(insertStmt.params(dialect).size, 4)
+    }
+
+    /**
+     * 测试通过会话执行 SqlStmt，占位符按方言改写且不重复改写
+     */
+    @TestCase
+    public func testExecuteSqlStmt(): Unit {
+        FakeDriver.reset()
+        let db = Database.open("${NUMBERED_DIALECT}://localhost/testdb")
+        let session = db.openSession()
+        let stmt = SqlStmt([
+            Clause.Select([Expr.Column("id")]),
+            Clause.From("t"),
+            Clause.Where([Expr.Eq(Expr.Column("id"), Expr.Value(SqlValue.Value(Int64(9))))])
+        ])
+        let result = session.query(stmt)
+        result.close()
+        @Assert(FakeDriver.lastSql, "SELECT \"id\" FROM \"t\" WHERE \"id\" = $1")
+        @Assert(FakeDriver.bound.size, 1)
+
+        let updateStmt = SqlStmt([
+            Clause.Update("t"),
+            Clause.Set([("id", Expr.Value(SqlValue.Value(Int64(10))))])
+        ])
+        session.update(updateStmt)
+        @Assert(FakeDriver.lastSql, "UPDATE \"t\" SET \"id\" = $1")
+        @Assert(FakeDriver.bound.size, 2)
+        session.close()
+        db.close()
+    }
+
+    /**
+     * 测试分页语法由方言决定，并支持只分页不改写占位符
+     */
+    @TestCase
+    public func testDialectPagination(): Unit {
+        let stmt = SqlStmt([
+            Clause.Select([Expr.Column("id")]),
+            Clause.From("user"),
+            Clause.Limit(10),
+            Clause.Offset(5)
+        ])
+        @Assert(stmt.sql(BasicDialect(TEST_DIALECT)),
+            "SELECT \"id\" FROM \"user\" LIMIT 10 OFFSET 5")
+        @Assert(stmt.sql(NumberedDialect()), "SELECT \"id\" FROM \"user\" LIMIT 5, 10")
+        @Assert(SqlStmt([Clause.Select([Expr.Star]), Clause.From("user")]).sql(NumberedDialect()),
+            "SELECT * FROM \"user\"")
+    }
+
+    /**
+     * 测试 SQLite 方言使用双引号引用标识符
+     */
+    @TestCase
+    public func testSqliteDialect(): Unit {
+        let dialect = SqliteDialect()
+        @Assert(dialect.name, "sqlite")
+        @Assert(dialect.driver, "sqlite")
+        @Assert(dialect.quoteIdentifier("name"), "\"name\"")
+        @Assert(dialect.quoteIdentifier("na\"me"), "\"na\"\"me\"")
+        @Assert(dialect.pagination(Some(10), Some(5)), "LIMIT 10 OFFSET 5")
+        @Assert(dialect.rewrite("select * from t where id = ?"), "select * from t where id = ?")
+    }
+
+    /**
+     * 测试 MySQL 与 MariaDB 方言使用反引号并生成 LIMIT offset, limit
+     */
+    @TestCase
+    public func testMysqlAndMariadbDialects(): Unit {
+        let mysql = MysqlDialect()
+        let mariadb = MariadbDialect()
+        @Assert(mysql.name, "mysql")
+        @Assert(mariadb.name, "mariadb")
+        @Assert(mysql.quoteIdentifier("na`me"), "`na``me`")
+        @Assert(mariadb.quoteIdentifier("user"), "`user`")
+        @Assert(mysql.pagination(Some(10), Some(5)), "LIMIT 5, 10")
+        @Assert(mariadb.pagination(Some(10), None), "LIMIT 10")
+        @Assert(mariadb.pagination(None, Some(5)), "LIMIT ${Int64.Max} OFFSET 5")
+        @Assert(mysql.pagination(None, None), "")
+    }
+
+    /**
+     * 测试 PostgreSQL 方言的编号占位符与标识符引用
+     */
+    @TestCase
+    public func testPostgresDialect(): Unit {
+        let dialect = PostgresDialect()
+        @Assert(dialect.name, "postgres")
+        @Assert(dialect.driver, "postgres")
+        @Assert(dialect.placeholder(0), "$1")
+        @Assert(dialect.placeholder(1), "$2")
+        @Assert(dialect.quoteIdentifier("na\"me"), "\"na\"\"me\"")
+        let stmt = SqlStmt([
+            Clause.Select([Expr.Column("id")]),
+            Clause.From("user"),
+            Clause.Where([
+                Expr.Eq(Expr.Column("id"), Expr.Value(SqlValue.Value(Int64(1)))),
+                Expr.Eq(Expr.Column("name"), Expr.Value(SqlValue.Value("Tom")))
+            ]),
+            Clause.Limit(5),
+            Clause.Offset(2)
+        ])
+        @Assert(stmt.sql(dialect),
+            "SELECT \"id\" FROM \"user\" WHERE \"id\" = $1 AND \"name\" = $2 LIMIT 5 OFFSET 2")
+        @Assert(stmt.params(dialect).size, 2)
+    }
+}

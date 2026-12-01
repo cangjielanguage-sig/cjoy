@@ -182,7 +182,7 @@ public class Database <: Resource {
         if (_closed.load()) {
             throw SqlException("Database connection pool is closed")
         }
-        return Session(dialect, _pool.connect())
+        return Session(dialect, _pool.connect(), options)
     }
 
     /** 连接池是否已关闭 */
