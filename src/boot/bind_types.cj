@@ -33,6 +33,54 @@ public class JoyProperties {
 
     /** 日志记录器配置 */
     public var loggers: Array<JoyLoggerProperties> = []
+
+    /** 数据源配置列表 */
+    public var datasources: Array<JoyDatasourceProperties> = []
+}
+
+/**
+ * 数据源配置类，字段对应 orm/sql/Options 的连接与连接池配置。
+ *
+ * 时间字段以毫秒为单位；name 同时作为数据源名称与全局服务注册名。
+ */
+@Bind
+@Derive[ToString]
+public class JoyDatasourceProperties {
+    /** 数据源名称，作为全局服务容器中的注册名 */
+    public var name: String = ""
+
+    /** 数据库连接 URL */
+    public var url: String = ""
+
+    /** 驱动名称，空字符串时由 URL 协议推断 */
+    public var driver: String = ""
+
+    /** 连接用户名，空字符串表示不设置 */
+    public var user: String = ""
+
+    /** 连接密码，空字符串表示不设置 */
+    public var password: String = ""
+
+    /** 连接池最大连接数 */
+    public var maxPoolSize: Int32 = 10
+
+    /** 连接池最大空闲连接数 */
+    public var maxIdleSize: Int32 = 0
+
+    /** 获取连接超时时间（毫秒） */
+    public var connectionTimeout: Int64 = 30 * 1000
+
+    /** 空闲连接最大存活时间（毫秒） */
+    public var idleTimeout: Int64 = 10 * 60 * 1000
+
+    /** 连接从创建起的最大存活时间（毫秒） */
+    public var maxLifeTime: Int64 = 30 * 60 * 1000
+
+    /** 空闲连接健康检查周期（毫秒） */
+    public var keepaliveTime: Int64 = 60 * 1000
+
+    /** SQL 列名风格：original、snakeCase 或 upperSnakeCase */
+    public var columnNameType: String = "snakeCase"
 }
 
 /**

@@ -23,8 +23,9 @@ CJoy 提供两种服务启动方式：
 1. 加载配置文件（命令行参数、properties、json）
 2. 初始化框架配置
 3. 创建 Joy 引擎实例
-4. 注册宏生成的中间件和路由处理器
-5. 构建并启动 HTTP 服务器
+4. 按 `joy.datasources[*]` 配置打开数据库连接池并注册到全局服务容器
+5. 注册宏生成的中间件和路由处理器
+6. 构建并启动 HTTP 服务器，结束时关闭已打开的数据源
 
 ### 1.1 基本使用
 
@@ -199,6 +200,17 @@ joy.loggers[0].name=cjoy.bind
 joy.loggers[0].level=debug
 joy.loggers[1].name=cjoy.framework
 joy.loggers[1].level=error
+
+# 数据源配置（name 为全局服务注册名）
+joy.datasources[0].name=main
+joy.datasources[0].url=sqlite://localhost/app.db
+joy.datasources[0].user=root
+joy.datasources[0].password=secret
+joy.datasources[0].maxPoolSize=10
+joy.datasources[0].connectionTimeout=30000
+joy.datasources[0].columnNameType=snakeCase
+joy.datasources[1].name=report
+joy.datasources[1].url=postgres://localhost/report
 ```
 
 ### 2.3 Json 配置示例
@@ -210,6 +222,17 @@ joy.loggers[1].level=error
     "cjlog": {
         "path": "./config/cjlog.json"
     },
+    "datasources": [
+      {
+        "name": "main",
+        "url": "sqlite://localhost/app.db",
+        "user": "root",
+        "password": "secret",
+        "maxPoolSize": 10,
+        "connectionTimeout": 30000,
+        "columnNameType": "snakeCase"
+      }
+    ],
     "server": {
       "address": "0.0.0.0",
       "port": 8080,
@@ -347,6 +370,38 @@ joy.loggers[1].level=error
 - 如果指定名称的日志记录器尚未创建，会自动创建
 - 支持大小写不敏感的日志级别配置（如 "DEBUG" 或 "debug" 都被识别为 DEBUG 级别）
 - 无效的日志级别会被默认设置为 INFO 级别
+
+#### 数据源配置 (datasources)
+
+配置存在时，`JoyBoot.run` 会在服务器启动前按配置打开数据库连接池，并以 `name` 为键注册到全局 `ServiceContainer.GLOBAL`；服务器结束（`run` 返回）时自动调用 `Database.close` 关闭连接池。`name` 或 `url` 为空的条目会被跳过。
+
+| 配置项 | 类型 | 默认值 | 说明 |
+|--------|------|--------|------|
+| `joy.datasources[*].name` | String | "" | 数据源名称，作为全局服务注册名 |
+| `joy.datasources[*].url` | String | "" | 数据库连接 URL，协议用于选择已注册方言 |
+| `joy.datasources[*].driver` | String | "" | 驱动名，为空时从 URL 协议推断 |
+| `joy.datasources[*].user` | String | "" | 连接用户名，空字符串表示不设置 |
+| `joy.datasources[*].password` | String | "" | 连接密码，空字符串表示不设置 |
+| `joy.datasources[*].maxPoolSize` | Int32 | 10 | 连接池最大连接数 |
+| `joy.datasources[*].maxIdleSize` | Int32 | 0 | 连接池最大空闲连接数 |
+| `joy.datasources[*].connectionTimeout` | Int64 | 30000 | 获取连接超时（毫秒） |
+| `joy.datasources[*].idleTimeout` | Int64 | 600000 | 空闲连接最大存活时间（毫秒） |
+| `joy.datasources[*].maxLifeTime` | Int64 | 1800000 | 连接最大存活时间（毫秒） |
+| `joy.datasources[*].keepaliveTime` | Int64 | 60000 | 空闲连接健康检查周期（毫秒） |
+| `joy.datasources[*].columnNameType` | String | "snakeCase" | 列名风格：original、snakeCase、upperSnakeCase |
+
+在处理器或服务中按名称取用（`beforeJoyStart` 回调中已可获取）：
+
+```cangjie
+import cjoy.context.ServiceContainer
+import cjoy.orm.Database
+
+if (let Some(db) <- ServiceContainer.GLOBAL.getService<Database>("main")) {
+    let session = db.openSession()
+    // 执行 SQL ...
+    session.close()
+}
+```
 
 ---
 

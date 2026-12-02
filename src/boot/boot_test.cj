@@ -14,6 +14,7 @@ import std.unittest.testmacro.*
 import stdx.log.LogLevel
 import stdx.net.tls.common.TlsVersion
 import cjoy.config.*
+import cjoy.orm.*
 
 @Test
 public class JoyBootTestCaseSuit {
@@ -56,6 +57,101 @@ public class JoyBootTestCaseSuit {
         let props = manager.bind<JoyProperties>("joy").getOrThrow()
         @Assert(props.server.http.caseInsensitive, true)
         @Assert(props.server.http.maxRequestBodySize, 64)
+    }
+
+    // 断言列名风格字符串的解析结果
+    private func assertColumnNameType(value: String, expected!: String): Unit {
+        let actual = parseColumnNameType(value)
+        match (expected) {
+            case "original" => match (actual) {
+                case ColumnNameType.Original => ()
+                case _ => @Assert(false, true)
+            }
+            case "snake" => match (actual) {
+                case ColumnNameType.SnakeCase => ()
+                case _ => @Assert(false, true)
+            }
+            case "upper" => match (actual) {
+                case ColumnNameType.UpperSnakeCase => ()
+                case _ => @Assert(false, true)
+            }
+            case _ => @Assert(false, true)
+        }
+    }
+
+    /**
+     * 测试数据源数组配置 - 验证多个数据源的 name 与 Options 字段可被绑定
+     */
+    @TestCase
+    public func testDatasourceConfigBind(): Unit {
+        let manager = ConfigManager.INSTANCE
+        if (let Some(cm) <- (manager as ConfigManager)) {
+            cm.reset()
+        }
+        manager.addLoader(ArgConfigLoader([
+            "-Djoy.datasources[0].name=main",
+            "-Djoy.datasources[0].url=sqlite://localhost/main",
+            "-Djoy.datasources[0].user=root",
+            "-Djoy.datasources[0].maxPoolSize=20",
+            "-Djoy.datasources[0].connectionTimeout=1500",
+            "-Djoy.datasources[0].columnNameType=upperSnakeCase",
+            "-Djoy.datasources[1].name=report",
+            "-Djoy.datasources[1].url=postgres://localhost/report"
+        ]))
+        let props = manager.bind<JoyProperties>("joy").getOrThrow()
+        @Assert(props.datasources.size, 2)
+        let primary = props.datasources[0]
+        @Assert(primary.name, "main")
+        @Assert(primary.url, "sqlite://localhost/main")
+        @Assert(primary.user, "root")
+        @Assert(primary.maxPoolSize, 20)
+        @Assert(primary.connectionTimeout, 1500)
+        @Assert(primary.columnNameType, "upperSnakeCase")
+        @Assert(primary.idleTimeout, 600000)
+        @Assert(props.datasources[1].name, "report")
+    }
+
+    /**
+     * 测试数据源配置转换 - 验证超时按毫秒换算且列名风格可解析
+     */
+    @TestCase
+    public func testDatasourceOptions(): Unit {
+        assertColumnNameType("original", expected: "original")
+        assertColumnNameType("UPPER_SNAKE_CASE", expected: "upper")
+        assertColumnNameType("unknown", expected: "snake")
+        let cfg = JoyDatasourceProperties()
+        cfg.user = "u"
+        cfg.password = "p"
+        cfg.maxPoolSize = 7
+        cfg.maxIdleSize = 3
+        cfg.connectionTimeout = 1500
+        cfg.idleTimeout = 2000
+        cfg.maxLifeTime = 3000
+        cfg.keepaliveTime = 4000
+        cfg.columnNameType = "original"
+        let options = createDatasourceOptions(cfg)
+        @Assert(options.user, "u")
+        @Assert(options.password, "p")
+        @Assert(options.maxPoolSize, 7)
+        @Assert(options.maxIdleSize, 3)
+        @Assert(options.connectionTimeout, Duration.millisecond * 1500)
+        @Assert(options.idleTimeout, Duration.millisecond * 2000)
+        @Assert(options.maxLifeTime, Duration.millisecond * 3000)
+        @Assert(options.keepaliveTime, Duration.millisecond * 4000)
+        match (options.columnNameType) {
+            case ColumnNameType.Original => ()
+            case _ => @Assert(false, true)
+        }
+    }
+
+    /**
+     * 测试无数据源配置时不打开连接
+     */
+    @TestCase
+    public func testEmptyDatasources(): Unit {
+        let databases = openDatasources([])
+        @Assert(databases.isEmpty(), true)
+        closeDatasources(databases)
     }
 
     /**

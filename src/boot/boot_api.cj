@@ -201,17 +201,23 @@ public class JoyBoot {
         JoyMiddlewares.registerTo(joy)
         JoyHandlers.registerTo(joy)
 
-        _beforeJoyStart?(joyCfg, joy)
+        // 按配置打开数据源并注册到全局服务容器
+        let databases = openDatasources(properties.datasources)
+        try {
+            _beforeJoyStart?(joyCfg, joy)
 
-        // 构建 ServerBuilder
-        let serverBuilder = createServerBuilder(properties)
-        if (let Some(fn) <- _afterBind) {
-            serverBuilder.afterBind(fn)
+            // 构建 ServerBuilder
+            let serverBuilder = createServerBuilder(properties)
+            if (let Some(fn) <- _afterBind) {
+                serverBuilder.afterBind(fn)
+            }
+            if (let Some(fn) <- _onShutdown) {
+                serverBuilder.onShutdown(fn)
+            }
+            joy.run(serverBuilder)
+        } finally {
+            closeDatasources(databases)
         }
-        if (let Some(fn) <- _onShutdown) {
-            serverBuilder.onShutdown(fn)
-        }
-        joy.run(serverBuilder)
     }
 }
 
