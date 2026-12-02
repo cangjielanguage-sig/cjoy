@@ -31,8 +31,8 @@ public enum OrderDirection {
 public enum Expr {
     /** 列名，支持 `schema.table.column` 形式 */
     Column(String)
-    /** 绑定参数，对应 [SqlValue] */
-    | Value(SqlValue)
+    /** 绑定参数，承载任意值；`()` 表示数据库 NULL */
+    | Value(Any)
     /** 原样输出的 SQL 片段，调用方需保证安全 */
     | Raw(String)
     /** 通配符 `*` */
@@ -122,7 +122,7 @@ public enum Clause {
 private class SqlBuilder {
     private let _dialect: Dialect
     private let _buffer: StringBuilder = StringBuilder()
-    private var _params: ArrayList<SqlValue> = ArrayList<SqlValue>()
+    private var _params: ArrayList<Any> = ArrayList<Any>()
     private var _limit: ?Int64 = None
     private var _offset: ?Int64 = None
 
@@ -131,7 +131,7 @@ private class SqlBuilder {
     }
 
     // 在语句末尾追加方言分页子句
-    func build(): (String, Array<SqlValue>) {
+    func build(): (String, Array<Any>) {
         let page = _dialect.pagination(_limit, _offset)
         if (!page.isEmpty()) {
             if (_buffer.size > 0) {
@@ -403,7 +403,7 @@ public class SqlStmt {
      * @param dialect 用于引用标识符的方言
      * @return SQL 文本与按顺序收集的绑定参数
      */
-    public func build(dialect: Dialect): (String, Array<SqlValue>) {
+    public func build(dialect: Dialect): (String, Array<Any>) {
         let builder = SqlBuilder(dialect)
         for (clause in _clauses) {
             builder.appendClause(clause)
@@ -428,7 +428,7 @@ public class SqlStmt {
      * @param dialect 用于引用标识符的方言
      * @return 按顺序排列的绑定参数
      */
-    public func params(dialect: Dialect): Array<SqlValue> {
+    public func params(dialect: Dialect): Array<Any> {
         let (_, values) = build(dialect)
         values
     }

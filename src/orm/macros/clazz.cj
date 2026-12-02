@@ -45,10 +45,10 @@ class TableClassInfo {
     func valueFunc(): Tokens {
         let vals = valueArms(fields)
         quote(
-            public func value(column: Column): SqlValue {
+            public func value(column: Column): Any {
                 match (column.name) {
                     $vals
-                    case _ => SqlValue.Null
+                    case _ => ()
                 }
             }
         )

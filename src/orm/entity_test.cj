@@ -13,7 +13,7 @@ package cjoy.orm
 import std.unittest.testmacro.*
 import std.database.sql.QueryResult
 import cjoy.orm.macros.*
-import cjoy.orm.sql.{ColumnNameType, Database, Options, SqlValue}
+import cjoy.orm.sql.{ColumnNameType, Database, Options}
 import cjoy.orm.entity.*
 
 // 测试用实体
@@ -48,12 +48,12 @@ class UserEntity <: TableEntity<UserEntity> {
         UserEntity()
     }
 
-    public func value(column: Column): SqlValue {
+    public func value(column: Column): Any {
         match (column.name) {
-            case "id" => SqlValue.Value(id)
-            case "userName" => SqlValue.Value(userName)
-            case "age" => SqlValue.Value(age)
-            case _ => SqlValue.Null
+            case "id" => id
+            case "userName" => userName
+            case "age" => age
+            case _ => ()
         }
     }
 
@@ -136,8 +136,8 @@ class CustomIdEntity <: TableEntity<CustomIdEntity> {
         CustomIdEntity()
     }
 
-    public func value(column: Column): SqlValue {
-        SqlValue.Value(id)
+    public func value(column: Column): Any {
+        id
     }
 
     public func setId(column: Column, value: Any): Unit {
@@ -146,6 +146,29 @@ class CustomIdEntity <: TableEntity<CustomIdEntity> {
 
     public func hasId(column: Column): Bool {
         true
+    }
+}
+
+// value 返回 NULL 的实体，验证默认 hasId 把 NULL 视为未赋值
+class NullValueEntity <: TableEntity<NullValueEntity> {
+    public static func getTableName(): String {
+        "null_value"
+    }
+
+    public static func getSchema(): String {
+        ""
+    }
+
+    public static func getPrimaryKeys(): Array<Column> {
+        [Column("id", primaryKey: true)]
+    }
+
+    public static func getColumns(): Array<Column> {
+        [Column("id", primaryKey: true)]
+    }
+
+    public static func newInstance(): NullValueEntity {
+        NullValueEntity()
     }
 }
 
@@ -753,6 +776,16 @@ public class EntityTestCaseSuit {
         FakeQueryResult.names = ["id", "user_name", "age"]
         session.close()
         db.close()
+    }
+
+    /**
+     * 测试 value 返回 NULL 时默认 hasId 视为未赋值
+     */
+    @TestCase
+    public func testNullValueHasNoId(): Unit {
+        let entity = NullValueEntity()
+        @Assert(entity.value(Column("id")) is Unit)
+        @Assert(entity.hasId(Column("id")), false)
     }
 
     /**

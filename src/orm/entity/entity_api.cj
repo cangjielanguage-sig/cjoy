@@ -12,7 +12,6 @@ package cjoy.orm.entity
 
 public import std.database.sql.QueryResult
 import std.math.numeric.{BigInt, Decimal}
-import cjoy.orm.sql.SqlValue
 import cjoy.utils.snakeCase
 
 /**
@@ -73,13 +72,13 @@ public interface TableEntity<T> <: ResultMapper<T> {
     /**
      * 读取当前实体中某列的值。
      *
-     * 默认返回 NULL，实体可覆写本方法提供字段值。
+     * 默认返回 `()`（数据库 NULL），实体可覆写本方法提供字段值。
      *
      * @param column 列定义
-     * @return 绑定的 SQL 值
+     * @return 绑定的 SQL 参数值，`()` 表示 NULL
      */
-    func value(column: Column): SqlValue {
-        SqlValue.Null
+    func value(column: Column): Any {
+        ()
     }
 
     /**
@@ -104,10 +103,7 @@ public interface TableEntity<T> <: ResultMapper<T> {
      * @return 已有有效值时返回 true
      */
     func hasId(column: Column): Bool {
-        match (value(column)) {
-            case SqlValue.Null => false
-            case SqlValue.Value(v) => !isEmptyIdValue(v)
-        }
+        !isEmptyIdValue(value(column))
     }
 }
 
@@ -185,6 +181,7 @@ internal func isEmptyIdValue(value: Any): Bool {
         case v: Bool => !v
         case v: String => v.isEmpty()
         case v: Rune => v == r'\0'
+        case _: Unit => true
         case _ => false
     }
 }

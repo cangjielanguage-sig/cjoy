@@ -12,7 +12,7 @@ package cjoy.orm.entity
 
 import std.collection.ArrayList
 import std.database.sql.SqlException
-import cjoy.orm.sql.{ColumnNameType, Expr, Session, SqlValue}
+import cjoy.orm.sql.{ColumnNameType, Expr, Session}
 
 /**
  * 实体 Spec 公共基类，仅提供表元数据与值转换能力。
@@ -45,11 +45,6 @@ public abstract class EntitySpec<T> where T <: TableEntity<T> {
 
     // 把普通值转换为绑定参数表达式
     protected func valueExpr(value: Any): Expr {
-        Expr.Value(SqlValue.Value(value))
-    }
-
-    // 把已封装的 SQL 值转换为表达式
-    protected func valueExpr(value: SqlValue): Expr {
         Expr.Value(value)
     }
 

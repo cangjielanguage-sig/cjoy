@@ -110,6 +110,7 @@ private func setParameter(statement: Statement, index: Int64, value: Any): Unit 
         case v: DateTime => statement.set<DateTime>(index, v)
         case v: Duration => statement.set<Duration>(index, v)
         case v: Decimal => statement.set<Decimal>(index, v)
+        case _: Unit => statement.setNull(index)
         case _ => setOptionalParameter(statement, index, value)
     }
 }
@@ -179,7 +180,7 @@ public class Session <: Resource {
      * @param params 绑定参数，下标从 0 开始
      * @return 查询结果
      */
-    public func query(sql: String, params: Array<SqlValue>): QueryResult {
+    public func query(sql: String, params: Array<Any>): QueryResult {
         ensureBindCount(sql, params.size)
         executeQuery(sql, params)
     }
@@ -212,7 +213,7 @@ public class Session <: Resource {
      * @param params 绑定参数，下标从 0 开始
      * @return 更新结果
      */
-    public func update(sql: String, params: Array<SqlValue>): UpdateResult {
+    public func update(sql: String, params: Array<Any>): UpdateResult {
         ensureBindCount(sql, params.size)
         let statement = prepare(sql, params)
         try {
@@ -272,7 +273,7 @@ public class Session <: Resource {
     }
 
     // 执行查询并把 Statement 生命周期绑定到结果集
-    private func executeQuery(sql: String, params: Array<SqlValue>): QueryResult {
+    private func executeQuery(sql: String, params: Array<Any>): QueryResult {
         let statement = prepare(sql, params)
         let result: QueryResult
         try {
@@ -285,7 +286,7 @@ public class Session <: Resource {
     }
 
     // 按方言改写 SQL 并设置参数，Statement 由调用方负责关闭
-    private func prepare(sql: String, params: Array<SqlValue>): Statement {
+    private func prepare(sql: String, params: Array<Any>): Statement {
         if (_closed.load()) {
             throw SqlException("Database session is closed")
         }
@@ -293,10 +294,7 @@ public class Session <: Resource {
         @JoyLogDebug("[ORM] prepare sql=${text}, params=${params.size}")
         let statement = _connection.prepareStatement(text)
         for (i in 0..params.size) {
-            match (params[i]) {
-                case SqlValue.Value(value) => setParameter(statement, Int64(i), value)
-                case SqlValue.Null => statement.setNull(Int64(i))
-            }
+            setParameter(statement, Int64(i), params[i])
         }
         statement
     }

@@ -14,7 +14,7 @@ import std.database.sql.{PooledDatasource, SqlException, SqlOption}
 import std.math.numeric.Decimal
 import std.time.DateTime
 import std.unittest.testmacro.*
-import cjoy.orm.sql.{Database, Options, SqlValue}
+import cjoy.orm.sql.{Database, Options}
 
 @Test
 public class DatabaseTestCaseSuit {
@@ -95,7 +95,7 @@ public class DatabaseTestCaseSuit {
         @Assert(!session.isClosed())
 
         let result = session.query("select * from t where id = ? and name = ?",
-            [SqlValue.Value(Int64(3)), SqlValue.Null])
+            [Int64(3), ()])
         @Assert(result.next())
         @Assert(!result.next())
         result.close()
@@ -108,7 +108,7 @@ public class DatabaseTestCaseSuit {
         @Assert(FakeDriver.nullIndexes.size, 1)
         @Assert(FakeDriver.nullIndexes[0], 1)
 
-        let updated = session.update("update t set id = ?", [SqlValue.Value(Int64(4))])
+        let updated = session.update("update t set id = ?", [Int64(4)])
         @Assert(updated.rowCount, 1)
         @Assert(updated.lastInsertId, 7)
 
@@ -191,13 +191,13 @@ public class DatabaseTestCaseSuit {
         let db = Database.open("${TEST_DIALECT}://localhost/testdb")
         let session = db.openSession()
         try {
-            session.query("select * from t where id = ?", [SqlValue.Value(Int64(1)), SqlValue.Null])
+            session.query("select * from t where id = ?", [Int64(1), ()])
             @Assert(false)
         } catch (e: SqlException) {
             @Assert(e.message.contains("1 placeholders but 2 values"))
         }
         try {
-            session.update("update t set id = ? where id = ?", [SqlValue.Value(Int64(1))])
+            session.update("update t set id = ? where id = ?", [Int64(1)])
             @Assert(false)
         } catch (e: SqlException) {
             @Assert(e.message.contains("2 placeholders but 1 values"))
@@ -216,11 +216,11 @@ public class DatabaseTestCaseSuit {
         let session = db.openSession()
         let when = DateTime.now()
         session.update("update t set a = ?, b = ?, c = ?, d = ?, e = ?", [
-            SqlValue.Value(Option<DateTime>.Some(when)),
-            SqlValue.Value(Option<Decimal>.None),
-            SqlValue.Value(Option<Int64>.Some(7)),
-            SqlValue.Value(Option<String>.None),
-            SqlValue.Value(Option<Bool>.Some(true))
+            Option<DateTime>.Some(when),
+            Option<Decimal>.None,
+            Option<Int64>.Some(7),
+            Option<String>.None,
+            Option<Bool>.Some(true)
         ])
         @Assert(FakeDriver.bound.size, 3)
         let (firstIndex, firstValue) = FakeDriver.bound[0]
@@ -248,7 +248,7 @@ public class DatabaseTestCaseSuit {
         let db = Database.open("${TEST_DIALECT}://localhost/testdb")
         let session = db.openSession()
         try {
-            session.update("update t set a = ?", [SqlValue.Value([Int64(1), Int64(2)])])
+            session.update("update t set a = ?", [[Int64(1), Int64(2)]])
             @Assert(false)
         } catch (e: SqlException) {
             @Assert(e.message.contains("Unsupported SQL parameter type at index 0"))

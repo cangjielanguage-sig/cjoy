@@ -12,7 +12,7 @@ CJoy ORM 基于仓颉标准库的 `std.database.sql` 构建，提供数据库连
 |------|----------|------|
 | 连接层 | `Database`、`Options`、`Session` | 管理连接池、方言与会话 |
 | 方言层 | `Dialect`、`BasicDialect`、内置方言 | 处理占位符、标识符引用与分页语法差异 |
-| SQL 构建层 | `Clause`、`Expr`、`SqlStmt`、`SqlValue` | 类型安全地拼装 SQL 与绑定参数 |
+| SQL 构建层 | `Clause`、`Expr`、`SqlStmt` | 类型安全地拼装 SQL 与绑定参数 |
 | 实体层 | `TableEntity`、`ResultMapper`、`Column` | 描述表结构与结果映射 |
 | Spec 层 | `QuerySpec`、`InsertSpec`、`UpdateSpec`、`RemoveSpec`、`QueryMapperSpec` | 链式构造 CRUD 语句 |
 | 宏层 | `@Table`、`@TableField`、`@PrimaryKey`、`@Mapper` | 自动生成实体映射代码 |
@@ -77,8 +77,8 @@ Database.registerDialect(OracleDialect())
 let db = Database.open("sqlite://localhost/testdb")
 let session = db.openSession()
 
-// 原生 SQL，参数用 SqlValue 绑定
-let rows = session.query("select id, name from user where age > ?", [SqlValue.Value(Int64(18))])
+// 原生 SQL，参数直接传入，() 表示 NULL
+let rows = session.query("select id, name from user where age > ?", [Int64(18)])
 while (rows.next()) {
     let id = rows.get<Int64>(0)
 }
@@ -140,8 +140,8 @@ let stmt = SqlStmt([
     Clause.Join("app.order", Expr.Eq(Expr.Column("user.id"), Expr.Column("order.user_id"))),
     Clause.Where([
         Expr.And([
-            Expr.Eq(Expr.Column("user.id"), Expr.Value(SqlValue.Value(Int64(1)))),
-            Expr.Ge(Expr.Column("user.age"), Expr.Value(SqlValue.Value(Int64(18))))
+            Expr.Eq(Expr.Column("user.id"), Expr.Value(Int64(1))),
+            Expr.Ge(Expr.Column("user.age"), Expr.Value(Int64(18)))
         ])
     ]),
     Clause.OrderBy([Expr.Ordered(Expr.Column("user.id"), OrderDirection.Desc)]),
@@ -167,7 +167,7 @@ session.query(stmt)
 
 ### 2.2 绑定参数类型
 
-`SqlValue.Value` 承载的值会按运行时类型调用具体的 `Statement.set<T>`；`SqlValue.Null` 调用 `setNull`。支持的类型：
+绑定参数按运行时类型调用具体的 `Statement.set<T>`；`()` 与 `Option<T>.None` 调用 `setNull`。支持的类型：
 
 | 类别 | 类型 |
 |------|------|
@@ -257,11 +257,11 @@ class UserEntity <: TableEntity<UserEntity> {
     public static func getColumns(): Array<Column> { [Column("id"), Column("name")] }
     public static func newInstance(): UserEntity { UserEntity() }
 
-    public func value(column: Column): SqlValue {
+    public func value(column: Column): Any {
         match (column.name) {
-            case "id" => SqlValue.Value(id)
-            case "name" => SqlValue.Value(name)
-            case _ => SqlValue.Null
+            case "id" => id
+            case "name" => name
+            case _ => ()
         }
     }
 

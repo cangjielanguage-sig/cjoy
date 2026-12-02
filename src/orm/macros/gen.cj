@@ -65,7 +65,7 @@ class OrmFieldGen {
 
     /** 生成 value 方法中的匹配分支，兼容 snake_case 列名。 */
     func valueArm(): Tokens {
-        nameArms(info.name(), quote(SqlValue.Value($(varId))))
+        nameArms(info.name(), quote($(varId)))
     }
 
     /** 生成 bind 方法中的匹配分支；列为 NULL 时跳过赋值以保留字段默认值。 */

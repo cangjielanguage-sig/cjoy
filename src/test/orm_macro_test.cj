@@ -15,7 +15,6 @@ import std.collection.ArrayList
 import std.database.sql.{ColumnInfo, QueryResult, SqlDbType}
 import cjoy.orm.macros.*
 import cjoy.orm.entity.*
-import cjoy.orm.sql.SqlValue
 
 // 测试中构造单列结果集，用于直接验证 bind 生成代码
 class TestColumnInfo <: ColumnInfo {
@@ -205,12 +204,9 @@ public class OrmMacroTestCaseSuit {
         entity.bind(Column("nickname"), resultOf("nickname", "Tom"))
         @Assert(entity.id, 7)
         @Assert(entity.name, "Tom")
-        match (entity.value(Column("nickname"))) {
-            case SqlValue.Value(v) => @Assert((v as String).getOrThrow(), "Tom")
-            case SqlValue.Null => @Assert(false, true)
-        }
+        @Assert((entity.value(Column("nickname")) as String).getOrThrow(), "Tom")
         match (entity.value(Column("unknown"))) {
-            case SqlValue.Null => ()
+            case _: Unit => ()
             case _ => @Assert(false, true)
         }
         var person = MacroPerson.newInstance()
@@ -219,10 +215,7 @@ public class OrmMacroTestCaseSuit {
         // snake_case 列名也能完成绑定与读取
         person.bind(Column("full_name"), resultOf("full_name", "Alice"))
         @Assert(person.fullName, "Alice")
-        match (person.value(Column("full_name"))) {
-            case SqlValue.Value(v) => @Assert((v as String).getOrThrow(), "Alice")
-            case SqlValue.Null => @Assert(false, true)
-        }
+        @Assert((person.value(Column("full_name")) as String).getOrThrow(), "Alice")
     }
 
     @TestCase

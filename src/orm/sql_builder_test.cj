@@ -43,7 +43,7 @@ public class SqlBuilderTestCaseSuit {
         FakeDriver.reset()
         let db = Database.open("${NUMBERED_DIALECT}://localhost/testdb")
         let session = db.openSession()
-        let result = session.query("select '?', ?, ?", [SqlValue.Value(1), SqlValue.Value(2)])
+        let result = session.query("select '?', ?, ?", [1, 2])
         result.close()
         @Assert(FakeDriver.lastSql, "select '?', $1, $2")
         session.close()
@@ -66,15 +66,15 @@ public class SqlBuilderTestCaseSuit {
             Clause.Join("app.order", Expr.Eq(Expr.Column("user.id"), Expr.Column("order.user_id"))),
             Clause.Where([
                 Expr.And([
-                    Expr.Eq(Expr.Column("user.id"), Expr.Value(SqlValue.Value(Int64(1)))),
+                    Expr.Eq(Expr.Column("user.id"), Expr.Value(Int64(1))),
                     Expr.Range(
                         Expr.Column("user.age"),
-                        Expr.Value(SqlValue.Value(Int64(18))),
-                        Expr.Value(SqlValue.Value(Int64(60)))
+                        Expr.Value(Int64(18)),
+                        Expr.Value(Int64(60))
                     ),
                     Expr.In(Expr.Column("user.status"), [
-                        Expr.Value(SqlValue.Value("A")),
-                        Expr.Value(SqlValue.Value("B"))
+                        Expr.Value("A"),
+                        Expr.Value("B")
                     ])
                 ])
             ]),
@@ -101,10 +101,10 @@ public class SqlBuilderTestCaseSuit {
         let updateStmt = SqlStmt([
             Clause.Update("user"),
             Clause.Set([
-                ("name", Expr.Value(SqlValue.Value("Tom"))),
-                ("age", Expr.Value(SqlValue.Value(Int64(20))))
+                ("name", Expr.Value("Tom")),
+                ("age", Expr.Value(Int64(20)))
             ]),
-            Clause.Where([Expr.Eq(Expr.Column("id"), Expr.Value(SqlValue.Value(Int64(1))))])
+            Clause.Where([Expr.Eq(Expr.Column("id"), Expr.Value(Int64(1)))])
         ])
         @Assert(updateStmt.sql(dialect),
             "UPDATE \"user\" SET \"name\" = ?, \"age\" = ? WHERE \"id\" = ?")
@@ -114,8 +114,8 @@ public class SqlBuilderTestCaseSuit {
             Clause.Insert("user"),
             Clause.Columns(["name", "age"]),
             Clause.Values([
-                [Expr.Value(SqlValue.Value("A")), Expr.Value(SqlValue.Value(Int64(1)))],
-                [Expr.Value(SqlValue.Value("B")), Expr.Value(SqlValue.Value(Int64(2)))]
+                [Expr.Value("A"), Expr.Value(Int64(1))],
+                [Expr.Value("B"), Expr.Value(Int64(2))]
             ])
         ])
         @Assert(insertStmt.sql(dialect),
@@ -134,7 +134,7 @@ public class SqlBuilderTestCaseSuit {
         let stmt = SqlStmt([
             Clause.Select([Expr.Column("id")]),
             Clause.From("t"),
-            Clause.Where([Expr.Eq(Expr.Column("id"), Expr.Value(SqlValue.Value(Int64(9))))])
+            Clause.Where([Expr.Eq(Expr.Column("id"), Expr.Value(Int64(9)))])
         ])
         let result = session.query(stmt)
         result.close()
@@ -143,11 +143,45 @@ public class SqlBuilderTestCaseSuit {
 
         let updateStmt = SqlStmt([
             Clause.Update("t"),
-            Clause.Set([("id", Expr.Value(SqlValue.Value(Int64(10))))])
+            Clause.Set([("id", Expr.Value(Int64(10)))])
         ])
         session.update(updateStmt)
         @Assert(FakeDriver.lastSql, "UPDATE \"t\" SET \"id\" = $1")
         @Assert(FakeDriver.bound.size, 2)
+        session.close()
+        db.close()
+    }
+
+    /**
+     * 测试 Expr.Value 直接承载任意值，Unit 与 Option.None 均绑定为 NULL
+     */
+    @TestCase
+    public func testValueExprBinding(): Unit {
+        let dialect = BasicDialect(TEST_DIALECT)
+        let stmt = SqlStmt([
+            Clause.Update("t"),
+            Clause.Set([
+                ("a", Expr.Value(Int64(1))),
+                ("b", Expr.Value(())),
+                ("c", Expr.Value(Option<Int64>.None)),
+                ("d", Expr.Value("Tom"))
+            ])
+        ])
+        @Assert(stmt.sql(dialect), "UPDATE \"t\" SET \"a\" = ?, \"b\" = ?, \"c\" = ?, \"d\" = ?")
+        let params = stmt.params(dialect)
+        @Assert((params[0] as Int64).getOrThrow(), 1)
+        @Assert(params[1] is Unit)
+        @Assert((params[2] as ?Int64).getOrThrow().isNone())
+        @Assert((params[3] as String).getOrThrow(), "Tom")
+
+        FakeDriver.reset()
+        let db = Database.open("${TEST_DIALECT}://localhost/testdb")
+        let session = db.openSession()
+        session.update(stmt)
+        @Assert(FakeDriver.bound.size, 2)
+        @Assert(FakeDriver.nullIndexes.size, 2)
+        @Assert(FakeDriver.nullIndexes[0], 1)
+        @Assert(FakeDriver.nullIndexes[1], 2)
         session.close()
         db.close()
     }
@@ -216,8 +250,8 @@ public class SqlBuilderTestCaseSuit {
             Clause.Select([Expr.Column("id")]),
             Clause.From("user"),
             Clause.Where([
-                Expr.Eq(Expr.Column("id"), Expr.Value(SqlValue.Value(Int64(1)))),
-                Expr.Eq(Expr.Column("name"), Expr.Value(SqlValue.Value("Tom")))
+                Expr.Eq(Expr.Column("id"), Expr.Value(Int64(1))),
+                Expr.Eq(Expr.Column("name"), Expr.Value("Tom"))
             ]),
             Clause.Limit(5),
             Clause.Offset(2)
@@ -258,7 +292,7 @@ public class SqlBuilderTestCaseSuit {
         let inner = SqlStmt([
             Clause.Select([Expr.Raw("1")]),
             Clause.From("t"),
-            Clause.Where([Expr.Eq(Expr.Column("id"), Expr.Value(SqlValue.Value(Int64(1))))])
+            Clause.Where([Expr.Eq(Expr.Column("id"), Expr.Value(Int64(1)))])
         ])
         let outer = SqlStmt([
             Clause.Select([Expr.Call("COUNT", [Expr.Star])]),

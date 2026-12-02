@@ -11,7 +11,7 @@
 package cjoy.orm
 
 import std.unittest.testmacro.*
-import cjoy.orm.sql.{Database, SqlValue}
+import cjoy.orm.sql.Database
 
 @Test
 public class TransactionTestCaseSuit {
@@ -26,7 +26,7 @@ public class TransactionTestCaseSuit {
         let tx = session.openTransaction()
         @Assert(tx.isClosed())
         let result = tx.withTx<Int64>({ sess =>
-            sess.update("insert into t values (?)", [SqlValue.Value("x")])
+            sess.update("insert into t values (?)", ["x"])
             42
         })
         @Assert(result, 42)
@@ -49,7 +49,7 @@ public class TransactionTestCaseSuit {
         let tx = session.openTransaction()
         try {
             tx.withTx<Int64>({ sess =>
-                sess.update("insert into t values (?)", [SqlValue.Value("x")])
+                sess.update("insert into t values (?)", ["x"])
                 throw Exception("boom")
             })
             @Assert(false)
