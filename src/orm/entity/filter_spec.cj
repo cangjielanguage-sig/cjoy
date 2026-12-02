@@ -11,7 +11,7 @@
 package cjoy.orm.entity
 
 import std.collection.ArrayList
-import cjoy.orm.api.{Clause, Expr, OrderDirection, Session}
+import cjoy.orm.sql.{Clause, Expr, OrderDirection, Session}
 
 /**
  * 带过滤条件的 Spec 公共基类。

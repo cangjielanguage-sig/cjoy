@@ -12,7 +12,7 @@ package cjoy.orm.entity
 
 import std.collection.ArrayList
 import std.database.sql.SqlException
-import cjoy.orm.api.{ColumnNameType, Expr, Session, SqlValue}
+import cjoy.orm.sql.{ColumnNameType, Expr, Session, SqlValue}
 
 /**
  * 实体 Spec 公共基类，仅提供表元数据与值转换能力。

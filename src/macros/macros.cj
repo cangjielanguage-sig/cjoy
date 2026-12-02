@@ -20,3 +20,4 @@ public import cjoy.json.macros.*
 public import cjoy.mcp.macros.*
 public import cjoy.schedule.macros.*
 public import cjoy.validation.macros.*
+public import cjoy.orm.macros.*

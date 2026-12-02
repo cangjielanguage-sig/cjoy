@@ -11,7 +11,7 @@
 package cjoy.orm.entity
 
 import std.collection.ArrayList
-import cjoy.orm.api.SqlValue
+import cjoy.orm.sql.SqlValue
 
 /**
  * 查询结果映射器。
@@ -34,7 +34,7 @@ public interface ResultMapper<R> {
      * @param col 当前列定义
      * @param value 当前列的值
      */
-    func bind(col: Column, value: Any): Unit
+    mut func bind(col: Column, value: Any): Unit
 }
 
 /**
@@ -64,7 +64,7 @@ public interface TableEntity<T> <: ResultMapper<T> {
      * @param col 当前列定义
      * @param value 当前列的值
      */
-    func bind(col: Column, value: Any): Unit {
+    mut func bind(col: Column, value: Any): Unit {
         // 默认不做绑定，由具体实体覆写
     }
 
@@ -95,6 +95,8 @@ public class Column {
     public let tableAlias: String
     /** 是否参与默认查询列 */
     public let select: Bool
+    /** 是否为主键列 */
+    public let primaryKey: Bool
     /** 是否允许为 NULL */
     public let nullable: Bool
     private let _snakeCaseName: String
@@ -107,14 +109,16 @@ public class Column {
      * @param table 所属表名或表别名
      * @param tableAlias 表别名
      * @param select 是否参与默认查询列
+     * @param primaryKey 是否为主键列
      * @param nullable 是否允许 NULL
      */
     public init(name: String, table!: String = "", tableAlias!: String = "",
-        select!: Bool = true, nullable!: Bool = false) {
+        select!: Bool = true, primaryKey!: Bool = false, nullable!: Bool = false) {
         this.name = name
         this.table = table
         this.tableAlias = tableAlias
         this.select = select
+        this.primaryKey = primaryKey
         this.nullable = nullable
         this._snakeCaseName = joinWords(name, false)
         this._constCaseName = joinWords(name, true)

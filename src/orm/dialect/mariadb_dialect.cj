@@ -10,7 +10,7 @@
 
 package cjoy.orm.dialect
 
-import cjoy.orm.api.BasicDialect
+import cjoy.orm.sql.BasicDialect
 
 /**
  * MariaDB 方言。

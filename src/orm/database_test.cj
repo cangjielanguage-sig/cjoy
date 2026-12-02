@@ -12,7 +12,7 @@ package cjoy.orm
 
 import std.database.sql.{PooledDatasource, SqlException, SqlOption}
 import std.unittest.testmacro.*
-import cjoy.orm.api.{Database, Options, SqlValue}
+import cjoy.orm.sql.{Database, Options, SqlValue}
 
 @Test
 public class DatabaseTestCaseSuit {

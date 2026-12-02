@@ -11,7 +11,7 @@
 package cjoy.orm
 
 import std.unittest.testmacro.*
-import cjoy.orm.api.*
+import cjoy.orm.sql.*
 import cjoy.orm.dialect.*
 
 @Test

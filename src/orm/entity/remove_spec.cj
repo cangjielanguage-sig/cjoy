@@ -12,7 +12,7 @@ package cjoy.orm.entity
 
 import std.collection.ArrayList
 import std.database.sql.SqlException
-import cjoy.orm.api.{Clause, Expr, Session, SqlStmt}
+import cjoy.orm.sql.{Clause, Expr, Session, SqlStmt}
 
 /**
  * 实体删除构造器。

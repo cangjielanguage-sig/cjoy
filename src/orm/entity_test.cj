@@ -11,7 +11,7 @@
 package cjoy.orm
 
 import std.unittest.testmacro.*
-import cjoy.orm.api.{ColumnNameType, Database, Options, SqlValue}
+import cjoy.orm.sql.{ColumnNameType, Database, Options, SqlValue}
 import cjoy.orm.entity.*
 
 // 测试用实体
@@ -35,7 +35,7 @@ class UserEntity <: TableEntity<UserEntity> {
     }
 
     public static func getPrimaryKeys(): Array<Column> {
-        [Column("id")]
+        [Column("id", primaryKey: true)]
     }
 
     public static func getColumns(): Array<Column> {
@@ -131,6 +131,8 @@ public class EntityTestCaseSuit {
         @Assert(Column("user_name").constCaseName, "USER_NAME")
         @Assert(Column("user-id").snakeCaseName, "user_id")
         @Assert(Column("age").select, true)
+        @Assert(Column("age").primaryKey, false)
+        @Assert(Column("id", primaryKey: true).primaryKey, true)
         let optionalColumn = Column("age", select: false, nullable: true)
         @Assert(optionalColumn.nullable, true)
     }

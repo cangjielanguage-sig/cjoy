@@ -12,7 +12,7 @@ package cjoy.orm.entity
 
 import std.collection.ArrayList
 import std.database.sql.QueryResult
-import cjoy.orm.api.{Clause, Expr, Session, SqlStmt}
+import cjoy.orm.sql.{Clause, Expr, Session, SqlStmt}
 
 /**
  * 自定义投影查询构造器。
@@ -172,7 +172,7 @@ public class QueryMapperSpec<T, R> <: FilterSpec<T, QueryMapperSpec<T, R>>
     private func mapRows(result: QueryResult): Array<R> {
         let rows = ArrayList<R>()
         while (result.next()) {
-            let row = R.newInstance()
+            var row = R.newInstance()
             for (i in 0.._selectedColumns.size) {
                 let value = match (result.getOrNull<Any>(Int64(i))) {
                     case Some(v) => v

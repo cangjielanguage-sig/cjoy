@@ -8,7 +8,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
-package cjoy.orm.api
+package cjoy.orm.sql
 
 /**
  * SQL 绑定参数值。

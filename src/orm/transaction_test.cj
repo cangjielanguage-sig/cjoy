@@ -11,7 +11,7 @@
 package cjoy.orm
 
 import std.unittest.testmacro.*
-import cjoy.orm.api.{Database, SqlValue}
+import cjoy.orm.sql.{Database, SqlValue}
 
 @Test
 public class TransactionTestCaseSuit {

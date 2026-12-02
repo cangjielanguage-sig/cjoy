@@ -12,7 +12,7 @@ package cjoy.orm.entity
 
 import std.collection.ArrayList
 import std.database.sql.QueryResult
-import cjoy.orm.api.{Clause, Expr, Session, SqlStmt}
+import cjoy.orm.sql.{Clause, Expr, Session, SqlStmt}
 
 /**
  * 实体查询构造器。
@@ -140,21 +140,16 @@ public class QuerySpec<T> <: FilterSpec<T, QuerySpec<T>> where T <: TableEntity<
     private func bindRows(result: QueryResult): Array<T> {
         let entities = ArrayList<T>()
         while (result.next()) {
-            let entity = T.newInstance()
-            bindColumns(entity, result)
+            var entity = T.newInstance()
+            for (i in 0.._selectedColumns.size) {
+                let value = match (result.getOrNull<Any>(Int64(i))) {
+                    case Some(v) => v
+                    case None => () as Any
+                }
+                entity.bind(_selectedColumns[i], value)
+            }
             entities.add(entity)
         }
         entities.toArray()
-    }
-
-    // 按选中列的顺序把值绑定到实体
-    private func bindColumns(entity: T, result: QueryResult): Unit {
-        for (i in 0.._selectedColumns.size) {
-            let value = match (result.getOrNull<Any>(Int64(i))) {
-                case Some(v) => v
-                case None => () as Any
-            }
-            entity.bind(_selectedColumns[i], value)
-        }
     }
 }

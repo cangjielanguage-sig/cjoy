@@ -10,7 +10,7 @@
 
 package cjoy.orm.dialect
 
-import cjoy.orm.api.Database
+import cjoy.orm.sql.Database
 
 // 使用指定引号引用标识符，并通过双写引号进行转义
 internal func quoteName(name: String, mark: String): String {

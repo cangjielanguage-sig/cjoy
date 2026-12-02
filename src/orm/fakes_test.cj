@@ -14,7 +14,7 @@ import std.collection.{ArrayList, HashMap, Map}
 import std.database.sql.{ColumnInfo, Connection, ConnectionState, Datasource, Driver, DriverManager,
     QueryResult, SqlDbType, Statement, Transaction as SqlTransaction,
     TransactionAccessMode, TransactionDeferrableMode, TransactionIsoLevel, UpdateResult}
-import cjoy.orm.api.{BasicDialect, Database}
+import cjoy.orm.sql.{BasicDialect, Database}
 
 const TEST_DRIVER: String = "orm-api-test-driver"
 const TEST_DIALECT: String = "orm-api-test"
