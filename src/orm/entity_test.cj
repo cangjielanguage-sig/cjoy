@@ -100,6 +100,43 @@ public class StringKeyUser {
     var name: String = ""
 }
 
+// 主键 0 为合法值的实体，通过覆写 hasId 禁止生成器覆盖
+class CustomIdEntity <: TableEntity<CustomIdEntity> {
+    public var id: Int64 = 0
+
+    public static func getTableName(): String {
+        "custom_id"
+    }
+
+    public static func getSchema(): String {
+        ""
+    }
+
+    public static func getPrimaryKeys(): Array<Column> {
+        [Column("id", primaryKey: true, idGenerator: "seq_id")]
+    }
+
+    public static func getColumns(): Array<Column> {
+        [Column("id", primaryKey: true, idGenerator: "seq_id")]
+    }
+
+    public static func newInstance(): CustomIdEntity {
+        CustomIdEntity()
+    }
+
+    public func value(column: Column): SqlValue {
+        SqlValue.Value(id)
+    }
+
+    public func setId(column: Column, value: Any): Unit {
+        id = (value as Int64).getOrThrow()
+    }
+
+    public func hasId(column: Column): Bool {
+        true
+    }
+}
+
 // 测试用主键生成器
 class SequenceIdGenerator <: IdGenerator {
     private var current: Int64 = 100
@@ -302,7 +339,8 @@ public class EntityTestCaseSuit {
      */
     @TestCase
     public func testInsertIdGeneration(): Unit {
-        IdGenerators.clear()
+        IdGenerators.remove("seq_id")
+        IdGenerators.remove("str_id")
         IdGenerators.register("seq_id", SequenceIdGenerator())
         IdGenerators.register("str_id", PrefixIdGenerator())
         @Assert(IdGenerators.contains("seq_id"), true)
@@ -341,7 +379,8 @@ public class EntityTestCaseSuit {
         @Assert(IdGenerators.contains("seq_id"), false)
         session.close()
         db.close()
-        IdGenerators.clear()
+        IdGenerators.remove("seq_id")
+        IdGenerators.remove("str_id")
     }
 
     /**
@@ -565,5 +604,144 @@ public class EntityTestCaseSuit {
             "INSERT INTO \"user\" (\"ID\", \"USER_NAME\", \"AGE\") VALUES (?, ?, ?)")
         session.close()
         db.close()
+    }
+
+    /**
+     * 测试 one() 保留排序等尾子句
+     */
+    @TestCase
+    public func testQuerySpecOneWithOrder(): Unit {
+        FakeDriver.reset()
+        let db = Database.open("${TEST_DIALECT}://localhost/testdb")
+        let session = db.openSession()
+        let user = QuerySpec<UserEntity>(session).orderByDesc(Column("id")).one()
+        @Assert(user.isSome())
+        @Assert(FakeDriver.lastSql,
+            "SELECT \"id\", \"user_name\", \"age\" FROM \"user\" ORDER BY \"id\" DESC LIMIT 1")
+        session.close()
+        db.close()
+    }
+
+    /**
+     * 测试分组 count 统计分组数而不是第一组行数
+     */
+    @TestCase
+    public func testGroupedCount(): Unit {
+        FakeDriver.reset()
+        FakeQueryResult.row = [Int64(2)]
+        FakeQueryResult.names = ["value"]
+        let db = Database.open("${TEST_DIALECT}://localhost/testdb")
+        let session = db.openSession()
+        let count = QuerySpec<UserEntity>(session)
+            .groupBy([Column("userName")])
+            .having({ h => h.gt(Column("age"), Int64(18)) })
+            .count()
+        @Assert(count, 2)
+        @Assert(FakeDriver.lastSql,
+            "SELECT COUNT(*) FROM (SELECT 1 FROM \"user\" GROUP BY \"user_name\" " +
+            "HAVING \"age\" > ?) AS \"_c\"")
+        @Assert(FakeDriver.bound.size, 1)
+        FakeQueryResult.row = [Int64(1), "Tom", Int64(20)]
+        FakeQueryResult.names = ["id", "user_name", "age"]
+        session.close()
+        db.close()
+    }
+
+    /**
+     * 测试 having 多次调用会追加，且 lambda 内的排序设置被忽略
+     */
+    @TestCase
+    public func testHavingAppends(): Unit {
+        FakeDriver.reset()
+        let db = Database.open("${TEST_DIALECT}://localhost/testdb")
+        let session = db.openSession()
+        QuerySpec<UserEntity>(session)
+            .groupBy([Column("id")])
+            .having({ h => h.gt(Column("age"), Int64(10)).orderByAsc(Column("userName")) })
+            .having({ h => h.lt(Column("age"), Int64(60)) })
+            .all()
+        @Assert(FakeDriver.lastSql,
+            "SELECT \"id\", \"user_name\", \"age\" FROM \"user\" GROUP BY \"id\" " +
+            "HAVING \"age\" > ? AND \"age\" < ?")
+        @Assert(FakeDriver.bound.size, 2)
+        session.close()
+        db.close()
+    }
+
+    /**
+     * 测试空列表 IN 与 NOT IN 生成恒假/恒真条件
+     */
+    @TestCase
+    public func testEmptyInValues(): Unit {
+        FakeDriver.reset()
+        let db = Database.open("${TEST_DIALECT}://localhost/testdb")
+        let session = db.openSession()
+        QuerySpec<UserEntity>(session).inValues(Column("id"), []).all()
+        @Assert(FakeDriver.lastSql, "SELECT \"id\", \"user_name\", \"age\" FROM \"user\" WHERE 1 = 0")
+        FakeDriver.reset()
+        QuerySpec<UserEntity>(session).notIn(Column("id"), []).all()
+        @Assert(FakeDriver.lastSql,
+            "SELECT \"id\", \"user_name\", \"age\" FROM \"user\" WHERE NOT (1 = 0)")
+        session.close()
+        db.close()
+    }
+
+    /**
+     * 测试 columnValueOrNull 区分 NULL 与缺失列
+     */
+    @TestCase
+    public func testColumnValueOrNull(): Unit {
+        FakeQueryResult.row = [Int64(42)]
+        FakeQueryResult.names = ["user_name"]
+        FakeQueryResult.nulls = [0]
+        let result = FakeQueryResult()
+        @Assert(columnValueOrNull(result, Column("userName")).isNone())
+        FakeQueryResult.nulls = []
+        @Assert((columnValueOrNull(result, Column("userName")).getOrThrow() as Int64).getOrThrow(), 42)
+        @Assert(columnValueOrNull(result, Column("missing")).isNone())
+        FakeQueryResult.row = [Int64(1), "Tom", Int64(20)]
+        FakeQueryResult.names = ["id", "user_name", "age"]
+    }
+
+    /**
+     * 测试宏生成的 bind 遇到 NULL 时保留字段默认值
+     */
+    @TestCase
+    public func testNullColumnBinding(): Unit {
+        FakeDriver.reset()
+        FakeQueryResult.row = [Int64(1), "Tom"]
+        FakeQueryResult.names = ["id", "name"]
+        FakeQueryResult.nulls = [1]
+        let db = Database.open("${TEST_DIALECT}://localhost/testdb")
+        let session = db.openSession()
+        let users = QuerySpec<GeneratedUser>(session).select().all()
+        @Assert(users.size, 1)
+        @Assert(users[0].id, 1)
+        @Assert(users[0].name, "")
+        FakeQueryResult.nulls = []
+        FakeQueryResult.row = [Int64(1), "Tom", Int64(20)]
+        FakeQueryResult.names = ["id", "user_name", "age"]
+        session.close()
+        db.close()
+    }
+
+    /**
+     * 测试实体可覆写 hasId 保留合法的 0 主键
+     */
+    @TestCase
+    public func testHasIdOverride(): Unit {
+        IdGenerators.remove("seq_id")
+        IdGenerators.register("seq_id", SequenceIdGenerator())
+        FakeDriver.reset()
+        let db = Database.open("${TEST_DIALECT}://localhost/testdb")
+        let session = db.openSession()
+        let saved = InsertSpec<CustomIdEntity>(session).save(CustomIdEntity())
+        @Assert(saved.id, 0)
+        @Assert(FakeDriver.bound.size, 1)
+        let (_, boundValue) = FakeDriver.bound[0]
+        @Assert((boundValue as Int64).getOrThrow(), 0)
+        session.close()
+        db.close()
+        IdGenerators.remove("seq_id")
     }
 }

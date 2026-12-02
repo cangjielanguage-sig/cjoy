@@ -133,6 +133,11 @@ public class Options {
         this._columnNameType = columnNameType
     }
 
+    /** 是否配置了用户名或密码中的任意一项 */
+    public func hasCredentials(): Bool {
+        !_user.isEmpty() || !_password.isEmpty()
+    }
+
     /**
      * 生成需要传递给驱动的认证参数
      *

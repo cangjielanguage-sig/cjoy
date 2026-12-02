@@ -175,6 +175,7 @@ main(): Int64 {
 - [调度任务](doc/usage_guide/schedule.md)
 - [事件总线](doc/usage_guide/eventbus.md)
 - [Http 服务](doc/usage_guide/httpx.md)
+- [ORM](doc/usage_guide/orm.md)
 
 ### 安全认证
 

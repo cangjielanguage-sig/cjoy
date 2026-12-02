@@ -14,6 +14,25 @@ import std.unittest.testmacro.*
 import cjoy.orm.sql.*
 import cjoy.orm.dialect.*
 
+// 编号占位符 + MySQL 引用规则的测试方言，便于观察 rewrite 是否跳过引用内容
+class NumberedMysqlDialect <: BasicDialect {
+    public init() {
+        super(TEST_DIALECT, driver: TEST_DRIVER)
+    }
+
+    public override func placeholder(index: Int64): String {
+        "$${index + 1}"
+    }
+
+    public override func quoteRunes(): Array<Rune> {
+        [r'\'', r'"', r'`']
+    }
+
+    public override func backslashEscapes(): Bool {
+        true
+    }
+}
+
 @Test
 public class SqlBuilderTestCaseSuit {
     /**
@@ -206,5 +225,57 @@ public class SqlBuilderTestCaseSuit {
         @Assert(stmt.sql(dialect),
             "SELECT \"id\" FROM \"user\" WHERE \"id\" = $1 AND \"name\" = $2 LIMIT 5 OFFSET 2")
         @Assert(stmt.params(dialect).size, 2)
+    }
+
+    /**
+     * 测试空列表 IN 渲染为恒真/恒假条件而不是非法的 IN ()
+     */
+    @TestCase
+    public func testEmptyIn(): Unit {
+        let dialect = BasicDialect(TEST_DIALECT)
+        let inStmt = SqlStmt([
+            Clause.Select([Expr.Column("id")]),
+            Clause.From("t"),
+            Clause.Where([Expr.In(Expr.Column("id"), [])])
+        ])
+        @Assert(inStmt.sql(dialect), "SELECT \"id\" FROM \"t\" WHERE 1 = 0")
+        @Assert(inStmt.params(dialect).isEmpty())
+
+        let notInStmt = SqlStmt([
+            Clause.Select([Expr.Column("id")]),
+            Clause.From("t"),
+            Clause.Where([Expr.Not(Expr.In(Expr.Column("id"), []))])
+        ])
+        @Assert(notInStmt.sql(dialect), "SELECT \"id\" FROM \"t\" WHERE NOT (1 = 0)")
+    }
+
+    /**
+     * 测试子查询 FROM 渲染并把子查询参数并入外层语句
+     */
+    @TestCase
+    public func testFromSelect(): Unit {
+        let dialect = BasicDialect(TEST_DIALECT)
+        let inner = SqlStmt([
+            Clause.Select([Expr.Raw("1")]),
+            Clause.From("t"),
+            Clause.Where([Expr.Eq(Expr.Column("id"), Expr.Value(SqlValue.Value(Int64(1))))])
+        ])
+        let outer = SqlStmt([
+            Clause.Select([Expr.Call("COUNT", [Expr.Star])]),
+            Clause.FromSelect(inner)
+        ])
+        @Assert(outer.sql(dialect), "SELECT COUNT(*) FROM (SELECT 1 FROM \"t\" WHERE \"id\" = ?) AS \"_c\"")
+        @Assert(outer.params(dialect).size, 1)
+    }
+
+    /**
+     * 测试 BasicDialect 的标识符转义与 MySQL 的引用符/反斜杠处理
+     */
+    @TestCase
+    public func testDialectEscaping(): Unit {
+        let basic = BasicDialect(TEST_DIALECT)
+        @Assert(basic.quoteIdentifier("na\"me"), "\"na\"\"me\"")
+        let dialect = NumberedMysqlDialect()
+        @Assert(dialect.rewrite("select `a?b`, 'it\\'s ?', ?"), "select `a?b`, 'it\\'s ?', $1")
     }
 }

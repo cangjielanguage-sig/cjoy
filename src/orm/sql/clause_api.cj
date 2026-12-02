@@ -57,7 +57,7 @@ public enum Expr {
     | Add(Expr, Expr)
     /** 减法，用于自减赋值 */
     | Sub(Expr, Expr)
-    /** 属于列表 */
+    /** 属于列表，列表为空时渲染为恒假条件 `1 = 0` */
     | In(Expr, Array<Expr>)
     /** 为 NULL */
     | IsNull(Expr)
@@ -88,6 +88,8 @@ public enum Clause {
     Select(Array<Expr>)
     /** FROM 表名 */
     | From(String)
+    /** FROM 子查询，子查询的绑定参数按出现顺序并入外层语句 */
+    | FromSelect(SqlStmt)
     /** JOIN 表名与关联条件 */
     | Join(String, Expr)
     /** WHERE 条件，多个条件以 AND 连接 */
@@ -157,6 +159,7 @@ private class SqlBuilder {
         match (clause) {
             case Clause.Select(_) => appendQueryClause(clause)
             case Clause.From(_) => appendQueryClause(clause)
+            case Clause.FromSelect(_) => appendQueryClause(clause)
             case Clause.Join(_, _) => appendQueryClause(clause)
             case Clause.Where(_) => appendQueryClause(clause)
             case Clause.GroupBy(_) => appendQueryClause(clause)
@@ -175,6 +178,15 @@ private class SqlBuilder {
             case Clause.From(table) =>
                 _buffer.append("FROM ")
                 appendName(table)
+            case Clause.FromSelect(inner) =>
+                let (text, values) = inner.build(_dialect)
+                _buffer.append("FROM (")
+                _buffer.append(text)
+                _buffer.append(") AS ")
+                _buffer.append(_dialect.quoteIdentifier("_c"))
+                for (value in values) {
+                    _params.add(value)
+                }
             case Clause.Join(table, on) =>
                 _buffer.append("JOIN ")
                 appendName(table)
@@ -273,10 +285,14 @@ private class SqlBuilder {
             case Expr.Ge(l, r) => appendBinary(l, r, ">=")
             case Expr.Like(l, r) => appendBinary(l, r, "LIKE")
             case Expr.In(item, items) =>
-                appendExpr(item)
-                _buffer.append(" IN (")
-                appendExprList(items, ", ")
-                _buffer.append(")")
+                if (items.isEmpty()) {
+                    _buffer.append("1 = 0")
+                } else {
+                    appendExpr(item)
+                    _buffer.append(" IN (")
+                    appendExprList(items, ", ")
+                    _buffer.append(")")
+                }
             case Expr.IsNull(inner) =>
                 appendExpr(inner)
                 _buffer.append(" IS NULL")

@@ -14,12 +14,18 @@ import std.collection.ArrayList
 import std.collection.concurrent.ConcurrentHashMap
 import std.database.sql.{DriverManager, PooledDatasource, SqlException, SqlOption}
 import std.sync.{AtomicBool, Mutex}
+import cjoy.log.macros.*
 
 // 合并驱动参数，Options 中显式配置的认证信息优先
 private func mergeParams(params: Array<(String, String)>, options: Options): Array<(String, String)> {
     let overrides = options.credentials()
+    let replaceCredentials = options.hasCredentials()
     let result = ArrayList<(String, String)>()
     for ((key, value) in params) {
+        // 配置了任一认证项时，丢弃 params 中成对的旧认证信息，避免新旧凭据混用
+        if (replaceCredentials && (key == SqlOption.Username || key == SqlOption.Password)) {
+            continue
+        }
         var overridden = false
         for ((name, _) in overrides) {
             if (name == key) {
@@ -168,6 +174,7 @@ public class Database <: Resource {
         let driver = DriverManager.getDriver(dialect.driver).getOrThrow({
             => SqlException("Database driver '${dialect.driver}' is not found")
         })
+        @JoyLogInfo("[ORM] open database, dialect=${dialect.name}, driver=${dialect.driver}")
         let pool = PooledDatasource(driver.open(url, actualParams))
         options.apply(pool)
         return Database(url, dialect, pool, options)
@@ -195,6 +202,7 @@ public class Database <: Resource {
         if (!_closed.compareAndSwap(false, true)) {
             return
         }
+        @JoyLogInfo("[ORM] close connection pool, dialect=${dialect.name}")
         _pool.close()
     }
 }

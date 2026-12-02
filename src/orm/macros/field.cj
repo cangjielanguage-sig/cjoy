@@ -21,6 +21,7 @@ class OrmFieldInfo {
     var columnName: String = ""
     var exist: Bool = true
     var select: Bool = true
+    var nullable: Bool = false
     var primaryKey: Bool = false
     var idGen: String = ""
 
@@ -39,13 +40,14 @@ class OrmFieldInfo {
     /** 解析 TableField 宏属性。 */
     func parseTableField(attr: Tokens): Unit {
         let map: MapToString = parserAttrs(attr,
-            validKeys: ["name", "exist", "select"], macroName: "TableField")
+            validKeys: ["name", "exist", "select", "nullable"], macroName: "TableField")
         let n = map.getString("name") ?? ""
         if (n != "") {
             this.columnName = n
         }
         this.exist = boolAttr(map, "exist", true)
         this.select = boolAttr(map, "select", true)
+        this.nullable = boolAttr(map, "nullable", false)
     }
 
     /** 解析 PrimaryKey 宏属性，并把字段标记为主键。 */
@@ -82,16 +84,26 @@ private func boolAttr(map: MapToString, key: String, def: Bool): Bool {
 class OrmFieldCache {
     static let INFOS: HashMap<String, OrmFieldInfo> = HashMap()
 
+    // 以字段声明的源码位置作为 key，避免不同类中同名字段互相覆盖
+    private static func cacheKey(vd: VarDecl): String {
+        let pos = vd.identifier.pos
+        if (pos.isEmpty()) {
+            vd.identifier.value
+        } else {
+            "${pos.fileID}:${pos.line}:${pos.column}:${vd.identifier.value}"
+        }
+    }
+
     public static func clear(): Unit {
         INFOS.clear()
     }
 
-    public static func add(vid: String, info: OrmFieldInfo): Unit {
-        INFOS.add(vid, info)
+    public static func add(vd: VarDecl, info: OrmFieldInfo): Unit {
+        INFOS.add(cacheKey(vd), info)
     }
 
     public static func getOrCreate(vd: VarDecl): OrmFieldInfo {
-        INFOS.get(vd.identifier.value) ?? OrmFieldInfo(vd.identifier.value)
+        INFOS.get(cacheKey(vd)) ?? OrmFieldInfo(vd.identifier.value)
     }
 }
 
@@ -112,7 +124,7 @@ func parseTableField(attr: Tokens, input: Tokens): Unit {
     if (let Some(vd) <- fieldDecl(input)) {
         let info = OrmFieldCache.getOrCreate(vd)
         info.parseTableField(attr)
-        OrmFieldCache.add(vd.identifier.value, info)
+        OrmFieldCache.add(vd, info)
     }
 }
 
@@ -121,6 +133,6 @@ func parsePrimaryKey(attr: ?Tokens, input: Tokens): Unit {
     if (let Some(vd) <- fieldDecl(input)) {
         let info = OrmFieldCache.getOrCreate(vd)
         info.parsePrimaryKey(attr)
-        OrmFieldCache.add(vd.identifier.value, info)
+        OrmFieldCache.add(vd, info)
     }
 }

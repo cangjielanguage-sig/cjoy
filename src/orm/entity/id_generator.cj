@@ -10,7 +10,7 @@
 
 package cjoy.orm.entity
 
-import std.collection.HashMap
+import std.collection.concurrent.ConcurrentHashMap
 
 /**
  * 主键值生成器，生成值通常为 String 或 Int。
@@ -28,9 +28,11 @@ public interface IdGenerator {
  * 主键生成器注册中心。
  *
  * 按名称注册生成器，实体通过 `@PrimaryKey[idgen = "name"]` 引用。
+ * 内部使用并发映射，可被多个线程同时注册、查找与生成。
  */
 public class IdGenerators {
-    private static let _generators: HashMap<String, IdGenerator> = HashMap<String, IdGenerator>()
+    private static let _generators: ConcurrentHashMap<String, IdGenerator> =
+        ConcurrentHashMap<String, IdGenerator>()
 
     /**
      * 按名称注册生成器，同名注册会覆盖已有生成器
@@ -43,16 +45,13 @@ public class IdGenerators {
     }
 
     /**
-     * 按名称生成主键值
+     * 按名称查找已注册的生成器
      *
      * @param name 生成器名称
-     * @return 生成的值，未注册时返回 Unit
+     * @return 生成器实例，未注册时返回 None
      */
-    public static func generate(name: String): Any {
-        match (_generators.get(name)) {
-            case Some(generator) => generator.genId()
-            case None => ()
-        }
+    public static func get(name: String): ?IdGenerator {
+        _generators.get(name)
     }
 
     /**
@@ -62,7 +61,7 @@ public class IdGenerators {
      * @return 已注册时返回 true
      */
     public static func contains(name: String): Bool {
-        _generators.get(name).isSome()
+        _generators.contains(name)
     }
 
     /**
@@ -72,10 +71,5 @@ public class IdGenerators {
      */
     public static func remove(name: String): Unit {
         _generators.remove(name)
-    }
-
-    /** 清空所有已注册的生成器 */
-    public static func clear(): Unit {
-        _generators.clear()
     }
 }

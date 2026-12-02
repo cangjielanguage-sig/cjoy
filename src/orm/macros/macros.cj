@@ -13,7 +13,7 @@ macro package cjoy.orm.macros
 import std.ast.Tokens
 
 // 公开转出运行时类型，这样只引用本宏包就可以编译生成的代码
-public import cjoy.orm.entity.{TableEntity, ResultMapper, Column}
+public import cjoy.orm.entity.{TableEntity, ResultMapper, Column, columnValueOrNull}
 public import cjoy.orm.sql.SqlValue
 
 /**
@@ -42,6 +42,7 @@ public macro Table(attr: Tokens, input: Tokens): Tokens {
  * @attribute name 列名，缺省时使用字段名
  * @attribute exist 表中是否存在该列，缺省为 true
  * @attribute select 是否参与默认查询，缺省为 true
+ * @attribute nullable 数据库列是否允许 NULL，缺省为 false
  */
 public macro TableField(attr: Tokens, input: Tokens): Tokens {
     parseTableField(attr, input)

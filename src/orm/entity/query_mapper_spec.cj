@@ -106,21 +106,13 @@ public class QueryMapperSpec<T, R> <: FilterSpec<T, QueryMapperSpec<T, R>>
     }
 
     /**
-     * 统计满足条件的记录数，忽略分页与排序设置
+     * 统计满足条件的记录数，忽略分页与排序设置；
+     * 分组查询按分组数量统计。
      *
      * @return 记录数
      */
     public func count(): Int64 {
-        let clauses = ArrayList<Clause>()
-        clauses.add(Clause.Select([Expr.Call("COUNT", [Expr.Star])]))
-        clauses.add(Clause.From(tableRef()))
-        for (item in _joins) {
-            clauses.add(item)
-        }
-        if (hasConditions()) {
-            clauses.add(Clause.Where(_conditions.toArray()))
-        }
-        let result = _session.query(SqlStmt(clauses.toArray()))
+        let result = _session.query(countStatement(_joins.toArray()))
         try {
             if (result.next()) { result.get<Int64>(0) } else { 0 }
         } finally {
@@ -149,10 +141,7 @@ public class QueryMapperSpec<T, R> <: FilterSpec<T, QueryMapperSpec<T, R>>
         if (hasConditions()) {
             clauses.add(Clause.Where(_conditions.toArray()))
         }
-        match (limit) {
-            case Some(count) => clauses.add(Clause.Limit(count))
-            case None => appendTailClauses(clauses)
-        }
+        appendLimitedTail(clauses, limit)
         let result = _session.query(SqlStmt(clauses.toArray()))
         try {
             mapRows(result)

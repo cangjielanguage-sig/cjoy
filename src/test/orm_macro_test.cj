@@ -65,11 +65,13 @@ class TestColumnInfo <: ColumnInfo {
 class TestQueryResult <: QueryResult {
     private let _names: Array<String>
     private let _values: Array<Any>
+    private let _isNull: Bool
     private var _nextCalled: Bool = false
 
-    init(name: String, value: Any) {
+    init(name: String, value: Any, isNull!: Bool = false) {
         this._names = [name]
         this._values = [value]
+        this._isNull = isNull
     }
 
     public prop columnInfos: Array<ColumnInfo> {
@@ -101,7 +103,11 @@ class TestQueryResult <: QueryResult {
     }
 
     public func getOrNull<T>(index: Int64): ?T {
-        _values[index] as T
+        if (_isNull) {
+            None
+        } else {
+            _values[index] as T
+        }
     }
 
     public func isClosed(): Bool {
@@ -113,8 +119,8 @@ class TestQueryResult <: QueryResult {
 }
 
 // 构造只包含一列的结果集
-private func resultOf(name: String, value: Any): QueryResult {
-    TestQueryResult(name, value)
+private func resultOf(name: String, value: Any, isNull!: Bool = false): QueryResult {
+    TestQueryResult(name, value, isNull: isNull)
 }
 
 // @Table 作用于类，指定表名
@@ -152,6 +158,16 @@ public class MacroUserRow {
 
     @TableField[exist = false]
     var ignored: String = ""
+}
+
+// 带可空字段的实体，验证 nullable 属性与 NULL 绑定行为
+@Table[name = "nullable_user"]
+public class NullableUser {
+    @PrimaryKey
+    var id: Int64 = 0
+
+    @TableField[nullable = true]
+    var nickname: String = "default"
 }
 
 @Test
@@ -218,5 +234,18 @@ public class OrmMacroTestCaseSuit {
         @Assert(row.name, "Alice")
         @Assert(row.age, 20)
         @Assert(row.ignored, "")
+    }
+
+    @TestCase
+    public func testNullableFieldAndNullBinding(): Unit {
+        let columns = NullableUser.getColumns()
+        @Assert(columns.size, 2)
+        @Assert(columns[0].nullable, false)
+        @Assert(columns[1].nullable, true)
+        let entity = NullableUser.newInstance()
+        entity.bind(Column("nickname"), resultOf("nickname", "", isNull: true))
+        @Assert(entity.nickname, "default")
+        entity.bind(Column("nickname"), resultOf("nickname", "Tom"))
+        @Assert(entity.nickname, "Tom")
     }
 }

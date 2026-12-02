@@ -83,6 +83,7 @@ class FakeColumnInfo <: ColumnInfo {
 class FakeQueryResult <: QueryResult {
     static var row: Array<Any> = [Int64(1), "Tom", Int64(20)]
     static var names: Array<String> = ["id", "user_name", "age"]
+    static var nulls: Array<Int64> = []
     private var _closed: Bool = false
     private var _nextCalled: Bool = false
 
@@ -115,6 +116,11 @@ class FakeQueryResult <: QueryResult {
     }
 
     public func getOrNull<T>(index: Int64): ?T {
+        for (i in nulls) {
+            if (i == index) {
+                return None
+            }
+        }
         row[index] as T
     }
 

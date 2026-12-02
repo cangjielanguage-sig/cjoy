@@ -85,8 +85,24 @@ private func formatPagination(limit: ?Int64, offset: ?Int64): String {
     builder.toString()
 }
 
-// 将 SQL 中字符串字面量之外的 `?` 依次替换为方言占位符
-private func rewritePlaceholders(sql: String, dialect: Dialect): String {
+// 使用指定引号包裹标识符，并通过双写引号转义
+private func quoteEscaped(identifier: String, mark: String): String {
+    "${mark}${identifier.replace(mark, "${mark}${mark}")}${mark}"
+}
+
+// 判断当前字符是否为该方言认可的引用符
+private func isQuoteRune(rune: Rune, quotes: Array<Rune>): Bool {
+    for (q in quotes) {
+        if (rune == q) {
+            return true
+        }
+    }
+    false
+}
+
+// 将 SQL 中字符串字面量与引用标识符之外的 `?` 依次替换为方言占位符
+private func rewritePlaceholders(sql: String, dialect: Dialect,
+    quotes: Array<Rune>, backslashEscapes: Bool): String {
     let builder = StringBuilder()
     let runes = sql.toRuneArray()
     var quoteRune: ?Rune = None
@@ -97,7 +113,10 @@ private func rewritePlaceholders(sql: String, dialect: Dialect): String {
         match (quoteRune) {
             case Some(q) =>
                 builder.append(rune)
-                if (rune == q) {
+                if (backslashEscapes && rune == r'\\' && i + 1 < runes.size) {
+                    builder.append(runes[i + 1])
+                    i += 1
+                } else if (rune == q) {
                     if (i + 1 < runes.size && runes[i + 1] == q) {
                         builder.append(runes[i + 1])
                         i += 1
@@ -106,7 +125,7 @@ private func rewritePlaceholders(sql: String, dialect: Dialect): String {
                     }
                 }
             case None =>
-                if (rune == r'\'' || rune == r'"') {
+                if (isQuoteRune(rune, quotes)) {
                     quoteRune = rune
                     builder.append(rune)
                 } else if (rune == r'?') {
@@ -153,9 +172,19 @@ public open class BasicDialect <: Dialect {
         this._driver = if (driver.isEmpty()) { name } else { driver }
     }
 
-    /** 使用双引号引用标识符 */
+    /** 使用双引号引用标识符，双写内部的引号完成转义 */
     public open func quoteIdentifier(identifier: String): String {
-        "\"${identifier}\""
+        quoteEscaped(identifier, "\"")
+    }
+
+    /** 本方言在 rewrite 时需要跳过的引用符，默认覆盖单引号与双引号 */
+    public open func quoteRunes(): Array<Rune> {
+        [r'\'', r'"']
+    }
+
+    /** 本方言在字符串字面量内是否把反斜杠视为转义符，默认关闭 */
+    public open func backslashEscapes(): Bool {
+        false
     }
 
     /** 返回 `?` 占位符 */
@@ -163,9 +192,9 @@ public open class BasicDialect <: Dialect {
         "?"
     }
 
-    /** 将 `?` 改写为方言占位符 */
+    /** 将 `?` 改写为方言占位符，跳过引用符内部的内容 */
     public open func rewrite(sql: String): String {
-        rewritePlaceholders(sql, this)
+        rewritePlaceholders(sql, this, quoteRunes(), backslashEscapes())
     }
 
     /** 生成标准 `LIMIT n OFFSET m` 分页子句 */

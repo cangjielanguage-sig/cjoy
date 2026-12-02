@@ -11,7 +11,7 @@
 package cjoy.orm.entity
 
 import std.collection.ArrayList
-import cjoy.orm.sql.{Clause, Expr, OrderDirection, Session}
+import cjoy.orm.sql.{Clause, Expr, OrderDirection, Session, SqlStmt}
 
 /**
  * 带过滤条件的 Spec 公共基类。
@@ -25,7 +25,7 @@ public abstract class FilterSpec<T, S> <: EntitySpec<T>
     /** GROUP BY 列 */
     internal var _groupBy: Array<Expr> = []
     /** HAVING 条件 */
-    internal var _having: Array<Expr> = []
+    internal var _having: ArrayList<Expr> = ArrayList<Expr>()
     /** ORDER BY 表达式 */
     internal var _orders: ArrayList<Expr> = ArrayList<Expr>()
     /** LIMIT 行数 */
@@ -360,21 +360,42 @@ public abstract class FilterSpec<T, S> <: EntitySpec<T>
     }
 
     /**
-     * 添加 HAVING 条件，lambda 内的条件会作为 HAVING 子句
+     * 添加 HAVING 条件，lambda 内的条件会作为 HAVING 子句。
+     *
+     * 多次调用会追加条件；lambda 内设置的分组、排序与分页会被忽略，
+     * 因为本方法只负责收集条件。
      *
      * @param body 构造 HAVING 条件的函数
      * @return 当前 Spec
      */
     public func having(body: (S) -> S): S {
         let start = _conditions.size
+        let savedGroup = _groupBy
+        let savedOrders = _orders.toArray()
+        let savedLimit = _limit
+        let savedOffset = _offset
         body(self())
         let items = ArrayList<Expr>()
         for (i in start.._conditions.size) {
             items.add(_conditions[i])
         }
         _conditions.remove(start.._conditions.size)
-        _having = items.toArray()
+        for (item in items) {
+            _having.add(item)
+        }
+        restoreTail(savedGroup, savedOrders, savedLimit, savedOffset)
         self()
+    }
+
+    // 还原 HAVING lambda 之外的子句状态
+    private func restoreTail(group: Array<Expr>, orders: Array<Expr>, lim: ?Int64, off: ?Int64): Unit {
+        _groupBy = group
+        _orders = ArrayList<Expr>()
+        for (order in orders) {
+            _orders.add(order)
+        }
+        _limit = lim
+        _offset = off
     }
 
     /**
@@ -449,7 +470,7 @@ public abstract class FilterSpec<T, S> <: EntitySpec<T>
             clauses.add(Clause.GroupBy(_groupBy))
         }
         if (!_having.isEmpty()) {
-            clauses.add(Clause.Having(_having))
+            clauses.add(Clause.Having(_having.toArray()))
         }
         if (!_orders.isEmpty()) {
             clauses.add(Clause.OrderBy(_orders.toArray()))
@@ -461,6 +482,58 @@ public abstract class FilterSpec<T, S> <: EntitySpec<T>
         match (_offset) {
             case Some(count) => clauses.add(Clause.Offset(count))
             case None => ()
+        }
+    }
+
+    // 追加分组/排序/分页；指定 limit 时替换原有 LIMIT 并置于末尾
+    internal func appendLimitedTail(clauses: ArrayList<Clause>, limit: ?Int64): Unit {
+        let tail = ArrayList<Clause>()
+        appendTailClauses(tail)
+        for (clause in tail) {
+            match (clause) {
+                case Clause.Limit(_) =>
+                    match (limit) {
+                        case None => clauses.add(clause)
+                        case Some(_) => ()
+                    }
+                case _ => clauses.add(clause)
+            }
+        }
+        match (limit) {
+            case Some(count) => clauses.add(Clause.Limit(count))
+            case None => ()
+        }
+    }
+
+    // 构造计数语句：分组结果包裹为子查询，避免只统计第一组
+    internal func countStatement(joins: Array<Clause>): SqlStmt {
+        let countClause = Clause.Select([Expr.Call("COUNT", [Expr.Star])])
+        if (_groupBy.isEmpty() && _having.isEmpty()) {
+            let clauses = ArrayList<Clause>()
+            clauses.add(countClause)
+            appendCountBody(clauses, joins)
+            return SqlStmt(clauses.toArray())
+        }
+        let inner = ArrayList<Clause>()
+        inner.add(Clause.Select([Expr.Raw("1")]))
+        appendCountBody(inner, joins)
+        if (!_groupBy.isEmpty()) {
+            inner.add(Clause.GroupBy(_groupBy))
+        }
+        if (!_having.isEmpty()) {
+            inner.add(Clause.Having(_having.toArray()))
+        }
+        SqlStmt([countClause, Clause.FromSelect(SqlStmt(inner.toArray()))])
+    }
+
+    // 计数语句的公共部分：FROM、JOIN 与 WHERE，不含排序与分页
+    private func appendCountBody(clauses: ArrayList<Clause>, joins: Array<Clause>): Unit {
+        clauses.add(Clause.From(tableRef()))
+        for (item in joins) {
+            clauses.add(item)
+        }
+        if (hasConditions()) {
+            clauses.add(Clause.Where(_conditions.toArray()))
         }
     }
 

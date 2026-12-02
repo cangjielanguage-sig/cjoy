@@ -11,7 +11,7 @@
 package cjoy.orm.entity
 
 import std.collection.ArrayList
-import cjoy.orm.sql.{Clause, Expr, Session, SqlStmt, SqlValue}
+import cjoy.orm.sql.{Clause, Expr, Session, SqlStmt}
 
 /**
  * 实体插入构造器。
@@ -78,13 +78,13 @@ public class InsertSpec<T> <: EntitySpec<T> where T <: TableEntity<T> {
 
     // 生成主键值，不需要生成或未注册生成器时返回 None
     private func generatedId(entity: T, column: Column): ?Any {
-        if (column.idGenerator.isEmpty() || hasIdValue(entity, column)) {
+        if (column.idGenerator.isEmpty() || entity.hasId(column)) {
             return None
         }
-        if (!IdGenerators.contains(column.idGenerator)) {
-            return None
+        match (IdGenerators.get(column.idGenerator)) {
+            case Some(generator) => Some(generator.genId())
+            case None => None
         }
-        Some(IdGenerators.generate(column.idGenerator))
     }
 
     // 执行插入语句
@@ -94,14 +94,6 @@ public class InsertSpec<T> <: EntitySpec<T> where T <: TableEntity<T> {
         clauses.add(Clause.Columns(columnNames(columns)))
         clauses.add(Clause.Values(rows.toArray()))
         _session.update(SqlStmt(clauses.toArray()))
-    }
-
-    // 判断实体主键是否已有值
-    private func hasIdValue(entity: T, column: Column): Bool {
-        match (entity.value(column)) {
-            case SqlValue.Null => false
-            case SqlValue.Value(value) => !isEmptyIdValue(value)
-        }
     }
 
     // 读取一条记录的所有列值

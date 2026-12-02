@@ -11,6 +11,7 @@
 package cjoy.orm.sql
 
 import std.database.sql.{SqlException, Transaction as SqlTransaction}
+import cjoy.log.macros.*
 
 /**
  * 事务对象，包装 std.database.sql 的事务并绑定当前会话。
@@ -36,6 +37,7 @@ public class Transaction <: Resource {
         }
         _delegate.begin()
         _active = true
+        @JoyLogDebug("[ORM] transaction begin")
     }
 
     /**
@@ -45,6 +47,7 @@ public class Transaction <: Resource {
         ensureActive()
         _delegate.commit()
         _active = false
+        @JoyLogDebug("[ORM] transaction commit")
     }
 
     /**
@@ -54,6 +57,7 @@ public class Transaction <: Resource {
         ensureActive()
         _delegate.rollback()
         _active = false
+        @JoyLogDebug("[ORM] transaction rollback")
     }
 
     /**
@@ -101,6 +105,7 @@ public class Transaction <: Resource {
 
     // 清理场景下的回滚，不覆盖业务逻辑抛出的异常
     private func safeRollback(): Unit {
+        @JoyLogDebug("[ORM] transaction rollback on cleanup")
         try {
             _delegate.rollback()
         } catch (_: Exception) {

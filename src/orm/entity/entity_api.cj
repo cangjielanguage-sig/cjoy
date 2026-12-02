@@ -11,6 +11,7 @@
 package cjoy.orm.entity
 
 public import std.database.sql.QueryResult
+import std.math.numeric.{BigInt, Decimal}
 import cjoy.orm.sql.SqlValue
 import cjoy.utils.snakeCase
 
@@ -92,6 +93,22 @@ public interface TableEntity<T> <: ResultMapper<T> {
     mut func setId(column: Column, value: Any): Unit {
         // 默认不做处理，由具体实体覆写
     }
+
+    /**
+     * 判断主键是否已有有效值，供插入时决定是否调用主键生成器。
+     *
+     * 默认把 NULL、数值 0、空字符串与 false 视为未赋值。
+     * 主键语义与此不同的实体（例如允许 0 作为合法主键）可覆写本方法。
+     *
+     * @param column 主键列
+     * @return 已有有效值时返回 true
+     */
+    func hasId(column: Column): Bool {
+        match (value(column)) {
+            case SqlValue.Null => false
+            case SqlValue.Value(v) => !isEmptyIdValue(v)
+        }
+    }
 }
 
 /**
@@ -133,6 +150,22 @@ public func columnValue(result: QueryResult, col: Column): Any {
     }
 }
 
+/**
+ * 从查询结果当前行中按列定义读取可空值。
+ *
+ * 与 [columnValue] 不同，本函数能区分「列不存在或值为 NULL」与「取到 Unit 值」。
+ *
+ * @param result 查询结果
+ * @param col 列定义
+ * @return 当前行的列值，列不存在或值为 NULL 时返回 None
+ */
+public func columnValueOrNull(result: QueryResult, col: Column): ?Any {
+    match (columnIndex(result, col)) {
+        case Some(index) => result.getOrNull<Any>(index)
+        case None => None
+    }
+}
+
 // 判断主键值是否为空（未赋值），数字 0、空字符串与 false 均视为空
 internal func isEmptyIdValue(value: Any): Bool {
     match (value) {
@@ -147,6 +180,8 @@ internal func isEmptyIdValue(value: Any): Bool {
         case v: Float16 => v == 0.0
         case v: Float32 => v == 0.0
         case v: Float64 => v == 0.0
+        case v: BigInt => v == BigInt(0)
+        case v: Decimal => v == Decimal(0)
         case v: Bool => !v
         case v: String => v.isEmpty()
         case v: Rune => v == r'\0'

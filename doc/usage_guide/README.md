@@ -517,6 +517,7 @@ func someFunction() {
 - [调度任务](schedule.md)
 - [事件总线](eventbus.md)
 - [Http 服务](httpx.md)
+- [ORM](orm.md)
 
 ### 安全认证
 

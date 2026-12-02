@@ -43,7 +43,7 @@ class OrmFieldGen {
     /** 生成列定义，如 Column("nickname", select: true, primaryKey: false)。 */
     func columnTokens(): Tokens {
         quote(Column($(info.name()), select: $(info.select), primaryKey: $(info.primaryKey),
-            idGenerator: $(info.idGen)))
+            nullable: $(info.nullable), idGenerator: $(info.idGen)))
     }
 
     /** 生成 value 方法中的匹配分支，兼容 snake_case 列名。 */
@@ -51,9 +51,14 @@ class OrmFieldGen {
         nameArms(info.name(), quote(SqlValue.Value($(varId))))
     }
 
-    /** 生成 bind 方法中的匹配分支，从查询结果按列名读取值。 */
+    /** 生成 bind 方法中的匹配分支；列为 NULL 时跳过赋值以保留字段默认值。 */
     func bindArm(): Tokens {
-        let body = quote($(varId) = (columnValue(result, col) as $(varType)).getOrThrow())
+        let body = quote(
+            match (columnValueOrNull(result, col)) {
+                case Some(v) => $(varId) = (v as $(varType)).getOrThrow()
+                case None => ()
+            }
+        )
         nameArms(info.name(), body)
     }
 

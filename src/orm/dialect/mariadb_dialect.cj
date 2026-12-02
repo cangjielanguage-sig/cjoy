@@ -37,6 +37,16 @@ public class MariadbDialect <: BasicDialect {
         quoteName(identifier, "`")
     }
 
+    /** 反引号标识符内的 `?` 不做改写 */
+    public override func quoteRunes(): Array<Rune> {
+        [r'\'', r'"', r'`']
+    }
+
+    /** MariaDB 字符串字面量支持反斜杠转义 */
+    public override func backslashEscapes(): Bool {
+        true
+    }
+
     /** 生成 MariaDB 风格的分页子句 */
     public override func pagination(limit: ?Int64, offset: ?Int64): String {
         match (limit) {

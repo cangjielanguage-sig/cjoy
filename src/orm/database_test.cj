@@ -11,6 +11,8 @@
 package cjoy.orm
 
 import std.database.sql.{PooledDatasource, SqlException, SqlOption}
+import std.math.numeric.Decimal
+import std.time.DateTime
 import std.unittest.testmacro.*
 import cjoy.orm.sql.{Database, Options, SqlValue}
 
@@ -92,11 +94,12 @@ public class DatabaseTestCaseSuit {
         let session = db.openSession()
         @Assert(!session.isClosed())
 
-        let result = session.query("select * from t where id = ?", [SqlValue.Value(Int64(3)), SqlValue.Null])
+        let result = session.query("select * from t where id = ? and name = ?",
+            [SqlValue.Value(Int64(3)), SqlValue.Null])
         @Assert(result.next())
         @Assert(!result.next())
         result.close()
-        @Assert(FakeDriver.lastSql, "select * from t where id = ?")
+        @Assert(FakeDriver.lastSql, "select * from t where id = ? and name = ?")
         @Assert(FakeDriver.bound.size, 1)
         let (firstIndex, firstValue) = FakeDriver.bound[0]
         @Assert(firstIndex, 0)
@@ -160,6 +163,97 @@ public class DatabaseTestCaseSuit {
         @Assert(countOption(SqlOption.Username), 1)
         @Assert(hasOption(SqlOption.Username, "new"))
         @Assert(!hasOption(SqlOption.Username, "old"))
+        db.close()
+    }
+
+    /**
+     * 测试只配置用户名时不继承参数中的旧密码
+     */
+    @TestCase
+    public func testCredentialsReplacePair(): Unit {
+        FakeDriver.reset()
+        let options = Options(user: "new")
+        let db = Database.open("custom://localhost/testdb",
+            [(SqlOption.Driver, TEST_DIALECT), (SqlOption.Username, "old"),
+             (SqlOption.Password, "oldpwd")], options)
+        @Assert(hasOption(SqlOption.Username, "new"))
+        @Assert(!hasOption(SqlOption.Username, "old"))
+        @Assert(!hasOption(SqlOption.Password, "oldpwd"))
+        db.close()
+    }
+
+    /**
+     * 测试绑定参数数量与占位符数量不一致时抛出异常
+     */
+    @TestCase
+    public func testBindCountMismatch(): Unit {
+        FakeDriver.reset()
+        let db = Database.open("${TEST_DIALECT}://localhost/testdb")
+        let session = db.openSession()
+        try {
+            session.query("select * from t where id = ?", [SqlValue.Value(Int64(1)), SqlValue.Null])
+            @Assert(false)
+        } catch (e: SqlException) {
+            @Assert(e.message.contains("1 placeholders but 2 values"))
+        }
+        try {
+            session.update("update t set id = ? where id = ?", [SqlValue.Value(Int64(1))])
+            @Assert(false)
+        } catch (e: SqlException) {
+            @Assert(e.message.contains("2 placeholders but 1 values"))
+        }
+        session.close()
+        db.close()
+    }
+
+    /**
+     * 测试 Option 参数拆包绑定：有值按具体类型 set，无值写 NULL
+     */
+    @TestCase
+    public func testOptionalParameterBinding(): Unit {
+        FakeDriver.reset()
+        let db = Database.open("${TEST_DIALECT}://localhost/testdb")
+        let session = db.openSession()
+        let when = DateTime.now()
+        session.update("update t set a = ?, b = ?, c = ?, d = ?, e = ?", [
+            SqlValue.Value(Option<DateTime>.Some(when)),
+            SqlValue.Value(Option<Decimal>.None),
+            SqlValue.Value(Option<Int64>.Some(7)),
+            SqlValue.Value(Option<String>.None),
+            SqlValue.Value(Option<Bool>.Some(true))
+        ])
+        @Assert(FakeDriver.bound.size, 3)
+        let (firstIndex, firstValue) = FakeDriver.bound[0]
+        @Assert(firstIndex, 0)
+        @Assert((firstValue as DateTime).getOrThrow(), when)
+        let (secondIndex, secondValue) = FakeDriver.bound[1]
+        @Assert(secondIndex, 2)
+        @Assert((secondValue as Int64).getOrThrow(), 7)
+        let (thirdIndex, thirdValue) = FakeDriver.bound[2]
+        @Assert(thirdIndex, 4)
+        @Assert((thirdValue as Bool).getOrThrow(), true)
+        @Assert(FakeDriver.nullIndexes.size, 2)
+        @Assert(FakeDriver.nullIndexes[0], 1)
+        @Assert(FakeDriver.nullIndexes[1], 3)
+        session.close()
+        db.close()
+    }
+
+    /**
+     * 测试不支持的参数类型直接抛异常而不是退化为 set<Any>
+     */
+    @TestCase
+    public func testUnsupportedParameterType(): Unit {
+        FakeDriver.reset()
+        let db = Database.open("${TEST_DIALECT}://localhost/testdb")
+        let session = db.openSession()
+        try {
+            session.update("update t set a = ?", [SqlValue.Value([Int64(1), Int64(2)])])
+            @Assert(false)
+        } catch (e: SqlException) {
+            @Assert(e.message.contains("Unsupported SQL parameter type at index 0"))
+        }
+        session.close()
         db.close()
     }
 }
