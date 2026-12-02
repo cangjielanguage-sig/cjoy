@@ -17,7 +17,7 @@ import cjoy.utils.ast.ClassGenentor
 private func mapperBindFunc(binds: Tokens, isClass: Bool): Tokens {
     if (isClass) {
         quote(
-            public func bind(col: Column, value: Any): Unit {
+            public func bind(col: Column, result: QueryResult): Unit {
                 match (col.name) {
                     $binds
                     case _ => ()
@@ -26,7 +26,7 @@ private func mapperBindFunc(binds: Tokens, isClass: Bool): Tokens {
         )
     } else {
         quote(
-            public mut func bind(col: Column, value: Any): Unit {
+            public mut func bind(col: Column, result: QueryResult): Unit {
                 match (col.name) {
                     $binds
                     case _ => ()

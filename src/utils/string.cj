@@ -10,6 +10,8 @@
 
 package cjoy.utils
 
+import std.collection.ArrayList
+
 protected interface StrExt {
     /**
      * 按字节分隔符分割字符串
@@ -99,6 +101,49 @@ protected func kebabCase(str: String): String {
             upper = false
             builder.append(a)
         }
+    }
+    builder.toString()
+}
+
+/**
+ * 将字段名转换为 snake_case，兼容分隔符、驼峰与连续大写缩写
+ *
+ * @param str 待转换的字段名
+ * @return snake_case 形式的字符串
+ */
+protected func snakeCase(str: String): String {
+    let runes = str.toRuneArray()
+    let words = ArrayList<String>()
+    var current = StringBuilder()
+    func flush(): Unit {
+        if (current.size > 0) {
+            words.add(current.toString())
+            current = StringBuilder()
+        }
+    }
+    for (i in 0..runes.size) {
+        let rune = runes[i]
+        if (rune == r'_' || rune == r'-' || rune == r' ') {
+            flush()
+        } else if (rune.isAsciiUpperCase()) {
+            let prevLowerOrDigit = i > 0 && (runes[i - 1].isAsciiLowerCase() || runes[i - 1].isAsciiNumber())
+            let prevUpper = i > 0 && runes[i - 1].isAsciiUpperCase()
+            let nextLower = i + 1 < runes.size && runes[i + 1].isAsciiLowerCase()
+            if (prevLowerOrDigit || (prevUpper && nextLower)) {
+                flush()
+            }
+            current.append(rune.toAsciiLowerCase())
+        } else {
+            current.append(rune.toAsciiLowerCase())
+        }
+    }
+    flush()
+    let builder = StringBuilder()
+    for (i in 0..words.size) {
+        if (i > 0) {
+            builder.append("_")
+        }
+        builder.append(words[i])
     }
     builder.toString()
 }

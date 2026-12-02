@@ -34,15 +34,65 @@ class FakeUpdateResult <: UpdateResult {
     }
 }
 
+// 测试用列信息
+class FakeColumnInfo <: ColumnInfo {
+    private let _name: String
+
+    init(name: String) {
+        this._name = name
+    }
+
+    public prop name: String {
+        get() {
+            _name
+        }
+    }
+
+    public prop typeName: String {
+        get() {
+            "ANY"
+        }
+    }
+
+    public prop length: Int64 {
+        get() {
+            0
+        }
+    }
+
+    public prop scale: Int64 {
+        get() {
+            0
+        }
+    }
+
+    public prop nullable: Bool {
+        get() {
+            true
+        }
+    }
+
+    public prop displaySize: Int64 {
+        get() {
+            0
+        }
+    }
+}
+
 // 测试用查询结果
 class FakeQueryResult <: QueryResult {
     static var row: Array<Any> = [Int64(1), "Tom", Int64(20)]
+    static var names: Array<String> = ["id", "user_name", "age"]
     private var _closed: Bool = false
     private var _nextCalled: Bool = false
 
     public prop columnInfos: Array<ColumnInfo> {
         get() {
-            []
+            let infos = ArrayList<ColumnInfo>()
+            for (name in names) {
+                infos.add(FakeColumnInfo(name))
+            }
+            infos.toArray()
         }
     }
 

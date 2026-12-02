@@ -11,6 +11,8 @@
 package cjoy.orm
 
 import std.unittest.testmacro.*
+import std.database.sql.QueryResult
+import cjoy.orm.macros.*
 import cjoy.orm.sql.{ColumnNameType, Database, Options, SqlValue}
 import cjoy.orm.entity.*
 
@@ -55,11 +57,11 @@ class UserEntity <: TableEntity<UserEntity> {
         }
     }
 
-    public func bind(col: Column, value: Any): Unit {
+    public func bind(col: Column, result: QueryResult): Unit {
         match (col.name) {
-            case "id" => id = (value as Int64).getOrThrow()
-            case "userName" => userName = (value as String).getOrThrow()
-            case "age" => age = (value as Int64).getOrThrow()
+            case "id" | "i_d" => id = (columnValue(result, col) as Int64).getOrThrow()
+            case "userName" | "user_name" => userName = (columnValue(result, col) as String).getOrThrow()
+            case "age" => age = (columnValue(result, col) as Int64).getOrThrow()
             case _ => ()
         }
     }
@@ -74,12 +76,46 @@ class UserOrderRow <: ResultMapper<UserOrderRow> {
         UserOrderRow()
     }
 
-    public func bind(col: Column, value: Any): Unit {
+    public func bind(col: Column, result: QueryResult): Unit {
         match (col.name) {
-            case "userName" => userName = (value as String).getOrThrow()
-            case "amount" => amount = (value as Int64).getOrThrow()
+            case "userName" | "user_name" => userName = (columnValue(result, col) as String).getOrThrow()
+            case "amount" => amount = (columnValue(result, col) as Int64).getOrThrow()
             case _ => ()
         }
+    }
+}
+
+// 带主键生成器的实体
+@Table[name = "generated_user"]
+public class GeneratedUser {
+    @PrimaryKey[idgen = "seq_id"]
+    var id: Int64 = 0
+    var name: String = ""
+}
+
+@Table[name = "string_key_user"]
+public class StringKeyUser {
+    @PrimaryKey[idgen = "str_id"]
+    var id: String = ""
+    var name: String = ""
+}
+
+// 测试用主键生成器
+class SequenceIdGenerator <: IdGenerator {
+    private var current: Int64 = 100
+
+    public func genId(): Any {
+        current += 1
+        current
+    }
+}
+
+class PrefixIdGenerator <: IdGenerator {
+    private var current: Int64 = 0
+
+    public func genId(): Any {
+        current += 1
+        "U${current}"
     }
 }
 
@@ -121,6 +157,35 @@ public class EntityTestCaseSuit {
     }
 
     /**
+     * 测试 NOT LIKE 系列条件与条件开关
+     */
+    @TestCase
+    public func testNotLikeMethods(): Unit {
+        FakeDriver.reset()
+        let db = Database.open("${TEST_DIALECT}://localhost/testdb")
+        let session = db.openSession()
+        QuerySpec<UserEntity>(session)
+            .notLike(Column("userName"), "%om%")
+            .notLikeLeft(Column("userName"), "om")
+            .notLikeRight(Column("userName"), "To")
+            .notLike(Column("age"), "ignored", condition: false)
+            .all()
+        @Assert(FakeDriver.lastSql,
+            "SELECT \"id\", \"user_name\", \"age\" FROM \"user\" " +
+            "WHERE NOT (\"user_name\" LIKE ?) AND NOT (\"user_name\" LIKE ?) " +
+            "AND NOT (\"user_name\" LIKE ?)")
+        @Assert(FakeDriver.bound.size, 3)
+        let (_, firstValue) = FakeDriver.bound[0]
+        let (_, secondValue) = FakeDriver.bound[1]
+        let (_, thirdValue) = FakeDriver.bound[2]
+        @Assert((firstValue as String).getOrThrow(), "%om%")
+        @Assert((secondValue as String).getOrThrow(), "%om")
+        @Assert((thirdValue as String).getOrThrow(), "To%")
+        session.close()
+        db.close()
+    }
+
+    /**
      * 测试 Column 的名称转换
      */
     @TestCase
@@ -135,6 +200,21 @@ public class EntityTestCaseSuit {
         @Assert(Column("id", primaryKey: true).primaryKey, true)
         let optionalColumn = Column("age", select: false, nullable: true)
         @Assert(optionalColumn.nullable, true)
+    }
+
+    /**
+     * 测试按列名从结果集读取值，兼容不同命名风格
+     */
+    @TestCase
+    public func testColumnValueByName(): Unit {
+        FakeQueryResult.row = [Int64(42)]
+        FakeQueryResult.names = ["user_name"]
+        let result = FakeQueryResult()
+        @Assert((columnValue(result, Column("userName")) as Int64).getOrThrow(), Int64(42))
+        FakeQueryResult.names = ["USER_NAME"]
+        @Assert((columnValue(result, Column("userName")) as Int64).getOrThrow(), Int64(42))
+        FakeQueryResult.row = [Int64(1), "Tom", Int64(20)]
+        FakeQueryResult.names = ["id", "user_name", "age"]
     }
 
     /**
@@ -199,19 +279,69 @@ public class EntityTestCaseSuit {
         FakeDriver.reset()
         let db = Database.open("${TEST_DIALECT}://localhost/testdb")
         let session = db.openSession()
-        @Assert(InsertSpec<UserEntity>(session).save(UserEntity(id: 1, userName: "Tom", age: 20)), 1)
+        let saved = InsertSpec<UserEntity>(session).save(UserEntity(id: 1, userName: "Tom", age: 20))
+        @Assert(saved.id, 1)
         @Assert(FakeDriver.lastSql,
             "INSERT INTO \"user\" (\"id\", \"user_name\", \"age\") VALUES (?, ?, ?)")
         @Assert(FakeDriver.bound.size, 3)
 
         FakeDriver.reset()
         let rows = [UserEntity(id: 1, userName: "Tom", age: 20), UserEntity(id: 2, userName: "Jerry", age: 18)]
-        @Assert(InsertSpec<UserEntity>(session).batchSave(rows), 1)
+        let savedRows = InsertSpec<UserEntity>(session).batchSave(rows)
+        @Assert(savedRows.size, 2)
+        @Assert(savedRows[1].id, 2)
         @Assert(FakeDriver.lastSql,
             "INSERT INTO \"user\" (\"id\", \"user_name\", \"age\") VALUES (?, ?, ?), (?, ?, ?)")
         @Assert(FakeDriver.bound.size, 6)
         session.close()
         db.close()
+    }
+
+    /**
+     * 测试主键生成器注册与回填
+     */
+    @TestCase
+    public func testInsertIdGeneration(): Unit {
+        IdGenerators.clear()
+        IdGenerators.register("seq_id", SequenceIdGenerator())
+        IdGenerators.register("str_id", PrefixIdGenerator())
+        @Assert(IdGenerators.contains("seq_id"), true)
+        FakeDriver.reset()
+        let db = Database.open("${TEST_DIALECT}://localhost/testdb")
+        let session = db.openSession()
+        let user = GeneratedUser()
+        let saved = InsertSpec<GeneratedUser>(session).save(user)
+        @Assert(saved.id, 101)
+        @Assert(user.id, 101)
+        @Assert(FakeDriver.lastSql,
+            "INSERT INTO \"generated_user\" (\"id\", \"name\") VALUES (?, ?)")
+        let (_, generatedId) = FakeDriver.bound[0]
+        @Assert((generatedId as Int64).getOrThrow(), Int64(101))
+        user.id = 5
+        FakeDriver.reset()
+        InsertSpec<GeneratedUser>(session).save(user)
+        @Assert(user.id, 5)
+        let (_, explicitId) = FakeDriver.bound[0]
+        @Assert((explicitId as Int64).getOrThrow(), Int64(5))
+        let keyed = [StringKeyUser(), StringKeyUser()]
+        FakeDriver.reset()
+        let savedKeyed = InsertSpec<StringKeyUser>(session).batchSave(keyed)
+        @Assert(savedKeyed.size, 2)
+        @Assert(savedKeyed[0].id, "U1")
+        @Assert(savedKeyed[1].id, "U2")
+        @Assert(keyed[0].id, "U1")
+        @Assert(keyed[1].id, "U2")
+        @Assert(FakeDriver.lastSql,
+            "INSERT INTO \"string_key_user\" (\"id\", \"name\") VALUES (?, ?), (?, ?)")
+        let (_, firstId) = FakeDriver.bound[0]
+        let (_, secondId) = FakeDriver.bound[2]
+        @Assert((firstId as String).getOrThrow(), "U1")
+        @Assert((secondId as String).getOrThrow(), "U2")
+        IdGenerators.remove("seq_id")
+        @Assert(IdGenerators.contains("seq_id"), false)
+        session.close()
+        db.close()
+        IdGenerators.clear()
     }
 
     /**
@@ -233,6 +363,31 @@ public class EntityTestCaseSuit {
             .eq(Column("id"), Int64(1))
             .execute(), 1)
         @Assert(FakeDriver.lastSql, "UPDATE \"user\" SET \"user_name\" = ? WHERE \"id\" = ?")
+        session.close()
+        db.close()
+    }
+
+    /**
+     * 测试自增与自减赋值
+     */
+    @TestCase
+    public func testSetIncrByDecrBy(): Unit {
+        FakeDriver.reset()
+        let db = Database.open("${TEST_DIALECT}://localhost/testdb")
+        let session = db.openSession()
+        @Assert(UpdateSpec<UserEntity>(session)
+            .setIncrBy(Column("age"), Int64(1))
+            .setDecrBy(Column("id"), Int64(2))
+            .setDecrBy(Column("userName"), "ignored", condition: false)
+            .eq(Column("id"), Int64(1))
+            .execute(), 1)
+        @Assert(FakeDriver.lastSql,
+            "UPDATE \"user\" SET \"age\" = \"age\" + ?, \"id\" = \"id\" - ? WHERE \"id\" = ?")
+        @Assert(FakeDriver.bound.size, 3)
+        let (_, first) = FakeDriver.bound[0]
+        let (_, second) = FakeDriver.bound[1]
+        @Assert((first as Int64).getOrThrow(), Int64(1))
+        @Assert((second as Int64).getOrThrow(), Int64(2))
         session.close()
         db.close()
     }
@@ -291,6 +446,7 @@ public class EntityTestCaseSuit {
     public func testQueryMapperSpec(): Unit {
         FakeDriver.reset()
         FakeQueryResult.row = ["Tom", Int64(99)]
+        FakeQueryResult.names = ["user_name", "amount"]
         let db = Database.open("${TEST_DIALECT}://localhost/testdb")
         let session = db.openSession()
         let rows = QueryMapperSpec<UserEntity, UserOrderRow>(session)
@@ -311,6 +467,7 @@ public class EntityTestCaseSuit {
             "JOIN \"order\" ON \"user\".\"id\" = \"order\".\"user_id\" " +
             "WHERE \"user\".\"id\" = ?")
         FakeQueryResult.row = [Int64(1), "Tom", Int64(20)]
+        FakeQueryResult.names = ["id", "user_name", "age"]
         session.close()
         db.close()
     }
@@ -322,6 +479,7 @@ public class EntityTestCaseSuit {
     public func testQueryMapperSpecCount(): Unit {
         FakeDriver.reset()
         FakeQueryResult.row = [Int64(7)]
+        FakeQueryResult.names = ["value"]
         let db = Database.open("${TEST_DIALECT}://localhost/testdb")
         let session = db.openSession()
         @Assert(QueryMapperSpec<UserEntity, UserOrderRow>(session)
@@ -333,6 +491,7 @@ public class EntityTestCaseSuit {
             "SELECT COUNT(*) FROM \"user\" " +
             "JOIN \"order\" ON \"user\".\"id\" = \"order\".\"user_id\"")
         FakeQueryResult.row = [Int64(1), "Tom", Int64(20)]
+        FakeQueryResult.names = ["id", "user_name", "age"]
         session.close()
         db.close()
     }

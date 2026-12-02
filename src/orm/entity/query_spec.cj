@@ -141,12 +141,8 @@ public class QuerySpec<T> <: FilterSpec<T, QuerySpec<T>> where T <: TableEntity<
         let entities = ArrayList<T>()
         while (result.next()) {
             var entity = T.newInstance()
-            for (i in 0.._selectedColumns.size) {
-                let value = match (result.getOrNull<Any>(Int64(i))) {
-                    case Some(v) => v
-                    case None => () as Any
-                }
-                entity.bind(_selectedColumns[i], value)
+            for (col in _selectedColumns) {
+                entity.bind(col, result)
             }
             entities.add(entity)
         }

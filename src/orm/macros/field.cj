@@ -22,6 +22,7 @@ class OrmFieldInfo {
     var exist: Bool = true
     var select: Bool = true
     var primaryKey: Bool = false
+    var idGen: String = ""
 
     init(name: String) {
         this.originName = name
@@ -51,11 +52,12 @@ class OrmFieldInfo {
     func parsePrimaryKey(attr: ?Tokens): Unit {
         this.primaryKey = true
         if (let Some(tokens) <- attr) {
-            let map: MapToString = parserAttrs(tokens, validKeys: ["name"], macroName: "PrimaryKey")
+            let map: MapToString = parserAttrs(tokens, validKeys: ["name", "idgen"], macroName: "PrimaryKey")
             let n = map.getString("name") ?? ""
             if (n != "" && this.columnName == "") {
                 this.columnName = n
             }
+            this.idGen = map.getString("idgen") ?? ""
         }
     }
 }

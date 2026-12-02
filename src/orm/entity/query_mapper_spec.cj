@@ -173,12 +173,8 @@ public class QueryMapperSpec<T, R> <: FilterSpec<T, QueryMapperSpec<T, R>>
         let rows = ArrayList<R>()
         while (result.next()) {
             var row = R.newInstance()
-            for (i in 0.._selectedColumns.size) {
-                let value = match (result.getOrNull<Any>(Int64(i))) {
-                    case Some(v) => v
-                    case None => () as Any
-                }
-                row.bind(_selectedColumns[i], value)
+            for (col in _selectedColumns) {
+                row.bind(col, result)
             }
             rows.add(row)
         }

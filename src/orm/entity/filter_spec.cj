@@ -207,6 +207,51 @@ public abstract class FilterSpec<T, S> <: EntitySpec<T>
     }
 
     /**
+     * 添加 NOT LIKE 条件，匹配模式由调用方提供
+     *
+     * @param col 列
+     * @param value 匹配模式
+     * @param condition 为 false 时忽略该条件
+     * @return 当前 Spec
+     */
+    public func notLike(col: Column, value: Any, condition!: Bool = true): S {
+        if (condition) {
+            _conditions.add(Expr.Not(Expr.Like(columnExpr(col), valueExpr(value))))
+        }
+        self()
+    }
+
+    /**
+     * 添加左侧通配的 NOT LIKE 条件，生成 `%value`
+     *
+     * @param col 列
+     * @param value 匹配值
+     * @param condition 为 false 时忽略该条件
+     * @return 当前 Spec
+     */
+    public func notLikeLeft(col: Column, value: String, condition!: Bool = true): S {
+        if (condition) {
+            _conditions.add(Expr.Not(Expr.Like(columnExpr(col), valueExpr("%${value}"))))
+        }
+        self()
+    }
+
+    /**
+     * 添加右侧通配的 NOT LIKE 条件，生成 `value%`
+     *
+     * @param col 列
+     * @param value 匹配值
+     * @param condition 为 false 时忽略该条件
+     * @return 当前 Spec
+     */
+    public func notLikeRight(col: Column, value: String, condition!: Bool = true): S {
+        if (condition) {
+            _conditions.add(Expr.Not(Expr.Like(columnExpr(col), valueExpr("${value}%"))))
+        }
+        self()
+    }
+
+    /**
      * 添加 IN 条件
      *
      * @param col 列

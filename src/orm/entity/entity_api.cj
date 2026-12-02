@@ -10,8 +10,9 @@
 
 package cjoy.orm.entity
 
-import std.collection.ArrayList
+public import std.database.sql.QueryResult
 import cjoy.orm.sql.SqlValue
+import cjoy.utils.snakeCase
 
 /**
  * 查询结果映射器。
@@ -32,9 +33,9 @@ public interface ResultMapper<R> {
      * 绑定一个列值到当前结果实例
      *
      * @param col 当前列定义
-     * @param value 当前列的值
+     * @param result 当前查询结果，按列名从中读取当前行的值
      */
-    mut func bind(col: Column, value: Any): Unit
+    mut func bind(col: Column, result: QueryResult): Unit
 }
 
 /**
@@ -62,9 +63,9 @@ public interface TableEntity<T> <: ResultMapper<T> {
      * 默认实现不做处理，实体可覆写本方法按列完成字段赋值。
      *
      * @param col 当前列定义
-     * @param value 当前列的值
+     * @param result 当前查询结果，按列名从中读取当前行的值
      */
-    mut func bind(col: Column, value: Any): Unit {
+    mut func bind(col: Column, result: QueryResult): Unit {
         // 默认不做绑定，由具体实体覆写
     }
 
@@ -78,6 +79,78 @@ public interface TableEntity<T> <: ResultMapper<T> {
      */
     func value(column: Column): SqlValue {
         SqlValue.Null
+    }
+
+    /**
+     * 设置主键值，供 IdGenerator 回填。
+     *
+     * 默认实现不做处理，实体可覆写本方法完成字段赋值。
+     *
+     * @param column 主键列
+     * @param value 生成的主键值
+     */
+    mut func setId(column: Column, value: Any): Unit {
+        // 默认不做处理，由具体实体覆写
+    }
+}
+
+/**
+ * 在查询结果中按列定义查找当前行的列下标。
+ *
+ * 依次比较实体字段名、snake_case 名与 UPPER_SNAKE_CASE 名，
+ * 兼容 SQL 列使用不同命名风格的场景。
+ *
+ * @param result 查询结果
+ * @param col 列定义
+ * @return 列下标，未找到时返回 None
+ */
+public func columnIndex(result: QueryResult, col: Column): ?Int64 {
+    let infos = result.columnInfos
+    for (i in 0..infos.size) {
+        let name = infos[i].name
+        if (name == col.name || name == col.snakeCaseName || name == col.constCaseName) {
+            return Some(Int64(i))
+        }
+    }
+    None
+}
+
+/**
+ * 从查询结果当前行中按列定义读取值。
+ *
+ * @param result 查询结果
+ * @param col 列定义
+ * @return 当前行的列值，列不存在或值为 NULL 时返回 Unit
+ */
+public func columnValue(result: QueryResult, col: Column): Any {
+    match (columnIndex(result, col)) {
+        case Some(index) =>
+            match (result.getOrNull<Any>(index)) {
+                case Some(v) => v
+                case None => ()
+            }
+        case None => ()
+    }
+}
+
+// 判断主键值是否为空（未赋值），数字 0、空字符串与 false 均视为空
+internal func isEmptyIdValue(value: Any): Bool {
+    match (value) {
+        case v: Int8 => v == 0
+        case v: Int16 => v == 0
+        case v: Int32 => v == 0
+        case v: Int64 => v == 0
+        case v: UInt8 => v == 0
+        case v: UInt16 => v == 0
+        case v: UInt32 => v == 0
+        case v: UInt64 => v == 0
+        case v: Float16 => v == 0.0
+        case v: Float32 => v == 0.0
+        case v: Float64 => v == 0.0
+        case v: Bool => !v
+        case v: String => v.isEmpty()
+        case v: Rune => v == r'\0'
+        case _ => false
     }
 }
 
@@ -99,6 +172,8 @@ public class Column {
     public let primaryKey: Bool
     /** 是否允许为 NULL */
     public let nullable: Bool
+    /** 主键生成器名称，空字符串表示不使用生成器 */
+    public let idGenerator: String
     private let _snakeCaseName: String
     private let _constCaseName: String
 
@@ -111,17 +186,20 @@ public class Column {
      * @param select 是否参与默认查询列
      * @param primaryKey 是否为主键列
      * @param nullable 是否允许 NULL
+     * @param idGenerator 主键生成器名称
      */
     public init(name: String, table!: String = "", tableAlias!: String = "",
-        select!: Bool = true, primaryKey!: Bool = false, nullable!: Bool = false) {
+        select!: Bool = true, primaryKey!: Bool = false, nullable!: Bool = false,
+        idGenerator!: String = "") {
         this.name = name
         this.table = table
         this.tableAlias = tableAlias
         this.select = select
         this.primaryKey = primaryKey
         this.nullable = nullable
-        this._snakeCaseName = joinWords(name, false)
-        this._constCaseName = joinWords(name, true)
+        this.idGenerator = idGenerator
+        this._snakeCaseName = snakeCase(name)
+        this._constCaseName = snakeCase(name).toAsciiUpper()
     }
 
     /** snake_case 形式的列名，构造时计算一次 */
@@ -137,50 +215,4 @@ public class Column {
             _constCaseName
         }
     }
-}
-
-// 把字段名按大小写与分隔符拆分为单词
-private func splitWords(name: String): Array<String> {
-    let result = ArrayList<String>()
-    let runes = name.toRuneArray()
-    var current = StringBuilder()
-    func flush(): Unit {
-        if (current.size > 0) {
-            result.add(current.toString())
-            current = StringBuilder()
-        }
-    }
-    for (i in 0..runes.size) {
-        let rune = runes[i]
-        if (rune == r'_' || rune == r'-' || rune == r' ') {
-            flush()
-        } else if (rune.isAsciiUpperCase()) {
-            let prevLowerOrDigit = i > 0 && (runes[i - 1].isAsciiLowerCase() || runes[i - 1].isAsciiNumber())
-            let prevUpper = i > 0 && runes[i - 1].isAsciiUpperCase()
-            let nextLower = i + 1 < runes.size && runes[i + 1].isAsciiLowerCase()
-            let acronym = prevUpper && nextLower
-            if (prevLowerOrDigit || acronym) {
-                flush()
-            }
-            current.append(rune.toAsciiLowerCase())
-        } else {
-            current.append(rune.toAsciiLowerCase())
-        }
-    }
-    flush()
-    result.toArray()
-}
-
-// 按指定大小写拼接单词
-private func joinWords(name: String, upper: Bool): String {
-    let words = splitWords(name)
-    let builder = StringBuilder()
-    for (i in 0..words.size) {
-        if (i > 0) {
-            builder.append("_")
-        }
-        let text = if (upper) { words[i].toAsciiUpper() } else { words[i] }
-        builder.append(text)
-    }
-    builder.toString()
 }

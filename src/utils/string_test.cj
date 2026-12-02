@@ -117,7 +117,7 @@ public class StringTestCaseSuit {
      * 测试驼峰式命名转换为连字符小写格式 - 验证 kebabCase 方法的转换功能
      */
     @TestCase
-    public func testSnakeCase() {
+    public func testKebabCase() {
         @Assert(kebabCase("HelloWorld"), "hello-world")
         @Assert(kebabCase("helloWOrld"), "hello-world")
         @Assert(kebabCase("HelloWorldTest"), "hello-world-test")
@@ -125,6 +125,20 @@ public class StringTestCaseSuit {
         @Assert(kebabCase("Hello"), "hello")
         @Assert(kebabCase("aB"), "a-b")
         @Assert(kebabCase(""), "")
+    }
+
+    /**
+     * 测试字段名转换为 snake_case - 覆盖分隔符、驼峰与连续大写缩写
+     */
+    @TestCase
+    public func testSnakeCase() {
+        @Assert(snakeCase("userName"), "user_name")
+        @Assert(snakeCase("HTTPServerId"), "http_server_id")
+        @Assert(snakeCase("user_name"), "user_name")
+        @Assert(snakeCase("user-id"), "user_id")
+        @Assert(snakeCase("USER_NAME"), "user_name")
+        @Assert(snakeCase("age"), "age")
+        @Assert(snakeCase(""), "")
     }
 
     /**

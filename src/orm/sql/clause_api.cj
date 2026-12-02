@@ -53,6 +53,10 @@ public enum Expr {
     | Ge(Expr, Expr)
     /** 模糊匹配 */
     | Like(Expr, Expr)
+    /** 加法，用于自增赋值 */
+    | Add(Expr, Expr)
+    /** 减法，用于自减赋值 */
+    | Sub(Expr, Expr)
     /** 属于列表 */
     | In(Expr, Array<Expr>)
     /** 为 NULL */
@@ -252,6 +256,8 @@ private class SqlBuilder {
                 _buffer.append(")")
             case Expr.Ordered(inner, direction) => appendOrdered(inner, direction)
             case Expr.Call(name, args) => appendCall(name, args)
+            case Expr.Add(l, r) => appendBinary(l, r, "+")
+            case Expr.Sub(l, r) => appendBinary(l, r, "-")
             case _ => appendPredicate(expr)
         }
     }

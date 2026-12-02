@@ -63,6 +63,36 @@ public class UpdateSpec<T> <: FilterSpec<T, UpdateSpec<T>> where T <: TableEntit
     }
 
     /**
+     * 设置列自增，生成 `col = col + value`
+     *
+     * @param col 列
+     * @param value 增量
+     * @param condition 为 false 时忽略该设置
+     * @return 当前构造器
+     */
+    public func setIncrBy(col: Column, value: Any, condition!: Bool = true): UpdateSpec<T> {
+        if (condition) {
+            _sets.add((columnName(col), Expr.Add(columnExpr(col), valueExpr(value))))
+        }
+        this
+    }
+
+    /**
+     * 设置列自减，生成 `col = col - value`
+     *
+     * @param col 列
+     * @param value 减量
+     * @param condition 为 false 时忽略该设置
+     * @return 当前构造器
+     */
+    public func setDecrBy(col: Column, value: Any, condition!: Bool = true): UpdateSpec<T> {
+        if (condition) {
+            _sets.add((columnName(col), Expr.Sub(columnExpr(col), valueExpr(value))))
+        }
+        this
+    }
+
+    /**
      * 用实体字段更新记录。
      *
      * 未调用 [set] 时按实体非主键列生成 SET；

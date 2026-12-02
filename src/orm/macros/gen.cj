@@ -13,6 +13,20 @@ macro package cjoy.orm.macros
 import std.ast.*
 import std.collection.ArrayList
 import cjoy.utils.ast.joinTokens
+import cjoy.utils.snakeCase
+
+// 生成匹配分支，当 snake_case 名与原名不同时同时匹配两种写法
+private func nameArms(name: String, body: Tokens): Tokens {
+    let snake = snakeCase(name)
+    if (snake == name) {
+        quote(case $(name) => $body)
+    } else {
+        quote(
+            case $(name) => $body
+            case $(snake) => $body
+        )
+    }
+}
 
 /** 由成员变量与映射信息生成相关代码片段。 */
 class OrmFieldGen {
@@ -28,17 +42,25 @@ class OrmFieldGen {
 
     /** 生成列定义，如 Column("nickname", select: true, primaryKey: false)。 */
     func columnTokens(): Tokens {
-        quote(Column($(info.name()), select: $(info.select), primaryKey: $(info.primaryKey)))
+        quote(Column($(info.name()), select: $(info.select), primaryKey: $(info.primaryKey),
+            idGenerator: $(info.idGen)))
     }
 
-    /** 生成 value 方法中的匹配分支。 */
+    /** 生成 value 方法中的匹配分支，兼容 snake_case 列名。 */
     func valueArm(): Tokens {
-        quote(case $(info.name()) => SqlValue.Value($(varId)))
+        nameArms(info.name(), quote(SqlValue.Value($(varId))))
     }
 
-    /** 生成 bind 方法中的匹配分支。 */
+    /** 生成 bind 方法中的匹配分支，从查询结果按列名读取值。 */
     func bindArm(): Tokens {
-        quote(case $(info.name()) => $(varId) = (value as $(varType)).getOrThrow())
+        let body = quote($(varId) = (columnValue(result, col) as $(varType)).getOrThrow())
+        nameArms(info.name(), body)
+    }
+
+    /** 生成 setId 方法中的匹配分支。 */
+    func setIdArm(): Tokens {
+        let body = quote($(varId) = (value as $(varType)).getOrThrow())
+        nameArms(info.name(), body)
     }
 }
 
@@ -84,6 +106,15 @@ func bindArms(fields: ArrayList<OrmFieldGen>): Tokens {
     let items = ArrayList<Tokens>()
     for (f in fields) {
         items.add(f.bindArm())
+    }
+    joinFieldTokens(items, TokenKind.NL)
+}
+
+/** 生成 setId 方法的匹配分支列表。 */
+func setIdArms(fields: ArrayList<OrmFieldGen>): Tokens {
+    let items = ArrayList<Tokens>()
+    for (f in fields) {
+        items.add(f.setIdArm())
     }
     joinFieldTokens(items, TokenKind.NL)
 }

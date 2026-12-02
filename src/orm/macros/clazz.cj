@@ -59,7 +59,7 @@ class TableClassInfo {
         let binds = bindArms(fields)
         if (isClass) {
             quote(
-                public func bind(col: Column, value: Any): Unit {
+                public func bind(col: Column, result: QueryResult): Unit {
                     match (col.name) {
                         $binds
                         case _ => ()
@@ -68,9 +68,33 @@ class TableClassInfo {
             )
         } else {
             quote(
-                public mut func bind(col: Column, value: Any): Unit {
+                public mut func bind(col: Column, result: QueryResult): Unit {
                     match (col.name) {
                         $binds
+                        case _ => ()
+                    }
+                }
+            )
+        }
+    }
+
+    /** 生成 setId 方法；结构体需要 mut 修饰以允许修改字段。 */
+    func setIdFunc(): Tokens {
+        let arms = setIdArms(fields)
+        if (isClass) {
+            quote(
+                public func setId(column: Column, value: Any): Unit {
+                    match (column.name) {
+                        $arms
+                        case _ => ()
+                    }
+                }
+            )
+        } else {
+            quote(
+                public mut func setId(column: Column, value: Any): Unit {
+                    match (column.name) {
+                        $arms
                         case _ => ()
                     }
                 }
@@ -84,6 +108,7 @@ class TableClassInfo {
         let keys = columnArray(fields, primaryOnly: true)
         let value = valueFunc()
         let bind = bindFunc()
+        let setId = setIdFunc()
         quote(
             public static func getTableName(): String { $(tableName) }
             public static func getSchema(): String { $(schema) }
@@ -92,6 +117,7 @@ class TableClassInfo {
             public static func newInstance(): $(classId) { $(classId)() }
             $value
             $bind
+            $setId
         )
     }
 }

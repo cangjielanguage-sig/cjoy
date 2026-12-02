@@ -11,9 +11,111 @@
 package cjoy.test
 
 import std.unittest.testmacro.*
+import std.collection.ArrayList
+import std.database.sql.{ColumnInfo, QueryResult, SqlDbType}
 import cjoy.orm.macros.*
 import cjoy.orm.entity.*
 import cjoy.orm.sql.SqlValue
+
+// 测试中构造单列结果集，用于直接验证 bind 生成代码
+class TestColumnInfo <: ColumnInfo {
+    private let _name: String
+
+    init(name: String) {
+        this._name = name
+    }
+
+    public prop name: String {
+        get() {
+            _name
+        }
+    }
+
+    public prop typeName: String {
+        get() {
+            "ANY"
+        }
+    }
+
+    public prop length: Int64 {
+        get() {
+            0
+        }
+    }
+
+    public prop scale: Int64 {
+        get() {
+            0
+        }
+    }
+
+    public prop nullable: Bool {
+        get() {
+            true
+        }
+    }
+
+    public prop displaySize: Int64 {
+        get() {
+            0
+        }
+    }
+}
+
+class TestQueryResult <: QueryResult {
+    private let _names: Array<String>
+    private let _values: Array<Any>
+    private var _nextCalled: Bool = false
+
+    init(name: String, value: Any) {
+        this._names = [name]
+        this._values = [value]
+    }
+
+    public prop columnInfos: Array<ColumnInfo> {
+        get() {
+            let infos = ArrayList<ColumnInfo>()
+            for (name in _names) {
+                infos.add(TestColumnInfo(name))
+            }
+            infos.toArray()
+        }
+    }
+
+    @Deprecated
+    public func next(values: Array<SqlDbType>): Bool {
+        false
+    }
+
+    public func next(): Bool {
+        if (_nextCalled) {
+            false
+        } else {
+            _nextCalled = true
+            true
+        }
+    }
+
+    public func get<T>(index: Int64): T {
+        (_values[index] as T).getOrThrow()
+    }
+
+    public func getOrNull<T>(index: Int64): ?T {
+        _values[index] as T
+    }
+
+    public func isClosed(): Bool {
+        false
+    }
+
+    public func close(): Unit {
+    }
+}
+
+// 构造只包含一列的结果集
+private func resultOf(name: String, value: Any): QueryResult {
+    TestQueryResult(name, value)
+}
 
 // @Table 作用于类，指定表名
 @Table[name = "sys_user"]
@@ -83,8 +185,8 @@ public class OrmMacroTestCaseSuit {
     @TestCase
     public func testValueAndBind(): Unit {
         let entity = MacroUser.newInstance()
-        entity.bind(Column("id"), Int64(7))
-        entity.bind(Column("nickname"), "Tom")
+        entity.bind(Column("id"), resultOf("id", Int64(7)))
+        entity.bind(Column("nickname"), resultOf("nickname", "Tom"))
         @Assert(entity.id, 7)
         @Assert(entity.name, "Tom")
         match (entity.value(Column("nickname"))) {
@@ -96,16 +198,23 @@ public class OrmMacroTestCaseSuit {
             case _ => @Assert(false, true)
         }
         var person = MacroPerson.newInstance()
-        person.bind(Column("person_id"), Int64(9))
+        person.bind(Column("person_id"), resultOf("person_id", Int64(9)))
         @Assert(person.id, 9)
+        // snake_case 列名也能完成绑定与读取
+        person.bind(Column("full_name"), resultOf("full_name", "Alice"))
+        @Assert(person.fullName, "Alice")
+        match (person.value(Column("full_name"))) {
+            case SqlValue.Value(v) => @Assert((v as String).getOrThrow(), "Alice")
+            case SqlValue.Null => @Assert(false, true)
+        }
     }
 
     @TestCase
     public func testMapper(): Unit {
         let row = MacroUserRow.newInstance()
-        row.bind(Column("nickname"), "Alice")
-        row.bind(Column("age"), Int64(20))
-        row.bind(Column("unknown"), "nobody")
+        row.bind(Column("nickname"), resultOf("nickname", "Alice"))
+        row.bind(Column("age"), resultOf("age", Int64(20)))
+        row.bind(Column("unknown"), resultOf("unknown", "nobody"))
         @Assert(row.name, "Alice")
         @Assert(row.age, 20)
         @Assert(row.ignored, "")

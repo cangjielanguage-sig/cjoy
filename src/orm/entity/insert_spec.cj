@@ -11,12 +11,13 @@
 package cjoy.orm.entity
 
 import std.collection.ArrayList
-import cjoy.orm.sql.{Clause, Expr, Session, SqlStmt}
+import cjoy.orm.sql.{Clause, Expr, Session, SqlStmt, SqlValue}
 
 /**
  * 实体插入构造器。
  *
- * 支持单条 [save] 与批量 [batchSave]，字段值由实体的 [TableEntity.value] 提供。
+ * 支持单条 [save] 与批量 [batchSave]，字段值由实体的 [TableEntity.value] 提供；
+ * 两者返回保存后的实体实例，主键生成器回填的值可在返回值中取得。
  */
 public class InsertSpec<T> <: EntitySpec<T> where T <: TableEntity<T> {
     /** 创建插入构造器
@@ -31,32 +32,76 @@ public class InsertSpec<T> <: EntitySpec<T> where T <: TableEntity<T> {
      * 插入一条实体记录
      *
      * @param entity 实体实例
-     * @return 受影响行数
+     * @return 保存后的实体实例，含生成器回填的主键
      */
-    public func save(entity: T): Int64 {
-        batchSave([entity])
+    public func save(entity: T): T {
+        var saved = entity
+        let columns = T.getColumns()
+        for (column in T.getPrimaryKeys()) {
+            if (let Some(id) <- generatedId(saved, column)) {
+                saved.setId(column, id)
+            }
+        }
+        let rows = ArrayList<Array<Expr>>()
+        rows.add(rowValues(saved, columns))
+        insertRows(columns, rows)
+        saved
     }
 
     /**
      * 批量插入实体记录
      *
      * @param entities 实体数组
-     * @return 受影响行数
+     * @return 保存后的实体实例数组，含生成器回填的主键
      */
-    public func batchSave(entities: Array<T>): Int64 {
+    public func batchSave(entities: Array<T>): Array<T> {
         if (entities.isEmpty()) {
-            return 0
+            return []
         }
         let columns = T.getColumns()
+        let keys = T.getPrimaryKeys()
         let rows = ArrayList<Array<Expr>>()
-        for (entity in entities) {
+        let saved = ArrayList<T>()
+        for (i in 0..entities.size) {
+            var entity = entities[i]
+            for (column in keys) {
+                if (let Some(id) <- generatedId(entity, column)) {
+                    entity.setId(column, id)
+                }
+            }
             rows.add(rowValues(entity, columns))
+            saved.add(entity)
         }
+        insertRows(columns, rows)
+        saved.toArray()
+    }
+
+    // 生成主键值，不需要生成或未注册生成器时返回 None
+    private func generatedId(entity: T, column: Column): ?Any {
+        if (column.idGenerator.isEmpty() || hasIdValue(entity, column)) {
+            return None
+        }
+        if (!IdGenerators.contains(column.idGenerator)) {
+            return None
+        }
+        Some(IdGenerators.generate(column.idGenerator))
+    }
+
+    // 执行插入语句
+    private func insertRows(columns: Array<Column>, rows: ArrayList<Array<Expr>>): Unit {
         let clauses = ArrayList<Clause>()
         clauses.add(Clause.Insert(tableRef()))
         clauses.add(Clause.Columns(columnNames(columns)))
         clauses.add(Clause.Values(rows.toArray()))
-        _session.update(SqlStmt(clauses.toArray())).rowCount
+        _session.update(SqlStmt(clauses.toArray()))
+    }
+
+    // 判断实体主键是否已有值
+    private func hasIdValue(entity: T, column: Column): Bool {
+        match (entity.value(column)) {
+            case SqlValue.Null => false
+            case SqlValue.Value(value) => !isEmptyIdValue(value)
+        }
     }
 
     // 读取一条记录的所有列值
