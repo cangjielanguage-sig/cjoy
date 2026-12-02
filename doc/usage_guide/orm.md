@@ -216,6 +216,30 @@ public class UserEntity {
 
 `exist = false` 的字段不参与表映射；`select = false` 的字段不会被默认 `select()` 选中，但仍在插入/更新列中。
 
+`@Table` 还会为每个参与映射的字段生成一个静态 `Column` 快速访问属性，属性名由字段名转换为 UPPER_SNAKE_CASE，例如 `id` → `ID`、`userName` → `USER_NAME`。`getColumns()` 与 `getPrimaryKeys()` 直接返回这些属性对象（同一实例），它们也可在 QuerySpec、UpdateSpec、RemoveSpec、QueryMapperSpec 等 Spec 中直接引用，无需手写 `Column(...)`：
+
+```cangjie
+// QuerySpec 查询条件
+QuerySpec<UserEntity>(session).eq(UserEntity.ID, Int64(1)).all()
+
+// UpdateSpec 更新内容与条件
+UpdateSpec<UserEntity>(session)
+    .set(UserEntity.NAME, "Jerry")
+    .eq(UserEntity.ID, Int64(1))
+    .execute()
+
+// RemoveSpec 条件删除
+RemoveSpec<UserEntity>(session).eq(UserEntity.ID, Int64(1)).execute()
+
+// QueryMapperSpec 投影与 JOIN 条件
+QueryMapperSpec<UserEntity, UserOrderRow>(session)
+    .select([UserEntity.NAME, Column("amount", table: "order")])
+    .join("order") { q => q.eq(UserEntity.ID, Column("user_id", table: "order")) }
+    .all()
+```
+
+结构体同样适用；`exist = false` 的字段不会生成对应属性。
+
 为可空数据库列声明 `?T` 字段并配合 `@TableField[nullable = true]`：查询结果为 NULL 时，生成的 `bind` 会跳过赋值，字段保留默认值 `None`，不会抛类型转换异常。
 
 ### 3.2 手写实体
@@ -387,7 +411,6 @@ ORM 使用 CJoy 统一日志：
 常见问题：
 
 - **方言未注册**：确认已导入 `cjoy.orm.*`（会触发内置方言注册），或手动调用 `Database.registerDialect`。
-- **结果集报 Socket is already closed**：不要对 stdx 原生 `Client` 的结果集重复 `close()`；使用 `Session.query` 返回的结果集时，ORM 已做生命周期包装，正常关闭即可。
 - **主键未按预期生成**：检查 `@PrimaryKey[idgen = "..."]` 与 `IdGenerators.register` 的名称是否一致，以及实体 `hasId` 是否把当前值视为“无主键”。
 - **NULL 字段绑定异常**：为可空列声明 `?T` 并加 `@TableField[nullable = true]`。
 

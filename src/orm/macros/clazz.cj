@@ -102,14 +102,16 @@ class TableClassInfo {
         }
     }
 
-    /** 生成 TableEntity 接口所需的全部方法。 */
+    /** 生成 TableEntity 接口所需的全部方法与静态列访问属性。 */
     func genFuncs(): Tokens {
-        let cols = columnArray(fields)
-        let keys = columnArray(fields, primaryOnly: true)
+        let cols = columnIds(fields)
+        let keys = columnIds(fields, primaryOnly: true)
+        let staticCols = staticColumns(fields)
         let value = valueFunc()
         let bind = bindFunc()
         let setId = setIdFunc()
         quote(
+            $staticCols
             public static func getTableName(): String { $(tableName) }
             public static func getSchema(): String { $(schema) }
             public static func getPrimaryKeys(): Array<Column> { $keys }

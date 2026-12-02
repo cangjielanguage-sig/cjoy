@@ -100,6 +100,18 @@ public class StringKeyUser {
     var name: String = ""
 }
 
+// 验证宏生成的静态列访问属性命名与列信息
+@Table[name = "static_column_user"]
+public class StaticColumnUser {
+    @PrimaryKey
+    var id: Int64 = 0
+    var userName: String = ""
+    @TableField[name = "nick_name", select: false]
+    var nickName: String = ""
+    @TableField[exist = false]
+    var ignored: String = ""
+}
+
 // 主键 0 为合法值的实体，通过覆写 hasId 禁止生成器覆盖
 class CustomIdEntity <: TableEntity<CustomIdEntity> {
     public var id: Int64 = 0
@@ -237,6 +249,24 @@ public class EntityTestCaseSuit {
         @Assert(Column("id", primaryKey: true).primaryKey, true)
         let optionalColumn = Column("age", select: false, nullable: true)
         @Assert(optionalColumn.nullable, true)
+    }
+
+    /**
+     * 测试 @Table 生成的静态列快速访问属性
+     */
+    @TestCase
+    public func testStaticColumnAccessors(): Unit {
+        @Assert(StaticColumnUser.ID.name, "id")
+        @Assert(StaticColumnUser.ID.primaryKey, true)
+        @Assert(StaticColumnUser.USER_NAME.name, "userName")
+        @Assert(StaticColumnUser.USER_NAME.constCaseName, "USER_NAME")
+        @Assert(StaticColumnUser.NICK_NAME.name, "nick_name")
+        @Assert(StaticColumnUser.NICK_NAME.select, false)
+        @Assert(GeneratedUser.ID.idGenerator, "seq_id")
+        @Assert(GeneratedUser.NAME.name, "name")
+        @Assert(refEq(StaticColumnUser.getColumns()[0], StaticColumnUser.ID), true)
+        @Assert(refEq(StaticColumnUser.getColumns()[1], StaticColumnUser.USER_NAME), true)
+        @Assert(refEq(StaticColumnUser.getPrimaryKeys()[0], StaticColumnUser.ID), true)
     }
 
     /**

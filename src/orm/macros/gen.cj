@@ -46,6 +46,23 @@ class OrmFieldGen {
             nullable: $(info.nullable), idGenerator: $(info.idGen)))
     }
 
+    /** 把变量名转换为 UPPER_SNAKE_CASE，用作静态列访问属性名。 */
+    func columnId(): String {
+        snakeCase(varId.value).toAsciiUpper()
+    }
+
+    /** 返回静态列访问属性名的标识符 Token。 */
+    func staticIdToken(): Token {
+        Token(TokenKind.IDENTIFIER, columnId())
+    }
+
+    /** 生成静态列快速访问属性，如 public static let ID: Column = Column("id", ...)。 */
+    func staticColumnTokens(): Tokens {
+        let id = staticIdToken()
+        let col = columnTokens()
+        quote(public static let $id: Column = $col)
+    }
+
     /** 生成 value 方法中的匹配分支，兼容 snake_case 列名。 */
     func valueArm(): Tokens {
         nameArms(info.name(), quote(SqlValue.Value($(varId))))
@@ -86,12 +103,22 @@ private func joinFieldTokens(items: ArrayList<Tokens>, separator: TokenKind): To
     joinTokens(items, Token(separator))
 }
 
-/** 生成 getColumns/getPrimaryKeys 使用的列数组。 */
-func columnArray(fields: ArrayList<OrmFieldGen>, primaryOnly!: Bool = false): Tokens {
+/** 生成每个字段对应的静态列快速访问属性。 */
+func staticColumns(fields: ArrayList<OrmFieldGen>): Tokens {
+    let items = ArrayList<Tokens>()
+    for (f in fields) {
+        items.add(f.staticColumnTokens())
+    }
+    joinFieldTokens(items, TokenKind.NL)
+}
+
+/** 生成 getColumns/getPrimaryKeys 使用的列数组，元素直接引用静态列属性。 */
+func columnIds(fields: ArrayList<OrmFieldGen>, primaryOnly!: Bool = false): Tokens {
     let items = ArrayList<Tokens>()
     for (f in fields) {
         if (!primaryOnly || f.info.primaryKey) {
-            items.add(f.columnTokens())
+            let id = f.staticIdToken()
+            items.add(quote($id))
         }
     }
     quote([$(joinFieldTokens(items, TokenKind.COMMA))])
