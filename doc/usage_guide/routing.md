@@ -13,7 +13,7 @@ CJoy 路由系统基于以下核心概念设计：
 - **大小写敏感**：可通过配置开启/关闭路径大小写敏感
 
 核心接口定义：
-- `JoyRouters`：路由器接口，参见 [route.cj](../../src/framework/route.cj)
+- `JoyRouters`：路由器接口，参见 [routers_api.cj](../../src/framework/api/routers_api.cj)；实现见 [route_group.cj](../../src/framework/route_group.cj)
 - `TreeNode`：压缩前缀树节点，参见 [tree.cj](../../src/framework/tree/tree.cj)
 
 ---
@@ -307,24 +307,30 @@ v1.get("/users", handler)  // 会经过 AuthCheck 中间件
 使用 `websocket()` 方法注册 WebSocket 处理器：
 
 ```cangjie
-import cjoy.websocket.*
+import cjoy.*
 
 class MyWSHandler <: JoyWebSocketHandler {
-    public func onOpen(ws: JoyWebSocket): Unit {
+    public func onOpen(session: JoyWebSocketSession): Unit {
         println("WebSocket connected")
     }
 
-    public func onMessage(ws: JoyWebSocket, message: String): Unit {
-        ws.send("echo: ${message}")
+    public func onMessage(session: JoyWebSocketSession, message: JoyWebSocketMessage): Unit {
+        session.send("echo: ${message.asText()}")
     }
 
-    public func onClose(ws: JoyWebSocket, code: UInt16, reason: String): Unit {
-        println("WebSocket closed")
+    public func onClose(session: JoyWebSocketSession, closeStatus: UInt16): Unit {
+        println("WebSocket closed: ${closeStatus}")
+    }
+
+    public func onError(session: JoyWebSocketSession, ex: Exception): Unit {
+        println("WebSocket error: ${ex.message}")
     }
 }
 
 router.websocket("/ws", MyWSHandler())
 ```
+
+接口定义参见 [websocket_api.cj](../../src/framework/api/websocket_api.cj)。
 
 ### 6.2 静态文件路由
 
@@ -399,6 +405,7 @@ import std.collection.*
 import stdx.net.http.HttpStatusCode
 import cjoy.*
 import cjoy.json.*
+import cjoy.macros.*
 import cjoy.middleware.*
 
 @Json

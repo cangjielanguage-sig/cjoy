@@ -15,8 +15,8 @@ CJoy参数绑定系统基于以下核心概念设计：
 - **与校验集成**：可与 `@Valid` 宏结合使用，实现绑定 + 校验
 
 核心接口：
-- `JoyBindSource`：数据源接口，参见 [bind.cj](../../src/bind/bind.cj)
-- `JoyBindable`：可绑定类型接口，参见 [bindable.cj](../../src/bind/bindable.cj)
+- `JoyBindSource`：数据源接口，定义 `getOne` / `getList`，参见 [bind_api.cj](../../src/bind/bind_api.cj)
+- `JoyBindable`：可绑定类型接口，定义 `bind` / `bindField` 及内置类型实现，参见 [bind_api.cj](../../src/bind/bind_api.cj) 与 [bind_target.cj](../../src/bind/bind_target.cj)
 
 ---
 
@@ -343,7 +343,7 @@ public struct ConfigForm {
 
 @Get[path = "/config"]
 func getConfig(ctx: JoyContext): Unit {
-    // 调用两个参数的 bind 方法
+    // 调用带默认值与时间格式参数的 bind 方法
     if (let Some(cfg) <- ConfigForm.bind(MapContainer(config), "", None, None)) {
         ctx.json(@ToJson({
             "apiKey": cfg.apiKey,
@@ -353,7 +353,7 @@ func getConfig(ctx: JoyContext): Unit {
 }
 ```
 
-### 5.6 绑定 + 校校
+### 5.6 绑定 + 校验
 
 结合 `@Bind` 和 `@Valid` 宏：
 
@@ -370,7 +370,7 @@ public struct UserForm {
     @NotBlank
     var username: String = ""
 
-    @Size[min = 6, max = 20]
+    @Length[min = 6, max = 20]
     @NotBlank
     var password: String = ""
 }

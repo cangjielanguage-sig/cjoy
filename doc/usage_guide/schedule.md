@@ -16,9 +16,11 @@ CJoy 调度系统基于以下核心概念设计：
 
 ### Crontab表达式支持
 
+表达式支持 5 段（分、时、日、月、周）或 6 段（秒、分、时、日、月、周）；秒仅作为第 1 段出现，5 段时秒固定为 0。
+
 | 字段 | 取值范围 | 说明 |
 |------|-----------|------|
-| 秒(可选） | 0-59 | 秒级精度 |
+| 秒（可选，仅6段式第1段） | 0-59 | 秒级精度 |
 | 分 | 0-59 | 分钟 |
 | 小时 | 0-23 | 24小时制 |
 | 日 | 1-31 | 月份中的日期 |
@@ -33,9 +35,10 @@ CJoy 调度系统基于以下核心概念设计：
 | `,` | 多个值 | `0,15,30,45` 表示每15分钟 |
 | `-` | 范围 | `8-12` 表示8到12点 |
 | `/` | 步长 | `*/2` 表示每2个单位 |
-| `?` | 特定时间 | `0 8 * * 5` 表示每周五8点 |
 
-核心类：`ScheduleContext`，参见 [schedule.cj](../../src/schedule/schedule.cj)
+不支持 `L`、`?`、`W`、`#` 等扩展符号；日和周字段为「或」关系（任一匹配即触发）。
+
+核心类型：`ScheduleContext`（参见 [types.cj](../../src/schedule/types.cj)）、`CronJob`（参见 [cron_job.cj](../../src/schedule/cron_job.cj)）、`Crontab`（参见 [crontab.cj](../../src/schedule/crontab.cj)）、`@Scheduled` 宏（参见 [macros.cj](../../src/schedule/macros/macros.cj)）。
 
 ---
 
@@ -103,10 +106,10 @@ func workdayHourly(ctx: ScheduleContext): Unit {
     @JoyLogInfo("工作日每小时执行")
 }
 
-// 每月最后一天执行
-@Scheduled[name = "monthEnd", cron = "0 0 L * *"]
+// 每月28号凌晨执行（框架不支持 L 表示最后一天）
+@Scheduled[name = "monthEnd", cron = "0 0 28 * *"]
 func monthEnd(ctx: ScheduleContext): Unit {
-    @JoyLogInfo("每月最后一天执行")
+    @JoyLogInfo("每月28号凌晨执行")
 }
 ```
 
@@ -114,23 +117,22 @@ func monthEnd(ctx: ScheduleContext): Unit {
 
 ## 三、ScheduleContext
 
-`ScheduleContext` 提供任务执行的上下文信息：
+`ScheduleContext` 继承 `MapContext`，通过 `set/get` 存取任务上下文数据，并可通过 `getService` 获取服务；它没有 `name`、`executionTime` 属性。定义参见 [types.cj](../../src/schedule/types.cj)，上下文接口参见 [context.cj](../../src/context/context.cj)。
 
 ```cangjie
 @Scheduled[name = "contextTask", cron = "0 * * * *"]
 func contextTask(ctx: ScheduleContext): Unit {
-    // 获取任务名称
-    @JoyLogInfo("任务名称: ${ctx.name}")
-
-    // 获取任务执行时间
-    @JoyLogInfo("执行时间: ${ctx.executionTime}")
-
     // 存储自定义数据
-    ctx.put("customKey", "customValue")
+    ctx.set("customKey", "customValue")
 
     // 获取自定义数据
     if (let Some(value) <- ctx.get<String>("customKey")) {
         @JoyLogInfo("自定义数据: ${value}")
+    }
+
+    // 获取服务（如定时任务表）
+    if (let Some(crontab) <- ctx.getService<Crontab>("crontab")) {
+        @JoyLogInfo("当前任务数: ${crontab.getJobNames().size}")
     }
 }
 ```
@@ -162,12 +164,12 @@ func asyncScheduledTask(ctx: ScheduleContext): Unit {
             // 长时间任务
             performLongRunningOperation()
 
-            let duration = startTime.elapsedMilliseconds()
-            ctx.put("executionTime", "${duration}ms")
+            let duration = (DateTime.now() - startTime).toMilliseconds()
+            ctx.set("executionTime", "${duration}ms")
             println("异步任务完成，耗时: ${duration}ms")
 
         } catch (e: Exception) {
-            ctx.put("error", e.message)
+            ctx.set("error", e.message)
             println("异步任务失败: ${e.message}")
         }
     }
@@ -192,14 +194,14 @@ func batchProcessor(ctx: ScheduleContext): Unit {
 
             // 短暂休息，避免资源占用过高
             if (processedCount % 10 == 0) {
-                Thread.sleep(Duration.millisecond * 100)
+                sleep(Duration.millisecond * 100)
             }
         }
 
-        ctx.put("processedCount", "${processedCount}")
+        ctx.set("processedCount", "${processedCount}")
 
     } catch (e: Exception) {
-        ctx.put("error", e.message)
+        ctx.set("error", e.message)
         println("批量处理失败: ${e.message}")
     }
 }
@@ -213,7 +215,7 @@ func batchProcessor(ctx: ScheduleContext): Unit {
 func timeoutTask(ctx: ScheduleContext): Unit {
     let timeout = Duration.second * 60  // 60秒超时
 
-    // 使用spawn配合超时控制
+    // 使用spawn配合超时控制（executeWithTimeout 为业务自定义辅助函数）
     let task = spawn {
         try {
             executeWithTimeout(timeout, {
@@ -222,13 +224,13 @@ func timeoutTask(ctx: ScheduleContext): Unit {
             })
 
         } catch (e: TimeoutException) {
-            ctx.put("status", "timeout")
-            ctx.put("error", "任务执行超时")
+            ctx.set("status", "timeout")
+            ctx.set("error", "任务执行超时")
             println("任务执行超时")
 
         } catch (e: Exception) {
-            ctx.put("status", "error")
-            ctx.put("error", e.message)
+            ctx.set("status", "error")
+            ctx.set("error", e.message)
             println("任务执行失败: ${e.message}")
         }
     }

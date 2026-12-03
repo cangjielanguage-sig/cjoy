@@ -25,42 +25,11 @@ CJoy 服务框架基于以下核心概念设计：
 
 ### 1.1 接口定义
 
-```cangjie
-public interface Context {
-    // 设置上下文参数
-    func set(key: String, value: Any): Unit
-
-    // 获取上下文参数
-    func get<T>(key: String): ?T
-
-    // 移除上下文参数
-    func remove(key: String): Unit
-
-    // 获取服务实例
-    func getService<T>(name: String): ?T
-
-    // 获取服务实例（不存在时抛出异常）
-    func mustService<T>(name: String): T
-}
-```
+`Context` 接口提供 `set/get/remove` 上下文参数操作，以及 `getService<T>(name)`（不存在返回 `None`）和 `mustService<T>(name)`（不存在抛出异常）两种服务获取方式，完整定义参见 [context.cj](../../src/context/context.cj)。
 
 ### 1.2 JoyContext 实现
 
-`JoyContext` 是 `Context` 接口的 HTTP 上下文实现：
-
-```cangjie
-public open class JoyHttpContext <: JoyContext {
-    // httpContext: SDK HTTP 上下文
-    // config: JoyConfig 配置
-    // params: HashMap<String, String> Path 参数
-    // cookies: HashMap<String, String> Cookie 映射
-    // method: String HTTP 方法
-    // path: String 请求路径
-    // url: URL 请求 URL
-    // respStatus: UInt16 响应状态码
-    // respBody: String 响应体
-}
-```
+`JoyContext` 是继承 `Context` 的 HTTP 上下文接口，定义参见 [context_api.cj](../../src/framework/api/context_api.cj)；其默认实现为 `JoyHttpContext`，参见 [framework/context.cj](../../src/framework/context.cj)。
 
 ---
 
@@ -68,29 +37,11 @@ public open class JoyHttpContext <: JoyContext {
 
 ### 2.1 容器方法
 
-```cangjie
-public class ServiceContainer {
-    // 全局单例
-    public static let GLOBAL: ServiceContainer = ServiceContainer()
-
-    // 添加服务
-    func addService(name: String, service: Any): Unit
-
-    // 获取服务
-    func getService<T>(name: String): ?T
-}
-```
+`ServiceContainer` 通过 `GLOBAL` 提供全局单例，使用 `addService(name, service)` 注册服务、`getService<T>(name)` 获取服务，完整定义参见 [service.cj](../../src/context/service.cj)。
 
 ### 2.2 Joy 实例的服务容器
 
-每个 `Joy` 实例创建独立的服务容器：
-
-```cangjie
-public class Joy {
-    // Joy 实例的服务容器
-    let _services: ServiceContainer
-}
-```
+每个 `Joy` 实例创建独立的 `ServiceContainer`，并在创建时继承 `ServiceContainer.GLOBAL` 中已有的服务；实现参见 [engine.cj](../../src/framework/engine.cj)。
 
 ---
 
@@ -101,10 +52,11 @@ CJoy 内置以下服务，自动注册到全局服务容器：
 | 服务名 | 类型 | 说明 |
 |---|---|---|
 | `config` | `Config` | [配置服务](./config.md) |
-| `ioc` | `ApplicationService` | [IoC Bean 容器](./ioc.md) |
+| `ioc` | `ApplicationContext` | [IoC Bean 容器](./ioc.md) |
 | `eventbus` | `EventBus` | [事件总线](./eventbus.md) |
 | `crontab` | `Crontab` | [Crontab 任务调度](./schedule.md) |
-| `http` | `JoyHttpClient` | [HTTP 客户端服务](./httpx.md) |
+
+`http` 不是内置服务：需要自行创建 `JoyHttpClientService` 并通过 `joy.addService()` 注册后按自定义名称获取，参见 [HTTP 客户端](./httpx.md)。
 
 ### 3.1 Config 配置服务
 
@@ -121,113 +73,39 @@ let value = config.getValue("joy.server.address", "127.0.0.1")
 let serverConfig = config.bind<ServerConfig>("joy.server")
 ```
 
-### 3.2 ApplicationService IoC 容器
+### 3.2 ApplicationContext IoC 容器
 
-IoC Bean 容器接口，管理所有 `@Component` 定义的 Bean：
-
-```cangjie
-@Component
-class UserService {
-    public func getUser(id: String): UserInfo {
-        // ...
-    }
-}
-
-@Controller[path = "/users"]
-class UserHandler {
-    @Autowired
-    let userService: UserService
-
-    @Get[path = "/{id}"]
-    public func get(@PathParam id: String): UserInfo {
-        userService.getUser(id)
-    }
-}
-```
+IoC Bean 容器通过 `ApplicationContext`（注册名 `ioc`）管理所有 `@Component` 定义的 Bean，可用 `getBean<T>()` 按类型或名称获取。宏用法与完整示例参见 [IoC 服务](./ioc.md)。
 
 ### 3.3 EventBus 事件总线
 
 事件总线接口参见 [bus_api.cj](../../src/eventbus/bus_api.cj)：
 
-```cangjie
-// 事件定义
-public struct UserCreatedEvent {
-    public let userId: String
-    public let userName: String
-}
-
-// 订阅事件
-public class EmailNotifier {
-    public func init() {
-        let eventBus = ServiceContainer.GLOBAL.getService<EventBus>("eventbus").getOrThrow()
-        eventBus.onEvent(
-            pattern = "user.created",
-            name = "emailNotifier",
-            subcriber = EmailSubscriber()
-        )
-    }
-}
-
-// 发布事件
-public class UserService {
-    public func createUser(user: UserInfo): Unit {
-        let eventBus = ServiceContainer.GLOBAL.getService<EventBus>("eventbus").getOrThrow()
-        eventBus.fireEventAsync(MapContext(), [
-            UserCreatedEvent(userId: user.id, userName: user.name)
-        ])
-    }
-}
-```
+通过 `getService<EventBus>("eventbus")` 取用事件总线，使用 `onEvent()` 订阅、`fireEventAsync()` 发布；事件需为 `Event` 类型（用 `Event.of(name).addData(key, value)` 构造）。完整示例参见 [事件总线](./eventbus.md)。
 
 ### 3.4 Crontab 任务调度
 
-Crontab 任务调度服务，参见 [schedule/pkg.cj](../../src/schedule/crontab.cj)：
+Crontab 任务调度服务，参见 [crontab.cj](../../src/schedule/crontab.cj)：
 
-```cangjie
-@Component
-class MyTask {
-    @Scheduled[cron = "0 0 * * *"]
-    public func dailyTask(ctx: ScheduleContext): Unit {
-        // 每天凌晨执行
-        LogTool.info("Daily task executed")
-    }
-
-    @Scheduled[cron = "0 */5 * * *"]
-    public func everyFiveMinutes(ctx: ScheduleContext): Unit {
-        // 每5分钟执行
-        LogTool.info("5-minute task executed")
-    }
-}
-```
+通过 `@Scheduled[name = ..., cron = ...]` 注册定时任务（需要 `name` 与 `cron` 属性），完整用法参见 [任务调度](./schedule.md)。
 
 ### 3.5 JoyHttpClient HTTP 客户端
 
 HTTP 客户端服务接口，参见 [httpx_api.cj](../../src/httpx/httpx_api.cj)：
 
 ```cangjie
-// 获取 HTTP 客户端
-let httpClient = ctx.getService<JoyHttpClient>("http").getOrThrow()
+import cjoy.httpx.*
 
-// GET 请求
-let response = httpClient.get(ctx, "https://api.example.com/data")
+// 创建并注册（名称可自定义）
+let client: JoyHttpClient = JoyHttpClientService("https://api.example.com")
+joy.addService("apiClient", client)
 
-// POST 请求（JSON）
-let response = httpClient.post(ctx, "https://api.example.com/users", user)
-
-// POST 请求（表单）
-let response = httpClient.postform(ctx, "https://api.example.com/login", form)
-
-// 带查询参数
-let response = httpClient.get(ctx, "/api/data", queries: HashMap([
-    ("page", "1"),
-    ("size", "10")
-]))
-
-// 带请求头
-let headers = HttpHeaders()
-headers.add("Authorization", "Bearer token")
-let response = httpClient.get(ctx, "/api/data", headers)
+// 在 Handler 中按注册名获取
+let httpClient = ctx.getService<JoyHttpClient>("apiClient").getOrThrow()
+let response = httpClient.get(ctx, "/data")
 ```
+
+更多请求方式参见 [HTTP 客户端](./httpx.md)。
 
 ---
 
@@ -281,14 +159,16 @@ class DatabaseService {
 
 @Controller[path = "/api"]
 class ApiController {
-    @Autowired
-    let dbService: DatabaseService
+    private let dbService: DatabaseService
+
+    init(@Autowired dbService: DatabaseService) {
+        this.dbService = dbService
+    }
 
     @Get[path = "/users"]
     public func listUsers(): String {
-        // 使用注入的服务
         let users = dbService.query("SELECT * FROM users")
-        // ...
+        users.toString()
     }
 }
 ```
@@ -300,6 +180,8 @@ class ApiController {
 ### 5.1 直接获取服务
 
 ```cangjie
+import cjoy.ioc.*
+
 @Get[path = "/config"]
 func getConfig(ctx: JoyContext): String {
     // 方式一：通过 JoyContext 获取服务
@@ -310,9 +192,11 @@ func getConfig(ctx: JoyContext): String {
 
 @Post[path = "/user"]
 func createUser(ctx: JoyContext): String {
-    // 方式二：使用 mustService，不存在时自动抛出异常
-    let userService = ctx.mustService<UserService>("userService")
+    // 方式二：从 ioc 服务中按类型获取 @Component Bean
+    let appCtx = ctx.getService<ApplicationContext>("ioc").getOrThrow()
+    let userService = appCtx.getBean<UserService>().getOrThrow()
     userService.createUser("user")
+    "created"
 }
 ```
 
@@ -342,15 +226,16 @@ func getProfile(@ContextParam[name = "userId"] userId: String): String {
 ### 6.1 基本用法
 
 ```cangjie
-@Component
-class CacheMiddleware {
+import std.collection.HashMap
+
+class CacheMiddleware <: JoyMiddlewareHandler {
     private let cache: HashMap<String, String> = HashMap()
 
     public func handle(ctx: JoyContext, chain: JoyRequestHandlerChain): Unit {
         let cacheKey = ctx.path
         if (let Some(cached) <- cache.get(cacheKey)) {
-            ctx.json(cached)
-        return
+            ctx.string(cached)
+            return
         }
 
         chain.next(ctx)  // 放行到下一个处理器
@@ -359,12 +244,9 @@ class CacheMiddleware {
         // 注意：实际实现需要更多处理
     }
 }
-
-@Middleware
-func cacheMiddleware(): JoyMiddlewareHandler {
-    CacheMiddleware()
-}
 ```
+
+自定义中间件的更多写法参见 [Middleware](./middleware.md#六自定义中间件)。
 
 ### 6.2 注册中间件
 
@@ -373,7 +255,7 @@ main(): Int64 {
     let joy = Joy.default()
 
     // 注册中间件
-    joy.router.use(cacheMiddleware())
+    joy.router.use(CacheMiddleware())
 
     // 注册生成的 Handlers
     JoyMiddlewares.registerTo(joy)
@@ -394,15 +276,15 @@ import std.time.DateTime
 import cjoy.*
 import cjoy.macros.*
 import cjoy.ioc.*
+import cjoy.eventbus.*
 import cjoy.log.macros.*
 import cjoy.context.ServiceContainer
 
-// 定义事件
+// 事件数据（发布到事件总线的本体为 Event）
 @Json
 class UserCreatedEvent {
     var userId: String = ""
     var userName: String = ""
-    var timestamp: DateTime = DateTime.now()
 }
 
 // 服务一：用户服务
@@ -415,61 +297,45 @@ class UserService {
     }
 
     public func createUser(name: String): Unit {
-        let event = UserCreatedEvent(userId: generateId(), userName: name)
-        users.add(event.userId, event)
+        let record = UserCreatedEvent()
+        record.userId = DateTime.now().toUnixTimeStamp().toString()
+        record.userName = name
+        users.add(record.userId, record)
 
-        // 发布事件
+        // 发布事件：事件必须是 Event 类型
         let eventBus = ServiceContainer.GLOBAL.getService<EventBus>("eventbus").getOrThrow()
-        eventBus.fireEventAsync(MapContext(), [event])
+        eventBus.fireEventAsync(MapContext(), [Event.of("user.created")
+            .addData("userId", record.userId).addData("userName", record.userName)])
     }
 }
 
-// 服务二：邮件通知服务
+// 服务二：邮件通知服务（由 @SubscribeEvent 宏订阅）
 @Component
 class EmailService {
-    public func sendUserCreatedEmail(event: UserCreatedEvent): Unit {
-        @JoyLogInfo("Sending email for user: ${event.userName}")
-    }
-}
-
-// 订阅事件
-@Component
-class EventSubscriber {
-    @Autowired
-    let emailService: EmailService
-
-    public init() {
-        let eventBus = ServiceContainer.GLOBAL.getService<EventBus>("eventbus").getOrThrow()
-
-        // 使用 @SubscribeEvent 宏订阅
-        eventBus.onEvent(
-            pattern = "user.created",
-            name = "emailSubscriber",
-            subcriber = this
-        )
-    }
-
-    @SubscribeEvent
-    public func onUserCreated(ctx: Context, evt: UserCreatedEvent): Unit {
-        emailService.sendUserCreatedEmail(evt)
+    @SubscribeEvent[name = "emailSubscriber", pattern = "user.created"]
+    public func onUserCreated(ctx: Context, evt: Event): Unit {
+        let name = evt.getData<String>("userName").getOrThrow()
+        @JoyLogInfo("Sending email for user: ${name}")
     }
 }
 
 // 使用服务的 Handler
 @Get[path = "/users/{id}", produce = "json"]
-func getUser(@PathParam id: String): String {
-    let userService = ctx.mustService<UserService>("userService")
+func getUser(ctx: JoyContext, @PathParam id: String): Unit {
+    let appCtx = ctx.getService<ApplicationContext>("ioc").getOrThrow()
+    let userService = appCtx.getBean<UserService>().getOrThrow()
     match (userService.getUser(id)) {
-        case Some(event) => ctx.json(event)
+        case Some(record) => ctx.json(record)
         case _ => ctx.status(404).string("User not found")
     }
 }
 
-@Post[path = "/users", produce = "json"]
-func createUser(@BodyParam name: String): String {
-    let userService = ctx.mustService<UserService>("userService")
+@Post[path = "/users"]
+func createUser(ctx: JoyContext, @BodyParam name: String): UInt16 {
+    let appCtx = ctx.getService<ApplicationContext>("ioc").getOrThrow()
+    let userService = appCtx.getBean<UserService>().getOrThrow()
     userService.createUser(name)
-    ctx.status(201).json({"message": "User created"})
+    201
 }
 
 main(): Int64 {
@@ -504,7 +370,7 @@ main(): Int64 {
 
 8. **事件总线**：事件发布是异步的，确保事件处理器不阻塞发布线程
 
-9. **HTTP 客户端**：HTTP 客户端服务是每个 Joy 实例独立的，使用前需确保 Joy 实例已创建
+9. **HTTP 客户端**：`http` 不是内置服务，需要先创建 `JoyHttpClientService` 并通过 `joy.addService()` 注册后按名称获取，参见 [HTTP 客户端](./httpx.md)
 
 10. **生命周期**：Bean 生命周期由 `@Component` 宏和 `BeanFactoryManager` 管理，支持 `afterInit()` 和 `beforeDestroy()` 回调
 

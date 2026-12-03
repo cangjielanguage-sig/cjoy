@@ -267,8 +267,8 @@ class UserEntity <: TableEntity<UserEntity> {
 
     public mut func bind(col: Column, result: QueryResult): Unit {
         match (col.name) {
-            case "id" => id = columnValue(result, col) as Int64
-            case "name" => name = columnValue(result, col) as String
+            case "id" => id = (columnValue(result, col) as Int64).getOrThrow()
+            case "name" => name = (columnValue(result, col) as String).getOrThrow()
             case _ => ()
         }
     }
@@ -382,10 +382,11 @@ tx.withTx({ sess =>
         .eq(Column("id"), Int64(1)).execute()
 })
 
-// 手工控制
-tx.begin()
-tx.commit()   // 或 tx.rollback()
-tx.close()    // 未结束时回滚
+// 手工控制：另开一个事务对象
+let manualTx = session.openTransaction()
+manualTx.begin()
+manualTx.commit()   // 或 manualTx.rollback()
+manualTx.close()    // 未结束时回滚
 ```
 
 `withTx` 正常返回时提交，业务函数或提交失败时回滚；清理路径的回滚不会覆盖业务异常。事务对象不可重复开启，应在单个会话内使用。

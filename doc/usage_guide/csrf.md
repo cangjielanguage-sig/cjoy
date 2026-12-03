@@ -96,7 +96,7 @@ func showForm(ctx: JoyContext): Unit {
 | ignoreMethods | Array<String> | ["GET", "HEAD", "OPTIONS"] | 不需要 CSRF 保护的 HTTP 方法 |
 | lookupKey | String | "header:X-CSRF-TOKEN" | 从请求中提取 Token 的位置 |
 | filterHandler | JoyRequestFilterFunc | None | 用于跳过 CSRF 验证的过滤函数 |
-| errorHandler | JoyRequestHandlerFunc | 返回 401 | CSRF 验证失败时的处理函数 |
+| errorHandler | JoyRequestHandlerFunc | 返回 403 Forbidden | CSRF 验证失败时的处理函数 |
 
 ### 4.2 ignoreMethods
 
@@ -115,14 +115,7 @@ let csrf = CsrfProtect(
 
 ### 4.3 lookupKey
 
-指定从请求中提取 CSRF Token 的位置，格式为 `<source>:<name>`：
-
-| source | 说明 |
-|---------|------|
-| header | 从 HTTP 请求头获取 |
-| query | 从 URL 查询参数获取 |
-| form | 从 POST 表单获取 |
-| param | 从 URL 路径参数获取 |
+指定从请求中提取 CSRF Token 的位置，格式为 `<source>:<name>`。CsrfProtect 支持 `header`、`query`、`form`、`param` 四种来源，来源说明与 [TokenAuth 的 lookupKey](authentication.md#lookupkey) 一致。
 
 ```cangjie
 // 从请求头获取（默认）

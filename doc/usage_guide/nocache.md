@@ -13,7 +13,7 @@ CJoy NoCache中间件基于以下核心概念设计：
 - **简单易用**：一行代码即可启用
 - **局部应用**：可应用于全局、路由组或单个路由
 
-核心类：`NoCache`，参见 [nocache.cj](../../src/middleware/nocache.cj)
+核心类：`NoCache`，参见 [no_cache.cj](../../src/middleware/no_cache.cj)
 
 ---
 

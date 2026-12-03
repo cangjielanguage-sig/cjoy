@@ -3,16 +3,20 @@
 ## 开发环境搭建
 
 ### 环境要求
-- **仓颉版本**：v1.0.4 或更高版本
-- **CANGJIE_STDX_PATH**：需要配置此环境变量指向 stdx 包目录
+
+- **仓颉版本**：v1.2.0 或更高版本（与项目 `cjpm.toml` 的 `cjc-version` 一致）
+- **CANGJIE_STDX_PATH**：指向 stdx 包中的 `static/stdx` 目录，而不是 stdx 安装根目录
 - **cjpm**：Cangjie Package Manager，用于项目构建和管理
 
 ### 安装与配置
+
 1. 安装仓颉编译器和 cjpm 工具
-2. 配置 `CANGJIE_STDX_PATH` 环境变量：
-   ```bash
-   export CANGJIE_STDX_PATH=/path/to/stdx
-   ```
+2. 下载与编译器版本匹配的 stdx 包并解压
+3. 配置 `CANGJIE_STDX_PATH` 环境变量（Linux 与 MacOS，写入 `.bashrc` 或 `.zshrc`）：
+
+```bash
+export CANGJIE_STDX_PATH=$HOME/cangjiestdx/linux_x86_64_cjnative/static/stdx
+```
 
 **目录结构示例**：
 
@@ -21,13 +25,6 @@ $HOME
 ├── cangjie          # 仓颉 SDK 目录
 └── cangjiestdx      # 新建此目录
     └── linux_x86_64_cjnative  # 解压对应的 stdx 包，不同 OS 目录名称不同
-```
-
-**配置环境变量**（Linux 与 MacOS）：
-
-```bash
-# 修改用户家目录的 .bashrc 或 .zshrc（取决于采用 bash 还是 zsh）
-export CANGJIE_STDX_PATH=$HOME/cangjiestdx/linux_x86_64_cjnative/static/stdx
 ```
 
 ### 添加依赖
@@ -41,9 +38,8 @@ cjoy = { git = "https://gitcode.com/Cangjie-SIG/cjoy.git", branch = "main" }
 
 ## 快速上手开发
 
-### 1. 创建简单应用
+### 1. 直接 API 模式（适合简单应用）
 
-**直接 API 模式**（适合简单应用）：
 ```cangjie
 import cjoy.*
 
@@ -58,40 +54,14 @@ main(): Int64 {
 }
 ```
 
-**宏驱动模式**（推荐）：
-```cangjie
-import cjoy.*
-import cjoy.macros.*
-import cjoy.json.*
-
-@Json
-class UserInfo {
-    var id: String = ""
-    var name: String = ""
-    var address: String = ""
-    var gender: Int = 0
-}
-
-@Get[path = "/users/{name}", produce="json"]
-func getUser(@PathParam name: String): (UInt16, UserInfo) {
-    let usr = UserInfo()
-    usr.id = "00009527"
-    usr.name = name
-    usr.address = "shenzhen"
-    (200, usr)
-}
-
-main(): Int64 {
-    let joy = Joy.default()
-    JoyHandlers.registerTo(joy)
-    joy.run("127.0.0.1", 18881)
-    return 0
-}
-```
+宏驱动模式的完整示例（`@Get`、`@PathParam`、`@Json`、`JoyHandlers.registerTo` 等）参见 [路由宏](macro.md#七完整示例) 与 [服务启动](starter.md#八完整示例)。
 
 ### 2. 构建与运行
 
 ```bash
+# 更新依赖
+cjpm update
+
 # 构建项目
 cjpm build
 
@@ -103,309 +73,35 @@ cjpm run --name examples.rest
 cjpm run --name examples.tls
 ```
 
-## 核心功能开发
+## 核心功能一览
 
-### 1. 路由管理
+下面只列出功能入口；详细用法、配置与完整示例请通过链接查看对应文档，避免在多处重复同一份说明。
 
-#### 基本路由
-```cangjie
-// 注册 GET 请求处理函数
-joy.router.get("/path", { ctx: JoyContext =>
-    ctx.string("Response")
-})
-
-// 注册 POST 请求处理函数
-joy.router.post("/path", { ctx: JoyContext =>
-    ctx.string("Response")
-})
-```
-
-#### 路由分组
-```cangjie
-// 创建路由分组
-let apiGroup = joy.router.group("/api/v1")
-apiGroup.get("/users", userHandler)
-apiGroup.post("/users", createUserHandler)
-
-// 分组可以嵌套
-let adminGroup = apiGroup.group("/admin")
-adminGroup.get("/dashboard", dashboardHandler)
-```
-
-#### 路由参数
-```cangjie
-@Get[path = "/users/{id}"]
-func getUser(@PathParam id: Int64): String {
-    "User ID: ${id}"
-}
-
-@Get[path = "/search"]
-func search(@QueryParam q: String, @QueryParam page: Int32 = 1): String {
-    "Search: ${q}, Page: ${page}"
-}
-```
-
-### 2. 请求处理
-
-#### 获取请求信息
-```cangjie
-@Get[path = "/info"]
-func getInfo(ctx: JoyContext): String {
-    let method = ctx.method      // 请求方法
-    let path = ctx.path          // 请求路径
-    let url = ctx.url            // 完整 URL
-    let remoteIp = ctx.getRemoteIP() // 远程 IP
-    let userAgent = ctx.header("User-Agent") // 请求头
-
-    "Method: ${method}, Path: ${path}"
-}
-```
-
-#### 响应类型
-```cangjie
-// 返回字符串
-ctx.string("Hello World")
-
-// 返回 JSON
-ctx.json(HashMap<String, String>([("message", "Hello")]))
-
-// 返回状态码
-ctx.status(404)
-ctx.string("Not Found")
-
-// 重定向
-ctx.redirect(301, "/new-path")
-
-// 返回文件
-ctx.file("/path/to/file")
-```
-
-### 3. 参数绑定
-
-CJoy 支持多种参数绑定方式：
-
-#### 路径参数
-```cangjie
-@Get[path = "/users/{id}"]
-func getUser(@PathParam id: Int64): String {
-    "User ID: ${id}"
-}
-```
-
-#### 查询参数
-```cangjie
-@Get[path = "/search"]
-func search(@QueryParam q: String, @QueryParam page: Int32 = 1): String {
-    "Search: ${q}, Page: ${page}"
-}
-```
-
-#### 请求头参数
-```cangjie
-@Get[path = "/auth"]
-func auth(@HeaderParam[name = "Authorization"] token: String): String {
-    "Token: ${token}"
-}
-```
-
-#### Cookie 参数
-```cangjie
-@Get[path = "/session"]
-func getSession(@CookieParam sessionId: String): String {
-    "Session ID: ${sessionId}"
-}
-```
-
-#### 请求体参数
-```cangjie
-@Json
-class User {
-    var name: String = ""
-    var email: String = ""
-}
-
-@Post[path = "/users"]
-func createUser(@BodyParam user: User): String {
-    "Created user: ${user.name}"
-}
-```
-
-### 4. 参数验证
-
-```cangjie
-@Json
-@Valid
-class User {
-    @NotBlank(message = "用户名不能为空")
-    var name: String = ""
-
-    @Email(message = "邮箱格式不正确")
-    var email: String = ""
-
-    @Size(min = 6, message = "密码长度至少6位")
-    var password: String = ""
-}
-
-@Post[path = "/users"]
-@Validated
-func createUser(@BodyParam user: User): String {
-    "Created user: ${user.name}"
-}
-```
-
-### 5. 中间件开发
-
-#### 全局中间件
-```cangjie
-@Middleware
-func corsMiddleware(ctx: JoyContext, chain: JoyRequestHandlerChain): Unit {
-    ctx.header("Access-Control-Allow-Origin", "*")
-    ctx.header("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS")
-    chain.next(ctx)
-}
-
-main(): Int64 {
-    let joy = Joy.default()
-    JoyHandlers.registerTo(joy)
-    JoyMiddlewares.registerTo(joy)
-    joy.run("127.0.0.1", 18881)
-    return 0
-}
-```
-
-#### 分组中间件
-```cangjie
-@Middleware[groups = "/api"]
-func apiMiddleware(ctx: JoyContext, chain: JoyRequestHandlerChain): Unit {
-    ctx.header("X-API-Version", "1.0")
-    chain.next(ctx)
-}
-```
-
-#### 自定义中间件
-```cangjie
-class CustomMiddleware : JoyMiddlewareHandler {
-    func handle(ctx: JoyContext, chain: JoyRequestHandlerChain): Unit {
-        // 前置处理
-        let startTime = System.nanoTime()
-
-        chain.next(ctx)
-
-        // 后置处理
-        let duration = System.nanoTime() - startTime
-        ctx.header("X-Response-Time", "${duration}ns")
-    }
-}
-
-main(): Int64 {
-    let joy = Joy.default()
-    joy.router.use(CustomMiddleware())
-    joy.run("127.0.0.1", 18881)
-    return 0
-}
-```
-
-## 宏系统使用
-
-### 路由宏
-
-```cangjie
-// 基本用法
-@Get[path = "/hello"]
-func hello(): String {
-    "Hello World"
-}
-
-// 支持多个方法
-@Handler[method = "GET,POST", path = "/data"]
-func getData(): String {
-    "Data"
-}
-
-// 生产类型
-@Get[path = "/json", produce = "json"]
-func getJson(): HashMap<String, String> {
-    HashMap([("message", "Hello")])
-}
-```
-
-### IoC 宏
-
-```cangjie
-@Component[name = "userService", scope = "singleton"]
-class UserService {
-    func getUser(id: Int64): String {
-        "User ${id}"
-    }
-}
-
-@Controller[path = "/api/users"]
-class UserController {
-    let _userService: UserService
-
-    init(@Autowired[name = "userService"] userService: UserService) {
-        _userService = userService
-    }
-
-    @Get[path = "/{id}"]
-    func getUser(@PathParam id: Int64): String {
-        _userService.getUser(id)
-    }
-}
-```
-
-### JSON 宏
-
-```cangjie
-@Json
-class Product {
-    @JsonField[name = "product_id"]
-    var id: Int64 = 0
-
-    @JsonField[omitempty = true]
-    var name: String = ""
-
-    @JsonField[ignore = true]
-    var internal: String = ""
-
-    var price: Float64 = 0.0
-}
-
-func testJson() {
-    let product = Product()
-    product.id = 1
-    product.name = "Apple"
-    product.price = 5.99
-
-    let jsonStr = JsonTool.toJson(product)
-    println(jsonStr) // {"product_id":1,"name":"Apple","price":5.99}
-}
-```
-
-### 验证宏
-
-```cangjie
-@Json
-@Valid
-class RegisterForm {
-    @NotBlank(message = "用户名不能为空")
-    @Length(min = 3, max = 20, message = "用户名长度在3-20个字符之间")
-    var username: String = ""
-
-    @Email(message = "邮箱格式不正确")
-    var email: String = ""
-
-    @NotBlank(message = "密码不能为空")
-    @Size(min = 6, message = "密码长度至少6位")
-    var password: String = ""
-}
-
-@Post[path = "/register"]
-@Validated
-func register(@BodyParam form: RegisterForm): String {
-    "Registered user: ${form.username}"
-}
-```
+| 功能 | 说明 | 详细文档 |
+|------|------|----------|
+| 服务启动 | `JoyBoot` 配置加载、TLS/HTTP2、生命周期回调；`Joy` 直接启动与优雅关闭 | [starter.md](starter.md) |
+| 路由 | 四种路由模式、优先级、分组、中间件继承、路由调试 | [routing.md](routing.md) |
+| 请求处理 | Handler 三种实现方式、参数绑定宏、`JoyContext` 响应方法 | [handler.md](handler.md) |
+| 路由宏 | `@Get`/`@Post` 等 Handler 宏、参数宏、`@Middleware` 宏、`registerTo()` | [macro.md](macro.md) |
+| Middleware | 注册方式、内置中间件、自定义中间件、完整示例 | [middleware.md](middleware.md) |
+| 服务框架 | `ServiceContainer`、内置服务、在 Handler/Middleware 中获取服务 | [service.md](service.md) |
+| IoC 服务 | `@Component`、`@Controller`、`@Autowired`、`@Value`、Bean 生命周期 | [ioc.md](ioc.md) |
+| 配置服务 | 多源加载、配置引用表达式、绑定到对象、自定义加载器 | [config.md](config.md) |
+| 调度任务 | `@Scheduled`、crontab 表达式、`ScheduleContext` | [schedule.md](schedule.md) |
+| 事件总线 | 发布订阅、优先级、通配符、三种发布模式 | [eventbus.md](eventbus.md) |
+| Http 客户端 | 链式构建、Basic/Token/OAuth2 认证、重试、SSE | [httpx.md](httpx.md) |
+| ORM | 连接池、方言、SQL 构建器、实体映射宏、链式 CRUD、事务 | [orm.md](orm.md) |
+| 认证 | Basic、Token、JWT、OAuth2 四种认证方式 | [authentication.md](authentication.md) |
+| 参数绑定 | `@Bind` 宏、数据源、类型转换、默认值、与校验集成 | [binding.md](binding.md) |
+| JSON | `@Json`/`@JsonField`/`@ToJson`、多态、Schema 生成、Any 类型 | [json.md](json.md) |
+| 校验 | `@Valid`、内置约束宏、嵌套校验、函数参数校验 | [validation.md](validation.md) |
+| 日志 | 日志宏、`JoyLoggerFactory`、`AccessLog` 中间件 | [logger.md](logger.md) |
+| 分块传输 | Chunked 分块编码与 SSE 事件推送 | [chunked.md](chunked.md) |
+| 文件服务器 | 静态文件、目录浏览、断点续传、缓存控制、附件下载 | [fileserver.md](fileserver.md) |
+| WebSocket | 握手、消息收发、Origin 白名单、SubProtocol | [websocket.md](websocket.md) |
+| MultiPart | multipart/form-data 解析、文件缓存、自定义流式处理 | [multipart.md](multipart.md) |
+| MCP | Tool/Resource/Prompt 组件、SSE 与 StreamableHttp 传输 | [mcp.md](mcp.md) |
+| 内置中间件 | CORS、CSRF、Security、Session、RequestId、NoCache | 见下方「详细使用指导」 |
 
 ## 部署与运行
 
@@ -425,7 +121,7 @@ cjpm build -g
 
 ```bash
 # 直接运行
-cjpm run 
+cjpm run
 
 # 后台运行
 nohup cjpm run &
@@ -448,57 +144,41 @@ nohup cjpm run &
 
 ### 2. 错误处理
 
-```cangjie
-@Get[path = "/user/{id}"]
-func getUser(@PathParam id: Int64): (UInt16, String) {
-    try {
-        let user = findUser(id)
-        (200, user.toJson())
-    } catch (ex: UserNotFoundException) {
-        (404, "User not found")
-    } catch (ex: Exception) {
-        (500, "Internal server error")
-    }
-}
-```
+使用 `ExceptionHandler` 中间件统一处理异常，配置方式参见 [Middleware 内置中间件](middleware.md#五内置中间件)。
 
 ### 3. 日志记录
 
-```cangjie
-import cjoy.log.*
-
-@JoyCreateLogger("module-name")
-
-func someFunction() {
-    @JoyLogDebug(logger, "Debug message")
-    @JoyLogInfo(logger, "Info message")
-    @JoyLogWarn(logger, "Warning message")
-    @JoyLogError(logger, "Error message")
-}
-```
+使用 `@JoyCreateLogger` 与 `@JoyLogXxx` 宏输出日志，用法参见 [日志宏](logger.md#二使用日志宏)。
 
 ## 常见问题
 
 ### 1. 宏不生效
+
 - 确保正确导入 `cjoy.macros.*`
 - 检查宏使用是否符合语法要求
 - 重新构建项目
+- 确认在 `main()` 中调用了 `JoyHandlers.registerTo(joy)` / `JoyMiddlewares.registerTo(joy)`，参见 [注册宏生成的 Handlers](handler.md#七注册宏生成的-handlers)
 
 ### 2. 路由不匹配
-- 检查路由是否正确注册
+
+- 检查路由是否正确注册（参见 [路由注册](routing.md#三路由注册)）
 - 检查请求方法是否匹配
 - 检查路由参数是否正确
 
 ### 3. 参数绑定失败
+
 - 检查参数类型是否匹配
 - 检查参数名是否正确
 - 检查请求体格式是否正确
+- 参见 [参数绑定](binding.md) 与 [校验](validation.md)
 
 ### 4. 验证失败
+
 - 检查验证注解是否正确
 - 检查验证规则是否符合要求
 - 查看验证错误信息
 
+---
 
 ## 详细使用指导
 
@@ -509,6 +189,7 @@ func someFunction() {
 - [请求处理](handler.md)
 - [Middleware](middleware.md)
 - [路由宏](macro.md)
+- [服务框架](service.md)
 
 ### 基础服务
 
@@ -522,10 +203,16 @@ func someFunction() {
 ### 安全认证
 
 - [认证概述](authentication.md)
-- [Basic 认证](authentication.md#basic认证)
-- [Token 认证](authentication.md#token认证)
-- [JWT 认证](authentication.md#jwt认证)
-- [OAuth2 认证](authentication.md#oauth2认证)
+- [Basic 认证](authentication.md#一basic认证)
+- [Token 认证](authentication.md#二token认证)
+- [JWT 认证](authentication.md#三jwt认证)
+- [OAuth2 认证](authentication.md#四oauth2认证)
+- [CORS 中间件](cors.md)
+- [CSRF 中间件](csrf.md)
+- [Security 中间件](security.md)
+- [Session](session.md)
+- [RequestId 中间件](requestid.md)
+- [NoCache 中间件](nocache.md)
 
 ### 辅助工具
 
@@ -536,7 +223,7 @@ func someFunction() {
 
 ### 协议扩展
 
-- [分块传输](mcp.md)
+- [分块传输](chunked.md)
 - [文件服务器](fileserver.md)
 - [WebSocket](websocket.md)
 - [MultiPart](multipart.md)

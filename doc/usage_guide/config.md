@@ -24,39 +24,11 @@ CJoy 配置服务基于以下核心概念设计：
 
 ### 1.1 Config 接口
 
-```cangjie
-public interface Config {
-    // 判断配置项是否存在
-    func hashKey(key: String): Bool
-
-    // 获取配置项的值
-    func getValue(key: String): ?String
-
-    // 获取配置项的值（带默认值）
-    func getValue(key: String, defaultValue: String): String
-
-    // 绑定配置项到对象
-    func bind<T>(key: String): ?T where T <: JoyBindable<T>
-
-    // 解释配置引用表达式
-    func resolve(exp: String): String
-
-    // 添加配置加载器
-    func addLoader(loaders: Array<ConfigLoader>): Unit
-}
-```
+`Config` 提供配置项的查询（`hashKey`、`getValue`）、引用表达式解析（`resolve`）、对象绑定（`bind<T>`）与加载器注册（`addLoader`）。完整方法签名与说明参见 [conf_api.cj](../../src/config/conf_api.cj)。
 
 ### 1.2 ConfigLoader 接口
 
-```cangjie
-public interface ConfigLoader {
-    // 加载配置项到 Map
-    func load(): Map<String, Any>
-
-    // 优先级，数字越大优先级越高
-    prop priority: Int
-}
-```
+`ConfigLoader` 由用户实现以扩展配置源：`load()` 返回 `Map<String, Any>`，`priority` 表示优先级（数值越大优先级越高，高优先级覆盖低优先级）。完整定义参见 [conf_api.cj](../../src/config/conf_api.cj)。
 
 ---
 
@@ -90,7 +62,7 @@ config.resolve(#"${HOME}"#)
 
 # 数组多级
 ./app -Da.b.c[0]=0 -Da.b.c[1]=1
-./app -Da.b[0].c=0 -Da.b[0].c=1
+./app -Da.b[0].c=0 -Da.b[1].c=1
 
 # 单值一级
 ./app -Dapp.address=127.0.0.1 -Dapp.port=18881
@@ -147,16 +119,13 @@ config.addLoader(JsonConfigLoader("./config/joy.json"))
 
 ## 三、配置名称规则
 
-配置存储到内存中，会统一按如下规则转换：
-
-- 大写字母转成下划线加小写
-- 连续的大写只加一个下划线前缀
+配置存储到内存中，键会统一转换为 kebab-case：在大写字母前插入连字符并转成小写，连续的大写字母只加一个连字符（实现参见 [string.cj](../../src/utils/string.cj) 的 `kebabCase`）。
 
 | 原始配置名 | 转换后 |
 |---|---|
-| `abCde` | `ab_cde` |
-| `abCDe` | `ab_cde` |
-| `AbCde` | `ab_cde` |
+| `abCde` | `ab-cde` |
+| `abCDe` | `ab-cde` |
+| `AbCde` | `ab-cde` |
 
 ```cangjie
 // 代码中使用
@@ -272,7 +241,8 @@ func getConfig(ctx: JoyContext): String {
     let address = config.getValue("joy.server.address", "127.0.0.1")
     let port = config.bind<UInt16>("joy.server.port") ?? 18881
 
-    config.resolve(#"${address}:${port}"#)
+    // resolve 的参数是配置键（可带默认值），不是局部变量
+    config.resolve(#"${joy.server.address:127.0.0.1}:${joy.server.port:18881}"#)
 }
 ```
 

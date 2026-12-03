@@ -13,7 +13,7 @@ CJoy 内置校验框架，支持通过宏对类、结构、函数参数进行校
 - **嵌套校验**：通过 `@NestedValid` 支持对容器内元素的嵌套验证
 - **自定义错误消息**：每个校验宏都支持自定义错误消息
 
-校验证失败时抛出 `JoyValidationException` 异常。
+校验失败时抛出 `JoyValidationException` 异常。
 
 注意：函数参数校验 (`@Validated`) 目前仅为实验性探索，参见 [Issue说明](https://gitcode.com/Cangjie/UsersForum/issues/1924)。
 
@@ -37,7 +37,7 @@ public struct User {
     @Email[msg = "邮箱格式不正确"]
     var email: String = ""
 
-    @Size[max = 6, msg = "密码不能超过6个字符"]
+    @Length[max = 6, msg = "密码不能超过6个字符"]
     var password: String = ""
 
     @NestedValid
@@ -77,7 +77,7 @@ public struct User {
     @Email[msg = "邮箱格式不正确"]
     var email: String = ""
 
-    @Size[max = 6, msg = "密码不能超过6个字符"]
+    @Length[max = 6, msg = "密码不能超过6个字符"]
     var password: String = ""
 
     @NumberRange[min = 0, max = 150, msg = "年龄必须在0-150之间"]
@@ -203,7 +203,7 @@ var username: String = ""
 - `msg`：自定义错误消息（可选）
 - `when`：条件表达式，满足时才执行校验（可选）
 
-### 3.3 @NumberRange
+### 3.4 @NumberRange
 
 校验数字范围：
 
@@ -218,7 +218,7 @@ var amount: UInt64 = 0
 - `msg`：自定义错误消息（可选）
 - `when`：条件表达式，满足时才执行校验（可选）
 
-### 3.4 @NotEmpty 和 @NotBlank
+### 3.5 @NotEmpty 和 @NotBlank
 
 校验字符串非空或非空白：
 
@@ -238,12 +238,12 @@ var activeReason: String = ""
 - `msg`：自定义错误消息（可选）
 - `when`：条件表达式，满足时才执行校验（可选）
 
-### 3.5 @Pattern
+### 3.6 @Pattern
 
 使用正则表达式校验字符串或数字：
 
 ```cangjie
-@Pattern[regex = "^[a{,A}-z{,Z}0-9]+$", msg = "只允许字母和数字"]
+@Pattern[regex = "^[a-zA-Z0-9]+$", msg = "只允许字母和数字"]
 var code: String = ""
 
 // 使用预定义的常量
@@ -261,15 +261,15 @@ var contactNumber: String = ""
 - `msg`：自定义错误消息（可选）
 - `when`：条件表达式，满足时才执行校验（可选）
 
-### 3.6 @DateTimeRange
+### 3.7 @DateTimeRange
 
 对 DateTime 范围进行校验：
 
 ```cangjie
-@DateTimeRange[before = "DateTime.now().addDays(-1)", msg = "出生日期不能为未来"]
+@DateTimeRange[before = "DateTime.now()", msg = "出生日期不能为未来"]
 var birthDate: DateTime = DateTime.now()
 
-@DateTimeRange[after = "DateTime.now()", before = "DateTime.now().addYears(-18)", msg = "入职日期必须在18年内"]
+@DateTimeRange[after = "DateTime.now().addYears(-18)", before = "DateTime.now()", msg = "入职日期必须在18年内"]
 var hireDate: DateTime = DateTime.now()
 ```
 
@@ -279,7 +279,7 @@ var hireDate: DateTime = DateTime.now()
 - `msg`：自定义错误消息（可选）
 - `when`：条件表达式，满足时才执行校验（可选）
 
-### 3.7 @ChMobileNumber
+### 3.8 @ChMobileNumber
 
 校验字符串为中国手机号码：
 
@@ -292,16 +292,16 @@ var mobile: String = ""
 var contactNumber: String = ""
 ```
 
-格式支持：
-- 带 `+` 或 `86` 前缀
-- 3 位或 4 位区号
-- `s` 号结尾
+格式规则（对应 `ChMobilePhoneConstraint.REGEX`）：
+- 可选 `+86` 前缀，其后允许一个空格或连字符
+- 号码为 1 开头、第二位为 3~9，后跟 9 位数字（共 11 位）
+- 其它写法（如不带 `+` 的 `86` 前缀、区号或字母后缀）不通过校验
 
 **参数**：
 - `msg`：自定义错误消息（可选）
 - `when`：条件表达式，满足时才执行校验（可选）
 
-### 3.8 @Email
+### 3.9 @Email
 
 校验字符串为 Email 格式：
 
@@ -318,7 +318,7 @@ var contactEmail: String = ""
 - `msg`：自定义错误消息（可选）
 - `when`：条件表达式，满足时才执行校验（可选）
 
-### 3.9 @IPV4
+### 3.10 @IPV4
 
 校验字符串为 IP V4 格式：
 
@@ -335,7 +335,7 @@ var serverAddress: String = ""
 - `msg`：自定义错误消息（可选）
 - `when`：条件表达式，满足时才执行校验（可选）
 
-### 3.10 @EnumInt
+### 3.11 @EnumInt
 
 校验数字是枚举值：
 
@@ -353,7 +353,7 @@ var userStatus: Int32 = 1
 - `msg`：自定义错误消息（可选）
 - `when`：条件表达式，满足时才执行校验（可选）
 
-### 3.11 @EnumStr
+### 3.12 @EnumStr
 
 校验字符串是为枚举值：
 
@@ -371,7 +371,7 @@ var accessLevel: String = "user"
 - `msg`：自定义错误消息（可选）
 - `when`：条件表达式，满足时才执行校验（可选）
 
-### 3.12 @NestedValid
+### 3.13 @NestedValid
 
 表示成员变量需要嵌套校验，验证容器内元素：
 
@@ -400,21 +400,7 @@ public struct Order {
 
 ## 四、JoyValidatable 接口
 
-`@Valid` 宏展开后，类或结构体会自动实现 `JoyValidatable` 接口：
-
-```cangjie
-public interface JoyValidatable {
-    /**
-     * 验证对象
-     *
-     * @param field: 要验证的字段名
-     * @param nestedValid: 是否为嵌套验证
-     * @param constraints: 校验约束列表
-     * @throws JoyValidationException 当校验失败时
-     */
-    func validate(field: String, nestedValid: Bool, constraints: Array<JoyConstraint>): Unit
-}
-```
+`@Valid` 宏展开后，类或结构体会自动实现 `JoyValidatable` 接口：必需方法为 `validate(field: String, nestedValid: Bool, constraints: Array<JoyConstraint>)`，默认方法 `validate()` 会对所有字段执行校验。完整定义参见 [validation.cj](../../src/validation/validation.cj)。
 
 ---
 
@@ -424,7 +410,7 @@ public interface JoyValidatable {
 
 ```cangjie
 try {
-    user.validate("", false)
+    user.validate()
 } catch (e: JoyValidationException) {
     @JoyLogError("校验失败: ${e.message}")
     ctx.status(400).json(e.toMap())
@@ -660,7 +646,7 @@ public struct LoginRequest {
     @NotBlank
     var username: String = ""
 
-    @Size[min = 6, max = 20, msg = "密码长度应为6-20"]
+    @Length[min = 6, max = 20, msg = "密码长度应为6-20"]
     @NotBlank
     var password: String = ""
 }
@@ -738,7 +724,7 @@ main(): Int64 {
 
 6. **验证顺序**：校验按照字段定义顺序进行，遇到第一个验证失败即抛出异常
 
-7. **手机号格式**：`@ChMobileNumber` 支持多种中国手机号格式，包括带 `+` 或 `86` 前缀、3 位或 4 位区号
+7. **手机号格式**：`@ChMobileNumber` 校验 11 位中国大陆手机号，可带可选的 `+86` 前缀（后接空格或连字符）
 
 8. **DateTime 闭包表达式**：对于复杂的 `DateTimeRange` 表达式，可以使用闭包形式 `{=>表达式}()`
 

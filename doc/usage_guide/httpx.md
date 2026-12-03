@@ -15,9 +15,11 @@ CJoy HTTP客户端系统基于以下核心概念设计：
 - **扩展性**：支持自定义认证和拦截器
 
 ### 核心接口定义
-- `JoyHttpClient`：HTTP客户端接口，参见 [httpx/api.cj](../../src/httpx/api.cj)
-- `JoyHttpRequest`：HTTP请求封装，参见 [httpx/api.cj](../../src/httpx/api.cj)
-- `JoyHttpResponse`：HTTP响应封装，参见 [httpx/api.cj](../../src/httpx/api.cj)
+- `JoyHttpClient`：HTTP客户端接口，参见 [httpx_api.cj](../../src/httpx/httpx_api.cj)
+- `JoyHttpRequest`：HTTP请求封装，参见 [request.cj](../../src/httpx/request.cj)
+- `JoyHttpResponse`：HTTP响应封装，参见 [response.cj](../../src/httpx/response.cj)
+- `JoyHttpClientService`：支持连接池的客户端实现，参见 [client.cj](../../src/httpx/client.cj)
+- 认证与重试装饰器：`basic_auth.cj`、`token_auth.cj`、`retry.cj`（均在 `../../src/httpx/` 下）
 
 ### 请求类型支持
 
@@ -37,8 +39,10 @@ CJoy HTTP客户端系统基于以下核心概念设计：
 ### 1.1 客户端创建与配置
 
 ```cangjie
+import std.net.{SocketAddress, TcpSocket}
+import stdx.net.http.ClientBuilder
+import stdx.net.tls.TlsClientConfig
 import cjoy.httpx.*
-import cjoy.httpx.auth.*
 
 // 基础HTTP客户端
 var client = JoyHttpClientService("https://api.example.com")
@@ -51,7 +55,6 @@ client = JoyHttpClientService("https://api.example.com", budilerFn: (url: String
         if (!verify) {
             config.verifyMode = TrustAll
         }
-        config.domain = URL.parse(url).hostName
         cb.tlsConfig(config)
     }
     let socketConnector = {
@@ -89,8 +92,11 @@ main(): Int64 {
         let response = apiClient.get(ctx, "/users/${userId}")
         
         if (response.status == 200) {
-            let user = response.json<UserInfo>()
-            ctx.json(user)
+            if (let Some(user) <- response.json<UserInfo>()) {
+                ctx.json(user)
+            } else {
+                ctx.status(502).string("响应解析失败")
+            }
         } else {
             ctx.status(response.status).string("获取用户信息失败")
         }
@@ -119,7 +125,10 @@ func fetchData(ctx: JoyContext): Unit {
     let response = client.get(ctx, "/users", queries: queries)
     
     if (response.status == 200) {
-        ctx.json(response.json<Array<UserInfo>>())
+        // json<T>() 返回 ?T，需解包后再写回响应
+        if (let Some(users) <- response.json<Array<UserInfo>>()) {
+            ctx.json(users)
+        }
     } else {
         ctx.status(response.status).json(ErrorResponse(
             message: "获取数据失败: ${response.status}"
@@ -155,6 +164,8 @@ func createResource(ctx: JoyContext): Unit {
 
 #### 表单提交
 ```cangjie
+import stdx.encoding.url.Form
+
 @Post[path = "/submit"]
 func submitForm(ctx: JoyContext): Unit {
     let client = ctx.getService<JoyHttpClient>("apiClient").getOrThrow()
@@ -164,8 +175,8 @@ func submitForm(ctx: JoyContext): Unit {
     form.add("password", "example-password")
     form.add("remember", "true")
 
-    // 表单编码提交
-    let response = client.postForm(ctx, "/login", data: formData)
+    // 表单编码提交（方法名为 postform，参数为 form）
+    let response = client.postform(ctx, "/login", formData)
     
     if (response.status == 200) {
         let result = response.json<LoginResponse>()
@@ -191,7 +202,9 @@ func updateResource(ctx: JoyContext): Unit {
     let response = client.put(ctx, "/resources/${resourceId}", body: updateData)
     
     if (response.status == 200) {
-        ctx.json(response.json<Resource>())
+        if (let Some(resource) <- response.json<Resource>()) {
+            ctx.json(resource)
+        }
     } else {
         ctx.status(response.status).json(ErrorResponse(
             message: "更新失败"
@@ -235,7 +248,9 @@ func basicAuthExample(ctx: JoyContext): Unit {
     let response = authClient.get(ctx, "/basic-auth/user/pass")
     
     if (response.status == 200) {
-        ctx.json(response.json<HashMap<String, String>>())
+        if (let Some(data) <- response.json<HashMap<String, String>>()) {
+            ctx.json(data)
+        }
     } else {
         ctx.status(response.status).string("认证失败")
     }
@@ -259,7 +274,9 @@ func tokenAuthExample(ctx: JoyContext): Unit {
     let response = authClient.get(ctx, "/protected/profile")
     
     if (response.status == 200) {
-        ctx.json(response.json<UserProfile>())
+        if (let Some(profile) <- response.json<UserProfile>()) {
+            ctx.json(profile)
+        }
     } else {
         ctx.status(401).json(ErrorResponse(
             message: "Token无效或已过期"
@@ -270,79 +287,42 @@ func tokenAuthExample(ctx: JoyContext): Unit {
 
 ### 2.3 自定义认证
 
+`JoyHttpClient` 唯一需要实现的方法是 `send(ctx: Context, request: JoyHttpRequest)`，其余 `get`/`post` 等方法都有默认实现。自定义认证采用装饰器模式，与框架内置的 `BasicAuthClient`、`TokenAuthClient` 一致：
+
 ```cangjie
-// 自定义认证客户端
+import cjoy.context.Context
+import cjoy.httpx.*
+
 class CustomAuthClient <: JoyHttpClient {
     private let _baseClient: JoyHttpClient
     private let _apiKey: String
-    
-    init(baseClient: JoyHttpClient, apiKey: String) {
+
+    public init(baseClient: JoyHttpClient, apiKey: String) {
         _baseClient = baseClient
         _apiKey = apiKey
     }
-    
-    public func get(ctx: JoyContext, path: String, queries: HashMap<String, String>, headers: HashMap<String, String>): JoyHttpResponse {
-        var customHeaders = HashMap<String, String>()
-        customHeaders.set("X-API-Key", _apiKey)
-        customHeaders.set("X-Request-ID", generateRequestId())
-        customHeaders.setAll(headers)
-        
-        let response = _baseClient.get(ctx, path, queries: queries, headers: customHeaders)
-        
-        // 处理认证失败响应
+
+    public func send(ctx: Context, request: JoyHttpRequest): JoyHttpResponse {
+        request.header("X-API-Key", _apiKey)
+        request.header("X-Request-ID", generateRequestId())
+
+        let response = _baseClient.send(ctx, request)
+        // 处理认证失败响应（注意请求体需可重放）
         if (response.status == 401) {
-            // 尝试刷新Token
             let newToken = refreshToken()
             if (newToken != "") {
-                customHeaders.set("Authorization", "Bearer ${newToken}")
-                return _baseClient.get(ctx, path, queries: queries, headers: customHeaders)
+                request.header("Authorization", "Bearer ${newToken}")
+                return _baseClient.send(ctx, request)
             }
         }
-        
         response
     }
-    
-    public func post(ctx: JoyContext, path: String, body: Any, queries: HashMap<String, String>, headers: HashMap<String, String>): JoyHttpResponse {
-        var customHeaders = HashMap<String, String>()
-        customHeaders.set("X-API-Key", _apiKey)
-        customHeaders.setAll(headers)
-        
-        return _baseClient.post(ctx, path, body: body, queries: queries, headers: customHeaders)
-    }
-    
-    public func put(ctx: JoyContext, path: String, body: Any): JoyHttpResponse {
-        var customHeaders = HashMap<String, String>()
-        customHeaders.set("X-API-Key", _apiKey)
-        
-        return _baseClient.put(ctx, path, body: body, headers: customHeaders)
-    }
-    
-    public func delete(ctx: JoyContext, path: String): JoyHttpResponse {
-        var customHeaders = HashMap<String, String>()
-        customHeaders.set("X-API-Key", _apiKey)
-        
-        return _baseClient.delete(ctx, path, headers: customHeaders)
-    }
-    
-    public func patch(ctx: JoyContext, path: String, body: Any): JoyHttpResponse {
-        var customHeaders = HashMap<String, String>()
-        customHeaders.set("X-API-Key", _apiKey)
-        
-        return _baseClient.patch(ctx, path, body: body, headers: customHeaders)
-    }
-    
-    public func postForm(ctx: JoyContext, path: String, data: HashMap<String, String>): JoyHttpResponse {
-        var customHeaders = HashMap<String, String>()
-        customHeaders.set("X-API-Key", _apiKey)
-        
-        return _baseClient.postForm(ctx, path, data: data, headers: customHeaders)
-    }
-    
+
     private func refreshToken(): String {
-        // Token刷新逻辑...
+        // Token刷新逻辑（业务自定义）
         "new_token_123"
     }
-    
+
     private func generateRequestId(): String {
         "req_${DateTime.now().toUnixTimeStamp().toSeconds()}"
     }
@@ -358,63 +338,56 @@ class CustomAuthClient <: JoyHttpClient {
 func retryExample(ctx: JoyContext): Unit {
     let baseClient = JoyHttpClientService("https://api.example.com")
     
-    // 配置重试：最多3次重试，指数退避
-    let retryClient = RetryClient(
-        http: baseClient,
-        maxRetries: 3,
-        backoffStrategy: BackoffStrategy.Exponential,
-        baseDelay: Duration.second * 1,
-        maxDelay: Duration.second * 30
-    )
-    
-    let response = retryClient.post(ctx, "/flaky-endpoint", body: HashMap<String, String>(
-        ("action", "retry_test")
-    ))
-    
+    // maxRetries 表示总尝试次数（含首次请求），仅对 500/502/503/504 且请求体可重放时重试
+    let retryClient = RetryClient(http: baseClient, maxRetries: 3)
+
+    let response = retryClient.post(ctx, "/flaky-endpoint", body: "retry_test")
+
     if (response.status == 200) {
-        ctx.json(SuccessResponse(
-            message: "请求成功",
-            attempts: retryClient.getLastAttempts()
-        ))
+        ctx.json(SuccessResponse(message: "请求成功"))
     } else {
-        ctx.status(response.status).json(ErrorResponse(
-            message: "重试后仍然失败",
-            attempts: retryClient.getLastAttempts()
-        ))
+        ctx.status(response.status).json(ErrorResponse(message: "重试后仍然失败"))
     }
 }
 ```
 
 ### 3.2 文件上传
 
+框架没有 `JoyHttpMultiPart` 类型；multipart 请求通过 `JoyHttpRequest.multiPart` 构建，写入器用法参见 [writer.cj](../../src/multipart/writer.cj)。
+
 ```cangjie
+import std.fs.{Path, exists, File, OpenMode}
+import std.io.readToEnd
+import cjoy.httpx.*
+
 @Post[path = "/upload-file"]
 func uploadFile(ctx: JoyContext): Unit {
     let baseClient = JoyHttpClientService("https://api.example.com")
-    
+
     // 读取文件
     let filePath = Path("./example.txt")
     if (!exists(filePath)) {
         ctx.status(400).string("文件不存在")
         return
     }
-    
+
     try (file = File(filePath, OpenMode.Read)) {
-        let fileContent = file.readToEnd()
-        
-        // 构建multipart请求
-        let multipartData = JoyHttpMultiPart()
-            .addText("description", "Example file upload")
-            .addFile("file", "example.txt", "text/plain", fileContent.toUtf8ByteArray())
-        
-        let response = baseClient.postMultiPart(ctx, "/upload", body: multipartData)
-        
+        let fileContent = readToEnd(file)
+
+        // 构建 multipart 请求（multiPart 自动设置 Content-Type）
+        let request = JoyHttpRequest.of("/upload").multiPart({ writer =>
+            writer.createFormField("description").writePartData("Example file upload".toArray())
+            writer.createFromFile("file", "example.txt", contentType: "text/plain")
+                .writePartData(fileContent)
+        })
+        let response = baseClient.send(ctx, request)
+
         if (response.status == 200) {
-            ctx.json(response.json<UploadResponse>())
+            if (let Some(result) <- response.json<UploadResponse>()) {
+                ctx.json(result)
+            }
         } else {
-            ctx.status(response.status).json(ErrorResponse(
-                message: "文件上传失败"
-            ))
+            ctx.status(response.status).json(ErrorResponse(message: "文件上传失败"))
         }
     }
 }
@@ -422,45 +395,36 @@ func uploadFile(ctx: JoyContext): Unit {
 
 ### 3.3 流式请求
 
+框架没有 `JoyHttpClientConfig`，流式响应直接通过 `JoyHttpResponse.data`（输入流）或 `eventStream`（SSE）读取；读取完毕后调用 `close()` 归还连接，参见 [response.cj](../../src/httpx/response.cj)。
+
 ```cangjie
 @Get[path = "/stream-response"]
 func streamResponse(ctx: JoyContext): Unit {
-    let baseClient = JoyHttpClientService("https://api.example.com")
-    
-    // 配置流式响应处理
-    let config = JoyHttpClientConfig()
-    config.streamResponse = true
-    
-    let client = JoyHttpClientService("https://api.example.com", config: config)
+    let client = JoyHttpClientService("https://api.example.com")
     let response = client.get(ctx, "/large-data")
-    
+
     if (response.status == 200) {
-        // 处理流式响应
-        let stream = response.getStream()
+        let stream = response.data
         var buffer = Array<Byte>(8192)
         var totalRead = 0
-        
+
         while (true) {
             let readCount = stream.read(buffer)
             if (readCount <= 0) {
                 break
             }
-            
+
             totalRead += readCount
-            
             // 处理读取的数据块...
             processStreamChunk(buffer[..readCount])
-            
+
             if (totalRead % (1024 * 1024) == 0) {
-                // 每1MB输出进度
                 println("已读取: ${totalRead} bytes")
             }
         }
-        
-        ctx.json(SuccessResponse(
-            message: "流式处理完成",
-            totalBytes: totalRead
-        ))
+        response.close()
+
+        ctx.json(SuccessResponse(message: "流式处理完成", totalBytes: totalRead))
     }
 }
 ```
@@ -477,16 +441,16 @@ func advancedResponseExample(ctx: JoyContext): Unit {
     let statusCode = response.status
     println("状态码: ${statusCode}")
     
-    // 获取响应头
-    let contentType = response.header("Content-Type") ?? "unknown"
-    let contentLength = response.header("Content-Length") ?? "unknown"
+    // 获取响应头（JoyHttpResponse 提供 headers/contentType 属性，没有 header() 方法）
+    let contentType = response.contentType
+    let contentLength = response.headers.getFirst("Content-Length") ?? "unknown"
     println("Content-Type: ${contentType}")
     println("Content-Length: ${contentLength}")
     
     // 获取所有响应头
     let allHeaders = response.headers
     println("所有响应头:")
-    for (key, value) in allHeaders) {
+    for ((key, value) in allHeaders) {
         println("  ${key}: ${value}")
     }
     
@@ -520,129 +484,64 @@ func advancedResponseExample(ctx: JoyContext): Unit {
 
 ### 4.1 拦截器模式
 
+框架没有 `JoyHttpClientInterceptor` / `HttpClientChain` 类型，日志等横切逻辑通过实现 `JoyHttpClient.send` 的装饰器完成（与认证装饰器相同）：
+
 ```cangjie
-// 请求拦截器
-class LoggingInterceptor <: JoyHttpClientInterceptor {
-    public func intercept(request: JoyHttpRequest, next: HttpClientChain): JoyHttpResponse {
-        println("发送请求: ${request.method} ${request.path}")
-        
+import cjoy.context.Context
+import cjoy.httpx.*
+
+class LoggingHttpClient <: JoyHttpClient {
+    private let _baseClient: JoyHttpClient
+
+    public init(baseClient: JoyHttpClient) {
+        _baseClient = baseClient
+    }
+
+    public func send(ctx: Context, request: JoyHttpRequest): JoyHttpResponse {
         let startTime = DateTime.now()
-        let response = next.proceed(request)
-        let duration = startTime.elapsedMilliseconds()
-        
-        println("收到响应: ${response.status}, 耗时: ${duration}ms")
-        
-        // 可以根据响应状态进行特殊处理
+        let response = _baseClient.send(ctx, request)
+        let duration = (DateTime.now() - startTime).toMilliseconds()
+
+        println("请求完成: status=${response.status}, 耗时=${duration}ms")
         if (response.status >= 500) {
             println("服务器错误，触发告警...")
-            triggerAlert(request, response)
         }
-        
         response
     }
 }
-
-// 使用拦截器的客户端
-class InterceptedHttpClient <: JoyHttpClient {
-    private let _baseClient: JoyHttpClient
-    private let _interceptor: LoggingInterceptor
-    
-    init(baseClient: JoyHttpClient) {
-        _baseClient = baseClient
-        _interceptor = LoggingInterceptor()
-    }
-    
-    public func get(ctx: JoyContext, path: String, queries: HashMap<String, String>, headers: HashMap<String, String>): JoyHttpResponse {
-        let request = JoyHttpRequest(
-            method: "GET",
-            path: path,
-            queries: queries,
-            headers: headers
-        )
-        
-        let chain = HttpClientChain(_baseClient)
-        return _interceptor.intercept(request, chain)
-    }
-}
 ```
+
+`JoyHttpRequest` 的构造器是包内可见的，需用 `JoyHttpRequest.of(path)` 创建，参见 [request.cj](../../src/httpx/request.cj)。
 
 ### 4.2 连接池管理
 
-```cangjie
-// 连接池客户端
-class PooledHttpClient <: JoyHttpClient {
-    private let _connectionPool: ConnectionPool
-    private let _baseClient: JoyHttpClient
-    
-    init(baseUrl: String, poolSize: Int = 10) {
-        _baseClient = JoyHttpClientService(baseUrl)
-        _connectionPool = ConnectionPool(poolSize)
-    }
-    
-    public func get(ctx: JoyContext, path: String, queries: HashMap<String, String>, headers: HashMap<String, String>): JoyHttpResponse {
-        let connection = _connectionPool.getConnection()
-        
-        try {
-            // 使用连接发送请求
-            let response = _baseClient.get(ctx, path, queries: queries, headers: headers, connection: connection)
-            _connectionPool.returnConnection(connection)
-            return response
-            
-        } catch (e: Exception) {
-            _connectionPool.returnConnection(connection)
-            throw e
-        }
-    }
-}
-```
+框架没有独立的 `ConnectionPool` 类型；`JoyHttpClientService` 内部基于 stdx `Client` 的连接池工作，默认池大小为 100（见 [client.cj](../../src/httpx/client.cj) 的 `defaultNoVerifyHttpCert`）。需要调整池大小或超时等参数时，通过 `budilerFn` 配置 `ClientBuilder`，无需自行管理连接生命周期。
 
 ### 4.3 配置选项详解
 
+框架没有 `JoyHttpClientConfig`/`ProxyConfig`/`RetryConfig`。客户端级配置通过 `JoyHttpClientService` 的 `verify`、`budilerFn` 参数（见 [client.cj](../../src/httpx/client.cj)）完成；单次请求超时通过 `JoyHttpRequest.timeout` 设置；重试通过 `RetryClient(maxRetries:)` 包装；HTTPS 证书验证默认开启，可传 `verify: false` 关闭。
+
 ```cangjie
-// 完整配置示例
-@Post[path = "/config-example"]
-func configExample(ctx: JoyContext): Unit {
-    let config = JoyHttpClientConfig()
-    
-    // 连接配置
-    config.connectTimeout = Duration.second * 15
-    config.readTimeout = Duration.minute * 2
-    config.maxConnections = 100
-    config.keepAlive = true
-    config.keepAliveTimeout = Duration.second * 30
-    
-    // SSL/TLS配置
-    config.trustAllCerts = false
-    config.certFile = "/path/to/client.crt"
-    config.keyFile = "/path/to/client.key"
-    config.caFile = "/path/to/ca.crt"
-    config.verifyHostname = true
-    
-    // 代理配置
-    config.proxy = ProxyConfig(
-        host: "proxy.example.com",
-        port: 8080,
-        username: "proxyuser",
-        password: "example-proxy-password"
-    )
-    
-    // 重试配置
-    config.retryConfig = RetryConfig(
-        maxRetries: 5,
-        baseDelay: Duration.second * 1,
-        maxDelay: Duration.minute * 2,
-        retryableStatusCodes: [500, 502, 503, 504],
-        nonRetryableMethods: ["POST", "PUT", "DELETE"]
-    )
-    
-    let client = JoyHttpClientService("https://api.example.com", config: config)
-    let response = client.get(ctx, "/test")
-    
-    ctx.json(SuccessResponse(
-        message: "配置客户端请求完成",
-        status: response.status
-    ))
-}
+import std.net.{SocketAddress, TcpSocket}
+import stdx.net.http.ClientBuilder
+import cjoy.httpx.*
+
+// 自定义构建器：限制读取超时与连接池大小
+let client = JoyHttpClientService("https://api.example.com", budilerFn: { url: String, verify: Bool =>
+    let cb = ClientBuilder()
+    cb.readTimeout(Duration.minute)
+    cb.poolSize(20)
+    cb.connector({ sa: SocketAddress =>
+        let socket = TcpSocket(sa)
+        socket.connect(timeout: Duration.second * 15)
+        socket
+    })
+    cb
+})
+
+// 单次请求超时
+let request = JoyHttpRequest.of("/slow").get().timeout(Duration.second * 10)
+let response = client.send(ctx, request)
 ```
 
 ## 五、性能优化与注意事项
@@ -660,6 +559,9 @@ func configExample(ctx: JoyContext): Unit {
 ### 5.2 错误处理最佳实践
 
 ```cangjie
+import std.net.SocketException
+import std.core.TimeoutException
+
 @Get[path = "/robust-request"]
 func robustRequest(ctx: JoyContext): Unit {
     let client = ctx.getService<JoyHttpClient>("apiClient").getOrThrow()
@@ -668,33 +570,33 @@ func robustRequest(ctx: JoyContext): Unit {
         let response = client.get(ctx, "/data")
         
         match (response.status) {
-            case 200..299 => 
+            case s where s >= 200 && s < 300 =>
                 // 成功响应处理
                 let data = response.json<ApiResponse>()
                 ctx.json(SuccessResponse(data: data))
                 
-            case 400..499 => 
+            case s where s >= 400 && s < 500 =>
                 // 客户端错误
                 ctx.status(response.status).json(ErrorResponse(
                     code: "CLIENT_ERROR",
                     message: "请求参数错误: ${response.text}"
                 ))
                 
-            case 500..599 => 
+            case s where s >= 500 && s < 600 =>
                 // 服务器错误，可以重试
                 ctx.status(503).json(ErrorResponse(
                     code: "SERVICE_UNAVAILABLE",
                     message: "服务暂时不可用，请稍后重试"
                 ))
                 
-            case _ => 
+            case _ =>
                 ctx.status(response.status).json(ErrorResponse(
                     code: "UNKNOWN_ERROR",
                     message: "未知错误"
                 ))
         }
         
-    } catch (e: NetworkException) {
+    } catch (e: SocketException) {
         ctx.status(503).json(ErrorResponse(
             code: "NETWORK_ERROR",
             message: "网络连接失败: ${e.message}"
@@ -727,7 +629,4 @@ func robustRequest(ctx: JoyContext): Unit {
 | **并发限制** | 避免过多并发请求导致资源耗尽 | 根据服务能力设置合理并发数 |
 
 ---
- << [返回](../../README.md#使用指导)
-
-----
 << [返回](../../README.md#使用指导)

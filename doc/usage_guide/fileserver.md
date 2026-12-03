@@ -310,18 +310,14 @@ CJoy文件服务器完全支持HTTP Range协议，提供以下功能：
 | 完整文件 | 200 OK | `Content-Length` | 整个文件传输 |
 | 单Range | 206 Partial Content | `Content-Range`, `Content-Length` | 部分内容传输 |
 | 多Range | 206 Partial Content | `Content-Type: multipart/byteranges` | 多部分响应 |
-| Range无效 | 416 Range Not Satisfiable | `Content-Range: */total_size` | 请求范围无效 |
+| Range语法非法 | 416 Range Not Satisfiable | `Content-Range: bytes */total_size` | 按 RFC 7233 返回错误 |
+| 范围越界/不可满足 | 200 OK | `Content-Length` | 按 RFC 忽略 Range，返回完整文件（见 [file_server.cj](../../src/framework/fs/file_server.cj)） |
 
 ### 4.3 缓存控制机制
 
 #### ETag 自动生成
-```cangjie
-// ETag格式: "文件大小-修改时间戳"
-// 示例: "123456-1735689600"
-func generateETag(size: Int64, modTime: DateTime): String {
-    "\"${size}-${modTime.toUnixTimeStamp().toSeconds()}\""
-}
-```
+
+ETag 由框架按 `"文件大小-修改时间戳"` 格式生成（如 `"123456-1735689600"`），实现参见 [etag.cj](../../src/framework/fs/etag.cj) 中的 `JoyHttpEtag.generate`。该文件服务内部使用，业务代码无需自行生成。
 
 #### 缓存验证头
 | 缓存头 | 支持情况 | 用途 |
@@ -385,16 +381,8 @@ router.staticFs("/static", "./public")
 ### 4.6 性能优化特性
 
 #### 缓冲区优化
-```cangjie
-// 32KB缓冲区，平衡内存使用和I/O性能
-private static const BUFFER_SIZE: Int = 32 * 1024
 
-// 流式传输，避免大文件一次性加载到内存
-func readFileToWriter(file: File, offset: Int64, length: Int64, writer: (buf: Array<Byte>) -> Unit): Unit {
-    let buf = Array<Byte>(BUFFER_SIZE, repeat: 0)
-    // 分块读取和写入...
-}
-```
+文件服务使用 32KB 缓冲区分块读取并写入响应流，避免大文件一次性加载到内存，实现参见 [file_server.cj](../../src/framework/fs/file_server.cj) 中的 `BUFFER_SIZE` 与 `readFileToWriter`。
 
 #### 内存使用控制
 - **流式传输**：文件内容直接从磁盘传输到网络，不占用大量内存
@@ -450,7 +438,8 @@ CJoy 根据文件扩展名自动识别MIME类型：
 ### 5.3 自定义处理器
 
 ```cangjie
-import cjoy.framework.fs.{JoyFileServer, Path}
+import std.fs.Path
+import cjoy.framework.fs.JoyFileServer
 
 @Get[path = "/custom-file"]
 func customFileServe(ctx: JoyContext): Unit {
@@ -482,7 +471,7 @@ func protectedFileServe(ctx: JoyContext): Unit {
 ### 5.4 性能监控
 
 ```cangjie
-import cjoy.log.macros.JoyLogInfo
+import cjoy.log.macros.*
 
 @Component
 class FileServerMonitor {

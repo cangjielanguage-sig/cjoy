@@ -111,8 +111,7 @@ import cjoy.framework.JoyConfig
 main(args: Array<String>): Int64 {
     JoyBoot.of(args)
         .cfgPath("./config")
-        .{
-            config: Config, cfgRootPath: String =>
+        .extendConfig { config, cfgRootPath =>
             println("Loading config from ${cfgRootPath}")
         }
         .beforeJoyStart { cfg, joy =>
@@ -411,7 +410,7 @@ if (let Some(db) <- ServiceContainer.GLOBAL.getService<Database>("main")) {
 
 ### 3.1 JoyConfig 配置
 
-`JoyConfig` 结构体提供对服务实例一些个性化配置参数：
+`JoyConfig` 类提供对服务实例一些个性化配置参数：
 
 | 参数 | 类型 | 默认值 | 说明 |
 |------|------|--------|------|
@@ -445,6 +444,7 @@ main(): Int64 {
 ```cangjie
 import cjoy.Joy
 import cjoy.framework.{JoyConfig, JoyRequestHandler}
+import cjoy.json.macros.*
 
 // 自定义 404 Handler
 let notFoundHandler: JoyRequestHandler = {
@@ -604,7 +604,7 @@ func shutdownServer(joy: Joy): Unit {
 
 ## 七、服务注册
 
-Joy 实例提供服务注册功能，可以在多个 Joy 实例之间共享服务：
+Joy 实例拥有独立的服务容器；需要跨实例共享服务时，应注册到全局容器 `ServiceContainer.GLOBAL`，后续创建的 Joy 实例会继承其中已有的服务：
 
 ### 7.1 addService - 添加服务
 
@@ -646,7 +646,7 @@ func handleData(ctx: JoyContext): Unit {
 
 ```cangjie
 import cjoy.boot.JoyBoot
-import cjoy.json.macros.*
+import cjoy.macros.*
 
 @JoyCreateLogger("starter")
 
@@ -660,7 +660,7 @@ func handleApiInfo(ctx: JoyContext): Unit {
     }))
 }
 
-main(): Int64 {
+main(args: Array<String>): Int64 {
     JoyBoot.of(args)
         .cfgPath("./config")
         .beforeJoyStart { cfg, joy =>
@@ -689,7 +689,7 @@ main(): Int64 {
 ```cangjie
 import cjoy.boot.JoyBoot
 
-main(): Int64 {
+main(args: Array<String>): Int64 {
     JoyBoot.of(args)
         .cfgPath("./config")
         .run()
@@ -710,8 +710,9 @@ joy.server.tls.keyFile=./cert/server_key.pem
 ### 8.3 使用 Joy 的多实例示例
 
 ```cangjie
-import cjoy.Joy
-import cjoy.json.macros.*
+import cjoy.*
+import cjoy.framework.JoyConfig
+import cjoy.macros.*
 
 @JoyCreateLogger("multi_instance")
 
@@ -756,7 +757,7 @@ main(): Int64 {
 
 3. **路由注册**：必须在调用 `run` 之前完成所有路由注册
 
-4. **服务共享**：使用 `addService` 添加的服务可以在不同实例间共享（通过 ServiceContainer.GLOBAL）
+4. **服务共享**：`ServiceContainer.GLOBAL.addService()` 注册的服务会被之后创建的 Joy 实例继承；`joy.addService()` 只作用于当前实例
 
 5. **优雅关闭**：使用 `shutdown(true)` 进行优雅关闭，等待当前请求完成
 

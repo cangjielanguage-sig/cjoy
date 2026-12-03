@@ -15,9 +15,11 @@ CJoy WebSocket系统基于以下核心概念设计：
 - **异常处理**：完整的连接异常和消息异常处理
 
 ### 核心接口定义
-- `JoyWebSocketHandler`：WebSocket处理器接口，参见 [websocket/handler.cj](../../src/websocket)
-- `JoyWebSocketSession`：WebSocket会话包装，参见 [websocket/session.cj](../../src/websocket)
-- `JoyWebSocketMessage`：消息包装类，参见 [websocket/message.cj](../../src/websocket)
+类型均定义在 `cjoy.framework.api` 包中（`import cjoy.*` 即可使用），完整定义参见 [websocket_api.cj](../../src/framework/api/websocket_api.cj)，握手升级流程参见 [websocket_upgrade.cj](../../src/framework/websocket_upgrade.cj)：
+- `JoyWebSocketHandler`：WebSocket处理器接口
+- `JoyWebSocketSession`：WebSocket会话包装
+- `JoyWebSocketMessage`：消息包装类
+- `JoyWebSocketMsgType`：消息类型枚举（`WsText` / `WsBinary` / `WsPing`）
 
 ### 协议特性支持
 
@@ -38,7 +40,6 @@ CJoy WebSocket系统基于以下核心概念设计：
 
 ```cangjie
 import cjoy.*
-import cjoy.websocket.*
 
 // 注册WebSocket路由
 router.websocket("/ws/chat/{roomId}", ChatWebSocketHandler())
@@ -56,12 +57,12 @@ router.websocket("/ws/secure", SecureWebSocketHandler())
 
 ```cangjie
 class EchoWebSocketHandler <: JoyWebSocketHandler {
-    public func supportedSubProtocols(): Array<String> {
-        ["echo", "chat"]  // 支持的子协议
+    public func supportedSubProtocols(): ArrayList<String> {
+        ArrayList<String>(["echo", "chat"])  // 支持的子协议
     }
     
-    public func supportedOrigins(): Array<String> {
-        ["http://localhost:18881", "https://example.com"]  // 允许的Origin
+    public func supportedOrigins(): ArrayList<String> {
+        ArrayList<String>(["http://localhost:18881", "https://example.com"])  // 允许的Origin
     }
     
     public func mergeFrames(): Bool {
@@ -83,14 +84,14 @@ class EchoWebSocketHandler <: JoyWebSocketHandler {
                 // 原样返回
                 session.send(message)
             case WsBinary => 
-                println("收到二进制消息，大小: ${message.data().size}")
+                println("收到二进制消息，大小: ${message.asBinary().size}")
                 // 原样返回二进制数据
                 session.send(message)
         }
     }
     
-    public func onClose(session: JoyWebSocketSession, code: UInt16, reason: String): Unit {
-        println("WebSocket连接关闭: code=${code}, reason=${reason}")
+    public func onClose(session: JoyWebSocketSession, closeStatus: UInt16): Unit {
+        println("WebSocket连接关闭: closeStatus=${closeStatus}")
     }
     
     public func onError(session: JoyWebSocketSession, error: Exception): Unit {
@@ -121,8 +122,8 @@ class SessionInfoWebSocketHandler <: JoyWebSocketHandler {
         let userAgent = session.getHeader("User-Agent")
         let origin = session.getHeader("Origin")
         
-        // 获取客户端IP
-        let clientIP = session.remoteAddr
+        // 获取客户端IP（可从代理头读取；会话未直接提供 remoteAddr 属性）
+        let clientIP = session.getHeader("X-Forwarded-For") ?? session.getHeader("X-Real-IP") ?? ""
         
         // 获取子协议
         let protocol = session.subProtocol
@@ -140,8 +141,8 @@ class SessionInfoWebSocketHandler <: JoyWebSocketHandler {
     public func onMessage(session: JoyWebSocketSession, message: JoyWebSocketMessage): Unit {
         // 使用连接信息处理消息
         let roomId = session.getParam("roomId")
-        if (message is JoyWebSocketMessage.Text) {
-            broadcastToRoom(roomId, message.text)
+        if (message.msgType == JoyWebSocketMsgType.WsText) {
+            broadcastToRoom(roomId, message.asText())
         }
     }
 }
@@ -149,7 +150,12 @@ class SessionInfoWebSocketHandler <: JoyWebSocketHandler {
 
 ### 1.4 消息发送
 
+`@ToJson` 宏由 `import cjoy.macros.*` 提供，生成的对象可直接传给 `session.send`。
+
 ```cangjie
+import cjoy.*
+import cjoy.macros.*
+
 class MessageHandler <: JoyWebSocketHandler {
     private var session: ?JoyWebSocketSession = None
     
@@ -200,32 +206,29 @@ class MessageHandler <: JoyWebSocketHandler {
 ### 2.1 心跳机制
 
 ```cangjie
+import std.sync.Timer
+
 class HeartbeatWebSocketHandler <: JoyWebSocketHandler {
     private var heartbeatInterval: ?Timer = None
     
     public func onOpen(session: JoyWebSocketSession): Unit {
         println("WebSocket连接建立，启动心跳")
         
-        // 启动心跳定时器
-        heartbeatInterval = Some(Timer.schedule(Duration.second * 30, {
+        // 启动心跳定时器（Timer 无 schedule 方法，使用 repeat）
+        heartbeatInterval = Some(Timer.repeat(Duration.second * 30, Duration.second * 30, {
             sendHeartbeat(session)
         }))
     }
     
     private func sendHeartbeat(session: JoyWebSocketSession): Unit {
-        // 发送Ping帧
-        session.ping("heartbeat_${DateTime.now().toUnixTimeStamp().toSeconds()}")
+        // 发送 Ping 帧（会话没有 ping(String) 方法）
+        session.send(JoyWebSocketMessage.createPing())
     }
     
-    public func onPong(session: JoyWebSocketSession, data: Array<Byte>): Unit {
-        let pongData = String.fromUtf8(data)
-        println("收到Pong响应: ${pongData}")
-    }
-    
-    public func onClose(session: JoyWebSocketSession, code: UInt16, reason: String): Unit {
-        println("WebSocket连接关闭，停止心跳")
+    public func onClose(session: JoyWebSocketSession, closeStatus: UInt16): Unit {
+        println("WebSocket连接关闭，停止心跳: closeStatus=${closeStatus}")
         if (let Some(timer) <- heartbeatInterval) {
-            timer.stop()
+            timer.cancel()
         }
         heartbeatInterval = None
     }
@@ -339,18 +342,18 @@ class BinaryWebSocketHandler <: JoyWebSocketHandler {
 
 ```cangjie
 class SecureWebSocketHandler <: JoyWebSocketHandler {
-    public func supportedOrigins(): Array<String> {
+    public func supportedOrigins(): ArrayList<String> {
         // 限制允许的域名
-        [
+        ArrayList<String>([
             "https://yourdomain.com",
             "https://app.yourdomain.com",
             "http://localhost:3000"  // 开发环境
-        ]
+        ])
     }
     
-    public func supportedSubProtocols(): Array<String> {
+    public func supportedSubProtocols(): ArrayList<String> {
         // 支持的子协议
-        ["secure-chat", "auth-token"]
+        ArrayList<String>(["secure-chat", "auth-token"])
     }
     
     public func onOpen(session: JoyWebSocketSession): Unit {
@@ -418,7 +421,7 @@ class OptimizedWebSocketHandler <: JoyWebSocketHandler {
                 
                 // 批量发送或定时刷新
                 let shouldFlush = messageBuffer.size >= maxBufferSize || 
-                               (lastFlushTime.elapsedMilliseconds() > 100)
+                               ((DateTime.now() - lastFlushTime).toMilliseconds() > 100)
                 
                 if (shouldFlush) {
                     session.send(messageBuffer.toString())
@@ -429,14 +432,14 @@ class OptimizedWebSocketHandler <: JoyWebSocketHandler {
         }
     }
     
-    public func onClose(session: JoyWebSocketSession, code: UInt16, reason: String): Unit {
+    public func onClose(session: JoyWebSocketSession, closeStatus: UInt16): Unit {
         // 发送剩余缓冲区内容
         if (messageBuffer.size > 0) {
             session.send(messageBuffer.toString())
             messageBuffer.clear()
         }
         
-        println("连接关闭: code=${code}, reason=${reason}")
+        println("连接关闭: closeStatus=${closeStatus}")
     }
 }
 ```
@@ -467,7 +470,7 @@ class OptimizedWebSocketHandler <: JoyWebSocketHandler {
 | RFC 6455 | ✅ | 完整协议支持 |
 | 子协议协商 | ✅ | 客户端可选择支持的协议 |
 | Origin验证 | ✅ | 跨域安全支持 |
-| 心跳支持 | ✅ | Ping/Pong机制 |
+| 心跳支持 | ✅ | 可通过 `JoyWebSocketMessage.createPing()` 发送 Ping 帧；处理器无 `onPong` 回调 |
 | 分帧支持 | ✅ | 自动处理分帧消息 |
 
 ### 4.4 常见问题解决

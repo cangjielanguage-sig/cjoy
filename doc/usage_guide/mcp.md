@@ -41,6 +41,8 @@ CJoy MCP系统基于以下核心概念设计：
 
 ---
 
+> **说明**：第一至五节的代码用于演示业务设计思路，属于示意代码，其中 `ValidationResult`、`FileOperationResult`、`OperationResult`、`AppConfig`、`CacheService`、`ToolResult` 等均为业务自定义类型，框架并未内置。宏的准确属性与入参/出参规则以本文后半部分的「使用示例」及宏属性表为准，可直接运行的代码参见 [examples/mcpserver](../../examples/src/mcpserver/main.cj)。
+
 ## 一、Tool开发
 
 ### 1.1 基础Tool定义
@@ -429,20 +431,12 @@ public func conditionalPrompt(
 @Prompt[name = "interactivePrompt", description = "Multi-step interactive prompt"]
 public func interactivePrompt(
     @PromptParam[description = "Initial request"] initialRequest: String
-): Array<PromptMessage> {
+): Array<Message> {
+    // PromptMessage 是协议内部类型（content 为 Content），业务应使用 cjoy.mcp.Message
     return [
-        PromptMessage(
-            role: "assistant",
-            content: "I'll help you with: ${initialRequest}. First, I need some information."
-        ),
-        PromptMessage(
-            role: "assistant", 
-            content: "Could you please provide:\n1. What specific aspect are you interested in?\n2. What's your timeline?\n3. Any constraints I should know about?"
-        ),
-        PromptMessage(
-            role: "assistant",
-            content: "Once I have this information, I'll provide a tailored solution."
-        )
+        Message(content: "I'll help you with: ${initialRequest}. First, I need some information."),
+        Message(content: "Could you please provide:\n1. What specific aspect are you interested in?\n2. What's your timeline?\n3. Any constraints I should know about?"),
+        Message(content: "Once I have this information, I'll provide a tailored solution.")
     ]
 }
 
@@ -469,8 +463,8 @@ import cjoy.*
 main(): Int64 {
     let joy = Joy.default()
     
-    // 注册SSE模式
-    McpServer.registerSseTo(joy, ssePath: "/sse", messagePath: "/mcp")
+    // 注册SSE模式（messagePath 默认 /messages，避免与下面的 /mcp 冲突）
+    McpServer.registerSseTo(joy, ssePath: "/sse", messagePath: "/messages")
     
     // 或者注册StreamableHttp模式
     McpServer.registerStreamableTo(joy, path: "/mcp", isJsonResp: true)
@@ -483,9 +477,9 @@ main(): Int64 {
 ### 4.2 认证集成
 
 ```cangjie
-// 自定义认证中间件
-class McpAuthMiddleware <: JoyMiddlewareFunc {
-    public func handle(ctx: JoyContext, next: JoyMiddlewareFunc): Unit {
+// 自定义认证中间件（JoyMiddlewareFunc 是函数类型别名，需实现 JoyMiddlewareHandler）
+class McpAuthMiddleware <: JoyMiddlewareHandler {
+    public func handle(ctx: JoyContext, chain: JoyRequestHandlerChain): Unit {
         let authHeader = ctx.getHeader("Authorization")
         
         // 验证API密钥
@@ -498,9 +492,9 @@ class McpAuthMiddleware <: JoyMiddlewareFunc {
         }
         
         // 设置用户上下文
-        ctx.put("userId", getUserIdFromKey(authHeader))
+        ctx.set("userId", getUserIdFromKey(authHeader))
         
-        next.handle(ctx)
+        chain.next(ctx)
     }
 }
 
@@ -671,7 +665,7 @@ public func batchProcess(
 支持的类型：
 
  - 入参是实现stdx.encoding.json.stream包下JsonDeserializable接口的类型，以及基本类型，String等。
- - 入参宏`@ToolParam`可选，属性`name`默认取参数名，建议通过`@ToolParam(description:...)`来增强参数描述
+ - 入参宏`@ToolParam`可选，属性`name`默认取参数名，建议通过`@ToolParam[description = "..."]`来增强参数描述
  - 入参可以是可选参数，如`Option<类型>`，则Tool的Schema对应的参数也是可选
  - 入参还可以是JoyContext类型，用于获取HTTP上下文信息，不用`@ToolParam`标注
 
@@ -756,13 +750,7 @@ public func systemStatus(ctx: JoyContext, name: String): HashMap<String, String>
  - 可以是JoyContext类型，用于获取HTTP上下文信息
  - 当是动态Resource，绑定URI中参数，参数名为URL中变量，入参为基础类型，String
   
-```cangjie
-@Resource[uri = "resource://{name}/detail"]
-public func systemStatus(ctx: JoyContext, name: String): HashMap<String, String> {
-    // name参数是URI中的{name}
-    HashMap<String, String>([("name", name)])
-}
-```
+动态 Resource 的写法参见 [上文示例](#resource) 与 [examples/mcpserver](../../examples/src/mcpserver/main.cj)，其中 `name` 参数对应 URI 中的 `{name}`。
 
 #### Resource出参
 

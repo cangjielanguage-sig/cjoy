@@ -60,20 +60,22 @@ class UserInfo {
 ```cangjie
 @Post[path = "/users", produce = "json"]
 func createUser(ctx: JoyContext): Unit {
-    // 反序列化请求体
-    let user = ctx.bindJsonBody<UserInfo>()
-    
-    // 验证用户数据
-    if (user.name.isEmpty) {
-        ctx.status(400).string("用户名不能为空")
-        return
+    // 反序列化请求体，bindJsonBody 返回 ?T
+    if (let Some(user) <- ctx.bindJsonBody<UserInfo>()) {
+        // 验证用户数据
+        if (user.name.isEmpty) {
+            ctx.status(400).string("用户名不能为空")
+            return
+        }
+
+        // 业务逻辑处理
+        println("创建用户: ${user.name}")
+
+        // 序列化响应体
+        ctx.status(201).json(user)
+    } else {
+        ctx.status(400).string("请求体格式错误")
     }
-    
-    // 业务逻辑处理
-    println("创建用户: ${user.name}")
-    
-    // 序列化响应体
-    ctx.status(201).json(user)
 }
 
 @Get[path = "/users/{id}", produce = "json"]
@@ -120,12 +122,15 @@ func getUser(ctx: JoyContext, @PathParam id: String): Unit {
 @Post[path = "/data"]
 func processData(ctx: JoyContext): Unit {
     try {
-        let data = ctx.bindJsonBody<RequestData>()
-        // 处理数据
-        ctx.json(ResponseData(success: true, data: processData(data)))
-    } catch (e: JsonException) {
+        if (let Some(data) <- ctx.bindJsonBody<RequestData>()) {
+            // 处理数据
+            ctx.json(ResponseData(success: true, data: processData(data)))
+        } else {
+            ctx.status(400).string("请求体格式错误")
+        }
+    } catch (e: Exception) {
         ctx.status(400).json(ErrorResponse(
-            success: false, 
+            success: false,
             message: "JSON解析错误: ${e.message}"
         ))
     }
@@ -243,6 +248,21 @@ public class RawDataContainer {
 }
 ```
 
+例如字段原始内容为下面的 JSON 时，`raw` 字段会得到其原始字节（此处为 `Array<Byte>`）：
+
+```json
+[
+  {
+    "d1": true,
+    "d2": null
+  },
+  {
+    "d1": false,
+    "d2": "d2v"
+  }
+]
+```
+
 ### 2.4 @ToJson DSL构建
 
 原生JSON对象构建DSL，支持变量替换和字符串插值：
@@ -295,6 +315,37 @@ func complexJson(ctx: JoyContext): Unit {
 }
 ```
 
+字段值支持变量替换与字符串插值，例如：
+
+```cangjie
+let x = "xyz"
+let d = @ToJson({
+    "a": {
+        "a1": 1,
+        "a2": x,
+        "a3": {"a3a": 1, "a3b": x, "a3c": true},
+        "a4": [1, 2]
+    },
+    "b": [1, 2],
+    "c": true
+})
+let str = JsonTool.toJson(d)
+// {"a":{"a1":1,"a2":"xyz","a3":{"a3a":1,"a3b":"xyz","a3c":true},"a4":[1,2]},"b":[1,2],"c":true}
+```
+
+`@ToJson` 生成的对象实际类型为 `HashMap<String, JsonSerializable>` 或 `ArrayList<JsonSerializable>`，可用 `JsonTool.toJson(d)` 转成 JSON 字符串；Handler 也可直接返回该对象（声明返回 `JsonSerializable`）：
+
+```cangjie
+@Get[path = "/json"]
+func pathGet(): JsonSerializable {
+    let x = "xyz"
+    @ToJson({
+        "a": x,
+        "b": "123"
+    })
+}
+```
+
 ### 2.5 时间格式处理
 
 ```cangjie
@@ -327,39 +378,6 @@ func getTimeData(ctx: JoyContext): Unit {
     // }
 }
 ```
-
-用于帮助父类识别与子类之间的关系：
- - 属性`subTypeField=字段名`来指定子类的区分字段
- - 属性`subTypes={"字段值1":"子类类型名"}`来指定区分字段不同值时的子类类型
- - 属性`subTypeField`与`subTypes`同时存在
- - 当反序列化`ResourceContents`时，如果json字符串中存在mimeType="text"时，即反序列化为TextResourceContents对象；存在mimeType="blob"时，即反序列化为BlobResourceContents对象
-
-#### 按是否存在字段来确定子类
-
-```cangjie
-@Json[subTypeAs = true, subTypes = {"text": "TextResourceContents", "blob": "BlobResourceContents"}]
-public open class ResourceContents {
-   
-}
-
-@Json[superClass = ResourceContents]
-public class TextResourceContents <: ResourceContents {
-    public var text: String = ""
-}
-
-@Json[superClass = ResourceContents]
-public class BlobResourceContents <: ResourceContents {
-    public var blob: String = ""
-}
-```
-
-用于帮助父类识别与子类之间的关系：
- - 属性`subTypeAs=true`来指定子类
- - 属性`subTypes={"字段名1":"子类类型名"}`来指定区分字段时的子类类型
- - 属性`subTypeAs`与`subTypes`同时存在
- - 当反序列化`ResourceContents`时，如果json字符串中存在text字段时，即反序列化为TextResourceContents对象；存在blob字段时，即反序列化为BlobResourceContents对象
-
-**注：** 继承只支持class类型，不支持struct类型
 
 ### Any类型绑定
 
@@ -400,92 +418,15 @@ public class DataAny {
 }
 ```
 
-反序列化映射关系如下，可以把Any向下转型为对应的仓颉数据类型。
-
-|Json类型|仓颉类型|
-|---|---|
-|JsonObject|`HashMap<String, JsonSerializable>`|
-|JsonArray|`ArrayList<JsonSerializable>`|
-|JsonBool|Bool|
-|JsonNumber|Int64或Float64|
-|JsonString|String|
-|JsonNull|`Option<String>.None`|
+反序列化后各 JSON 类型对应的仓颉类型及转换方式见 [2.2 Any类型动态处理](#22-any类型动态处理)，可将 `Any` 向下转型为对应类型。
 
 ### 获取原始Json内容
 
-当一个字段反序列化时，不展开解释只获取原始字节，可以指定`@JsonField[raw=true]`：
-
-```cangjie
-@Json
-public class DataAny {
-    var a: Any = 1 
-    var b: Any = 2 
-    var c: Any = Option<Any>.None 
-    @JsonField[raw = true]
-    var d: Any = Option<Any>.None // 实际反序列化之后类型为Array<Byte>
-}
-```
-
-上述`d`的实际值为下面的字符串对应的`Array<Byte>`类型：
-
-```cangjie
-[
-  {
-    "d1": true, 
-    "d2": null
-  },
-  {
-    "d1": false, 
-    "d2": "d2v"
-  }
-]
-```
+当一个字段反序列化时不展开解释、只获取原始字节，使用 `@JsonField[raw = true]`；示例与原始 JSON 内容见 [2.3 原始数据获取](#23-原始数据获取)。
 
 ### DSL
 
-宏`@ToJson`用于快速原生Json格式风格的对象，如下所示：
-
-```cangjie
-let x = "xyz"
-let d = @ToJson(
-    {
-        "a":{
-            "a1":1,
-            "a2":x,
-            "a3":{
-                "a3a":1,
-                "a3b":x,
-                "a3c":true
-            },
-            "a4":[1,2]
-        },
-        "b":[1,2],
-        "c":true
-    }
-)
-let str = JsonTool.toJson(d)
-println(str) // 输出 {"a":{"a1":1,"a2":"xyz","a3":{"a3a":1,"a3b":"xyz","a3c":true},"a4":[1,2]},"b":[1,2],"c":true}
-```
-
-上述变量`d`实际类型为`HashMap<String, JsonSerializable>`或`ArrayList<JsonSerializable>`，调用`JsonTool.toJson(d)`转成Json字符串。
-
-`@ToJson`支持：
-
- - Json字段值中变量替换，如上述的`x`变量
- - Json字段值中字符串插值，如@ToJson(["${x}", "abc"])
-
-搭配在请求处理Handler中使用示例：
-
-```cangjie
-@Get[path = "/json"]
-func pathGet(): JsonSerializable {
-  let x = "xyz"
-  @ToJson({
-      "a": x, 
-      "b": "123"
-  })
-}
-```
+宏 `@ToJson` 用于快速构造原生 JSON 风格的对象，完整示例、变量替换与 Handler 用法见 [2.4 @ToJson DSL构建](#24-tojson-dsl构建)。
 
 ## 三、JSON Schema生成
 
@@ -561,12 +502,12 @@ class UserConfig {
 func getSchema(ctx: JoyContext, @PathParam type: String): Unit {
     match (type) {
         case "user" => {
-            let schema = UserInfo().toJsonSchema()
+            let schema = UserInfo.toJsonSchema()
             ctx.header("Content-Type", "application/schema+json")
             ctx.json(schema)
         }
         case "config" => {
-            let schema = UserConfig().toJsonSchema()
+            let schema = UserConfig.toJsonSchema()
             ctx.json(schema)
         }
         case _ => ctx.status(404).string("未找到指定类型的Schema")
@@ -651,37 +592,35 @@ class MemoryEfficientData {
 @Post[path = "/safe-parse"]
 func safeJsonParse(ctx: JoyContext): Unit {
     try {
-        let request = ctx.bindJsonBody<ApiRequest>()
-        
-        // 验证必需字段
-        if (request.id.isEmpty) {
-            ctx.status(400).json(ApiError(
-                code: "MISSING_ID",
-                message: "请求ID不能为空"
+        if (let Some(request) <- ctx.bindJsonBody<ApiRequest>()) {
+            // 验证必需字段
+            if (request.id.isEmpty) {
+                ctx.status(400).json(ApiError(
+                    code: "MISSING_ID",
+                    message: "请求ID不能为空"
+                ))
+                return
+            }
+
+            // 处理业务逻辑
+            let result = processRequest(request)
+            ctx.status(200).json(ApiResponse(
+                success: true,
+                data: result
             ))
-            return
+        } else {
+            ctx.status(400).string("请求体格式错误")
         }
-        
-        // 处理业务逻辑
-        let result = processRequest(request)
-        ctx.status(200).json(ApiResponse(
-            success: true,
-            data: result
-        ))
-        
-    } catch (e: JsonException) {
+    } catch (e: Exception) {
         ctx.status(400).json(ApiError(
             code: "JSON_PARSE_ERROR",
             message: "JSON解析失败: ${e.message}"
         ))
-    } catch (e: Exception) {
-        ctx.status(500).json(ApiError(
-            code: "INTERNAL_ERROR", 
-            message: "服务器内部错误"
-        ))
     }
 }
 ```
+
+如需把解析失败与业务处理异常区分开，可在业务逻辑外层再捕获 `Exception` 并以 500 响应，例如返回 `ApiError(code: "INTERNAL_ERROR", message: "服务器内部错误")`。
 
 ### 4.3 注意事项
 

@@ -208,7 +208,7 @@ class OptionalService {
 | 语法 | 说明 | 示例 |
 |------|------|------|
 | `#"${key:default}"#` | 带默认值的配置 | `#"${server.port:8080}"#` |
-| `#"${key}"#` | 必须存在的配置 | `#"${server.host}"#` |
+| `#"${key}"#` | 不带默认值的配置引用；配置缺失时解析为空字符串 | `#"${server.host}"#` |
 
 #### 使用示例
 
@@ -228,7 +228,7 @@ class AppConfig {
     let cacheTimeout: ?Int  // 可选配置项
     
     @Value[#"${app.version}"#]
-    let appVersion: ?String // 必须配置项
+    let appVersion: ?String // 可选字符串，配置缺失时为空字符串
 }
 ```
 
@@ -405,13 +405,13 @@ main(): Int64 {
 import cjoy.ioc.BeanFactoryManager
 
 // 注册后处理函数
-BeanFactoryManager.registerPostFunc("databaseMigration") {
+BeanFactoryManager.registerPostFunc("databaseMigration") {=>
     // 所有Bean初始化完成后执行
     println("Performing database migration...")
     migrateDatabase()
 }
 
-BeanFactoryManager.registerPostFunc("cacheWarmup") {
+BeanFactoryManager.registerPostFunc("cacheWarmup") {=>
     // 缓存预热
     println("Warming up cache...")
     warmupCache()
@@ -458,9 +458,9 @@ let allRepositories = appCtx.getBeans<DataRepository>()
 |------|------|--------|----------|
 | `getBean<T>()` | 按类型获取唯一Bean | `?T` | 确定只有一个实现时 |
 | `getBean<T>(name: String)` | 按名称获取Bean | `?T` | 指定Bean名称时 |
-| `getBeanByTypeName<T>(type: String)` | 按类型名获取Bean | `?T` | 动态类型名获取 |
+| `getBeanByTypeName<T>(beanType: String)` | 按类型名获取Bean | `?T` | 动态类型名获取 |
 | `getBeans<T>()` | 获取某个类型的所有Bean | `Collection<T>` | 接口多实现场景 |
-| `getBeansByTypeName<T>(type: String)` | 按类型名获取所有Bean | `Collection<T>` | 动态类型名获取 |
+| `getBeansByTypeName<T>(beanType: String)` | 按类型名获取所有Bean | `Collection<T>` | 动态类型名获取 |
 | `getAllBeans()` | 获取所有Bean | `Collection<BeanLifecycle>` | 容器管理 |
 
 ### 3.3 动态Bean管理
@@ -483,7 +483,7 @@ class DynamicBeanManager {
         
         // 获取特定类型的Bean
         let services = ctx.getBeans<ServiceInterface>()
-        println("Found ${services.size()} services")
+        println("Found ${services.size} services")
     }
 }
 ```
@@ -778,7 +778,7 @@ class DependencyAnalyzer {
         for (bean in allBeans) {
             println("Bean: ${bean}")
         }
-        println("Total beans: ${allBeans.size()}")
+        println("Total beans: ${allBeans.size}")
     }
 }
 ```

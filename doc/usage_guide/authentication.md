@@ -108,7 +108,7 @@ BasicAuth 提供如下参数：
 当认证失败时，中间件会返回 401 Unauthorized 状态码，并添加以下响应头：
 
 ```
-WWW-Authenticate: Basic realm=<realm>
+WWW-Authenticate: Basic realm="<realm>"
 ```
 
 ---

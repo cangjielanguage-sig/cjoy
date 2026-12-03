@@ -15,7 +15,8 @@ CJoy 日志系统基于 [cjlog](https://gitcode.com/lanlingx/cjlog) 实现，默
 - **请求访问日志**：提供 `AccessLog` 中间件记录 HTTP 请求访问
 
 核心类：
-- `JoyLoggerFactory`：日志工厂类，参见 [logger.cj](../../src/log/logger.cj)
+- `JoyLoggerFactory`：日志工厂类，参见 [factory.cj](../../src/log/factory.cj)
+- 日志宏（`JoyCreateLogger`、`JoyLogDebug` 等），参见 [macros.cj](../../src/log/macros/macros.cj)
 - `AccessLog`：访问日志中间件，参见 [access_log.cj](../../src/middleware/access_log.cj)
 
 ---
@@ -68,7 +69,7 @@ func handleData(ctx: JoyContext): Unit {
     @JoyLogWarn("发现潜在问题")
     @JoyLogError("发生错误")
 
-    ctx.json([("data": "value")])
+    ctx.json(HashMap<String, String>([("data", "value")]))
 }
 ```
 
@@ -98,6 +99,7 @@ func handleData(ctx: JoyContext): Unit {
 CJoy 日志默认使用 [CJLog](https://gitcode.com/lanlingx/cjlog.git)，可以通过 cjlog 提供的 API 控制日志级别，更多的配置与使用介绍请参见 CJLog。
 
 ```cangjie
+import stdx.log.LogLevel
 import cjoy.log.JoyLoggerFactory
 
 main(): Int64 {
@@ -121,16 +123,21 @@ main(): Int64 {
 ```cangjie
 package myapp.log
 
-import stdx.log.Logger
-import stdx.log.{LogLevel, LogRecord, Attr}
+import stdx.log.*
 
-// 自定义 Logger 实现
+// 自定义 Logger 实现（myLogSystem 为业务自身的日志系统）
 class MyLogger <: Logger {
     private var _level: LogLevel = LogLevel.INFO
     private let _name: String
 
     public init(name: String) {
         _name = name
+    }
+
+    public prop name: String {
+        get() {
+            _name
+        }
     }
 
     public mut prop level: LogLevel {
@@ -207,11 +214,12 @@ joy.router.use(AccessLog(logger: Some(logger)))
 
 ```cangjie
 // 方式3：指定过滤条件，忽略某些请求
+// 注意：filterFn 返回 true 表示「不记录」该请求
 joy.router.use(AccessLog(
     filterFn: {
         ctx: JoyContext =>
             // 忽略心跳检查路径
-            ctx.path != "/heartbeat" && ctx.path != "/health"
+            ctx.path == "/heartbeat" || ctx.path == "/health"
     }
 ))
 ```

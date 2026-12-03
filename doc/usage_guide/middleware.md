@@ -12,8 +12,8 @@ CJoy Middleware 系统基于以下核心概念设计：
 - **宏注解支持**：可通过 `@Middleware` 宏自动将中间件注册到指定分组
 
 核心接口定义：
-- `JoyMiddlewareHandler`：中间件接口，参见 [pkg.cj](../../src/middleware/pkg.cj)
-- `JoyRequestHandlerChain`：中间件链接口，参见 [route.cj](../../src/framework/route.cj)
+- `JoyMiddlewareHandler`：中间件接口，参见 [middleware_api.cj](../../src/framework/api/middleware_api.cj)
+- `JoyRequestHandlerChain`：中间件链接口，参见 [middleware_api.cj](../../src/framework/api/middleware_api.cj)
 
 ---
 
@@ -21,32 +21,11 @@ CJoy Middleware 系统基于以下核心概念设计：
 
 ### 1.1 JoyMiddlewareHandler
 
-所有中间件必须实现 `JoyMiddlewareHandler` 接口：
-
-```cangjie
-public interface JoyMiddlewareHandler {
-    /**
-     * 处理 HTTP 请求
-     *
-     * @param ctx: 请求上下文
-     * @param chain: 中间件链
-     */
-    func handle(ctx: JoyContext, chain: JoyRequestHandlerChain): Unit
-}
-```
+所有中间件必须实现 `JoyMiddlewareHandler` 接口，在 `handle(ctx, chain)` 中处理请求，并在需要继续时调用 `chain.next(ctx)`。接口定义参见 [middleware_api.cj](../../src/framework/api/middleware_api.cj)。
 
 ### 1.2 JoyRequestHandlerChain
 
-中间件链对象，用于控制请求处理流程：
-
-```cangjie
-public interface JoyRequestHandlerChain {
-    /**
-     * 执行下一个中间件或最终 Handler
-     */
-    func next(ctx: JoyContext): Unit
-}
-```
+中间件链对象通过 `next(ctx)` 执行下一个中间件或最终 Handler，由框架在 `JoyRequestHandlerWrapper` 中实现，参见 [route_handler.cj](../../src/framework/route_handler.cj)。接口定义同样位于 [middleware_api.cj](../../src/framework/api/middleware_api.cj)。
 
 ---
 
@@ -122,7 +101,7 @@ func usersMiddleware(ctx: JoyContext, chain: JoyRequestHandlerChain): Unit {
 }
 ```
 
-**注意**：使用 `@Middleware` 宏时，无需手动注册中间件，框架会自动处理。
+**注意**：使用 `@Middleware` 宏时，中间件会加入注册表，但启动时仍需调用 `JoyMiddlewares.registerTo(joy)` 才会生效（使用 `JoyBoot` 时由引导器自动调用）。
 
 ---
 
@@ -148,13 +127,11 @@ joy.router.use(ExceptionHandler())
 ```cangjie
 import cjoy.middleware.AccessLog
 
-// 自定义过滤函数
-let filterFn: {ctx: JoyContext =>
-    ctx.path != "/heartbeat"  // 忽略心跳请求
-}
+// 过滤函数返回 true 时跳过日志（此处忽略心跳请求）
+let filterFn = {ctx: JoyContext => ctx.path == "/heartbeat"}
 
 // 应用到所有请求
-joy.router.use(AccessLog(filterFn))
+joy.router.use(AccessLog(filterFn: filterFn))
 ```
 
 ### 5.3 SessionManager
@@ -162,22 +139,25 @@ joy.router.use(AccessLog(filterFn))
 会话管理中间件，支持内存或文件存储的会话管理：
 
 ```cangjie
-import cjoy.middleware.SessionManager
-import cjoy.session.JoySessionConfig
+import cjoy.middleware.{SessionManager, JoySessionConfig}
+import cjoy.session.{MemorySessionStorage, FileSessionStorage}
 
 // 内存存储
 let joy = Joy.default()
-joy.router.use(SessionManager(emorySessionStorage()))
+joy.router.use(SessionManager(MemorySessionStorage()))
 
 // 文件存储
-let joy = Joy.default()
-joy.router.group("/file").use(SessionManager(FileSessionStorage(
+joy.router.group("/file").use(SessionManager(
+    FileSessionStorage("./sessions"),
     config: JoySessionConfig(
         cookieName: "sid",
         cookiePath: "/file",
         cookieDomain: "example.com"
-    )))
+    )
+))
 ```
+
+更多配置参见 [Session 中间件](session.md)。
 
 ### 5.4 CORS
 
@@ -191,25 +171,29 @@ joy.router.use(Cors())
 
 // 指定分组应用
 let api = joy.router.group("/api")
-api.use(Cors(allowOrigins: ["https://example.com"]))
+api.use(Cors(allowedOrigins: ["https://example.com"]))
 ```
+
+更多选项参见 [CORS 中间件](cors.md)。
 
 ### 5.5 RequestId
 
 请求 ID 生成中间件，为每个请求生成唯一标识符：
 
 ```cangjie
-import cjoy.middleware.RequestId
+import cjoy.middleware.{RequestId, getRequestId}
 
 joy.router.use(RequestId())
 
-// 在 Handler 中获取请求 ID
+// 在 Handler 中获取请求 ID（getRequestId 为顶层函数，不是 ctx 的方法）
 @Get[path = "/request-id"]
-func getRequestId(ctx: JoyContext): String {
-    let requestId = ctx.getRequestId()
+func showRequestId(ctx: JoyContext): String {
+    let requestId = getRequestId(ctx) ?? "none"
     "Request ID: ${requestId}"
 }
 ```
+
+更多说明参见 [RequestId 中间件](requestid.md)。
 
 ### 5.6 NoCache
 
@@ -225,11 +209,7 @@ joy.router.use(NoCache())
 
 CSRF 保护中间件，防御跨站请求伪造攻击：
 
-```cangjie
-import cjoy.middleware.CsrfProtect
-
-joy.router.use(CsrfProtect())
-```
+构造时必须提供 `secret` 参数，配置方式参见 [CSRF 中间件](csrf.md)。
 
 ### 5.8 Security
 
@@ -238,28 +218,23 @@ joy.router.use(CsrfProtect())
 ```cangjie
 import cjoy.middleware.Security
 
-// 设置允许的主机名
-let security = Security()
-    security.allowedHosts(["localhost", "127.0.0.1"])
-
-// 添加 X-Frame-Options
-security.frameDeny = true
-joy.router.use(security)
-
-// 添加 Content-Type-Options
-security.contentTypeNosniff = true
-joy.router.use(security)
-
-// 添加 X-XSS-Protection
-security.browserXssFilter = true
-joy.router.use(security)
+// 各选项通过构造函数参数设置（均为命名可选参数）
+joy.router.use(Security(
+    allowedHosts: ["localhost", "127.0.0.1"],
+    frameDeny: true,
+    contentTypeNosniff: true,
+    browserXssFilter: true
+))
 ```
+
+更多选项参见 [Security 中间件](security.md)。
 
 ### 5.9 BasicAuth
 
 Basic 认证中间件，使用 HTTP Basic Auth 进行身份验证：
 
 ```cangjie
+import std.collection.HashMap
 import cjoy.middleware.BasicAuth
 
 // 全局注册 - 作用于所有路由
@@ -277,28 +252,21 @@ users.use(BasicAuth("user-realm", HashMap([
 ]))
 
 // 单次路由注册 - 仅对指定路径生效
-router.get("/login", handler).apply(BasicAuth("user-realm"))
+let creds = HashMap<String, String>([("user", "user"), ("password", "user")])
+router.get("/login", handler).apply(BasicAuth("user-realm", creds))
 ```
 
 ### 5.10 TokenAuth
 
 Token 认证中间件，使用 Bearer Token 进行身份验证：
 
-```cangjie
-import cjoy.middleware.TokenAuth
-
-joy.router.use(TokenAuth())
-```
+构造时必须传入令牌列表或校验函数，配置方式参见 [认证](authentication.md#二token认证)。
 
 ### 5.11 JwtAuth
 
 JWT 认证中间件，支持 JWT token 验证：
 
-```cangjie
-import cjoy.middleware.JwtAuth
-
-joy.router.use(JwtAuth())
-```
+构造时必须提供 realm、签名算法、密钥提供者与认证函数，配置方式参见 [认证](authentication.md#三jwt认证)。
 
 ---
 
@@ -415,11 +383,11 @@ main(): Int64 {
 
 5. **use vs apply**：`use()` 作用于整个分组，`apply()` 仅作用于单次注册的 Handler
 
-6. **@Middleware 宏**：使用 `@Middleware` 宏时无需手动注册，框架会自动处理
+6. **@Middleware 宏**：宏生成的中间件需通过 `JoyMiddlewares.registerTo(joy)` 注册；使用 `JoyBoot` 时会自动调用
 
 7. **上下文参数**：通过 `ctx.setCtxParam()` 和 `ctx.getCtxParam()` 在中间件和 Handler 之间传递数据
 
-8. **异常处理**：`ExceptionHandler` 应该作为最后注册的中间件，确保所有异常都被捕获
+8. **异常处理**：`ExceptionHandler` 通过包裹后续调用链捕获异常，应尽早注册（通常是第一个），才能捕获其后中间件和 Handler 抛出的异常
 
 9. **Session 存储**：`SessionManager` 默认使用内存存储，生产环境建议使用文件存储
 

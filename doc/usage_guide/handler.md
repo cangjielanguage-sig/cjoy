@@ -14,15 +14,15 @@ CJoy 的 Handler 系统基于以下核心概念设计：
 - **路由分组**：支持路由分组和中间件，便于模块化管理
 
 核心接口定义：
-- `JoyRequestHandler`：请求处理器接口，参见 [handler.cj](../../src/framework/handler.cj)
-- `JoyContext`：请求/响应上下文接口，参见 [context.cj](../../src/framework/context.cj)
-- `JoyRouters`：路由器接口，参见 [route.cj](../../src/framework/route.cj)
+- `JoyRequestHandler`：请求处理器接口，参见 [handler_api.cj](../../src/framework/api/handler_api.cj)
+- `JoyContext`：请求/响应上下文接口，参见 [context_api.cj](../../src/framework/api/context_api.cj)
+- `JoyRouters`：路由器接口，参见 [routers_api.cj](../../src/framework/api/routers_api.cj)
 
 ---
 
 ## 一、实现 JoyRequestHandler 接口
 
-`JoyRequestHandler` 接口定义参见 [handler.cj](../../src/framework/handler.cj)。
+`JoyRequestHandler` 接口定义参见 [handler_api.cj](../../src/framework/api/handler_api.cj)。
 
 ```cangjie
 import cjoy.*
@@ -160,12 +160,25 @@ import cjoy.*
 import cjoy.ioc.*
 import cjoy.macros.*
 
+@Component
+class UserService {
+    public func nextId(): String {
+        "1"
+    }
+}
+
 @Controller[path = "/users"]
 class UserHandler {
     let users: HashMap<String, UserInfo> = HashMap()
+    private let userService: UserService
+
+    init(@Autowired userService: UserService) {
+        this.userService = userService
+    }
 
     @Post[path = "/"]
     public func create(ctx: JoyContext, @BodyParam user: UserInfo): Unit {
+        user.id = userService.nextId()
         users.add(user.name, user)
         ctx.status(201)
     }
@@ -247,13 +260,13 @@ func createUser(@BodyParam user: UserInfo): UInt16 {
 
 // Header 参数绑定
 @Get[path = "/protected"]
-func protected(@HeaderParam name = "Authorization"] token: String): UserInfo {
+func protected(@HeaderParam[name = "Authorization"] token: String): UserInfo {
     UserInfo()
 }
 
 // 上下文参数绑定
 @Get[path = "/current"]
-func getCurrentUser(@ContextParam name = "userId"] userId: String): UserInfo {
+func getCurrentUser(@ContextParam[name = "userId"] userId: String): UserInfo {
     UserInfo()
 }
 ```
@@ -274,59 +287,13 @@ func getCurrentUser(@ContextParam name = "userId"] userId: String): UserInfo {
 
 ## 五、路由注册
 
-HTTP Handler 通过调用 `JoyRouters` 的方法注册到路由上。`JoyRouters` 接口定义参见 [route.cj](../../src/framework/route.cj)。
-
-### 5.1 基本路由
-
-```cangjie
-let router = joy.router
-
-router.get("/path", handler)
-router.post("/path", handler)
-router.put("/path", handler)
-router.delete("/path", handler)
-router.patch("/path", handler)
-router.head("/path", handler)
-router.options("/path", handler)
-```
-
-### 5.2 路由分组
-
-```cangjie
-// 创建子路由分组
-let api = router.group("/api")
-
-api.get("/users", handler)  // 实际路径: /api/users
-api.post("/users", handler)
-
-// 嵌套分组
-let v1 = api.group("/v1")
-v1.get("/users", handler)  // 实际路径: /api/v1/users
-```
-
-### 5.3 批量创建分组
-
-```cangjie
-// 等价于 group("/api").group("/v1").group("/users")
-let users = router.createGroups("/api/v1/users")
-```
-
-### 5.4 路由中间件
-
-```cangjie
-// 全局中间件（影响所有子路由）
-let api = router.group("/api")
-api.use(AccessLog(), ExceptionHandler())
-
-// 单次应用中间件
-api.get("/users", handler).apply(CheckAuth())
-```
+HTTP Handler 通过调用 `JoyRouters` 的方法注册到路由上，`JoyRouters` 接口定义参见 [routers_api.cj](../../src/framework/api/routers_api.cj)。注册方式（HTTP 方法路由、多方法路由、`group()`/`createGroups()` 分组及 `use()`/`apply()` 中间件）与路由匹配规则统一在路由文档中说明，参见 [路由注册](routing.md#三路由注册)、[路由分组](routing.md#四路由分组) 和 [中间件与路由](routing.md#五中间件与路由)。
 
 ---
 
 ## 六、处理上下文 JoyContext
 
-Handler 的入参 `JoyContext` 提供上下文支持，用于获取请求内容与响应客户端。完整的 API 请参见源码 [context.cj](../../src/framework/context.cj)。
+Handler 的入参 `JoyContext` 提供上下文支持，用于获取请求内容与响应客户端。完整的 API 请参见源码 [context_api.cj](../../src/framework/api/context_api.cj)。
 
 ### 6.1 请求参数获取
 

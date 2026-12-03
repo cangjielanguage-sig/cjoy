@@ -135,7 +135,7 @@ let cors: Cors = Cors(
 )
 
 // 需要自己注册 OPTIONS 处理器
-joy.router.options("/api", {ctx => ctx.ok("OK")})
+joy.router.options("/api", {ctx => ctx.ok()})
 ```
 
 ---

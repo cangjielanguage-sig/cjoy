@@ -159,13 +159,15 @@ Referrer-Policy 值：
 | 值 | 说明 |
 |-----|------|
 | `no-referrer` | 不发送 Referer |
-| `no-referrer-when-downgrade` | HTTPS → HTTP 不发送（默认） |
+| `no-referrer-when-downgrade` | HTTPS → HTTP 不发送 |
 | `same-origin` | 仅同源发送 |
 | `origin` | 只发送源（不含路径） |
 | `strict-origin` | 同 origin，但 HTTPS → HTTP 不发送 |
 | `origin-when-cross-origin` | 同源发完整 URL，跨源只发源 |
 | `strict-origin-when-cross-origin` | 同 origin 同 origin-when-cross-origin，但 HTTPS → HTTP 不发送 |
 | `unsafe-url` | 总是发送完整 URL |
+
+默认情况下该选项为空字符串，中间件不会设置 `Referrer-Policy` 响应头，由浏览器采用其默认策略。
 
 ### ieNoOpen
 

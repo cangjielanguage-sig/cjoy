@@ -19,9 +19,9 @@ CJoy内置了两个简易Session存储实现：
 | `MemorySessionStorage` | Session存储在内存中，适合开发和测试环境 |
 | `FileSessionStorage` | Session存储在指定目录下，适合小型应用 |
 
-核心接口：
-- `JoySession`：Session接口，参见 [session.cj](../../src/session/session.cj)
-- `JoySessionStorage`：Session存储接口，参见 [session_storage.cj](../../src/session/session_storage.cj)
+核心接口（均定义在 [session_api.cj](../../src/session/session_api.cj)）：
+- `JoySession`：Session接口
+- `JoySessionStorage`：Session存储接口
 
 使用示例：[examples/session](../../examples/src/session/main.cj)。
 
@@ -272,56 +272,18 @@ main(): Int64 {
 
 ### 4.1 JoySession接口
 
-```cangjie
-public interface JoySession {
-    // Session ID
-    prop id: String
-
-    // Session是否已失效
-    prop isInvalidated: Bool
-
-    // 存储值
-    func set<T>(key: String, value: T): Unit where T <: JsonSerializable & JsonDeserializable<T>
-
-    // 获取值
-    func get<T>(key: String): ?T where T <: JsonSerializable & JsonDeserializable<T>
-
-    // 删除并返回值
-    func remove<T>(key: String): ?T where T <: JsonSerializable & JsonDeserializable<T>
-
-    // 持久化到存储
-    func flush(): Unit
-
-    // 删除Session
-    func invalidate(): Unit
-}
-```
+`JoySession` 定义会话对象的读写接口，提供 `id`、`isInvalidated` 属性，以及 `set`、`get`、`remove`、`flush`、`invalidate` 和 `regenerateId`（重新生成会话 ID，用于防范会话固定攻击）方法。完整定义参见 [session_api.cj](../../src/session/session_api.cj)。
 
 ### 4.2 JoySessionStorage接口
 
-```cangjie
-public interface JoySessionStorage {
-    // Session数量
-    prop size: Int
+`JoySessionStorage` 定义会话存储接口，提供 `size` 属性，以及 `delete`、`getOrCreate`、`exists`、`renew` 和 `clean` 方法。完整定义参见 [session_api.cj](../../src/session/session_api.cj)。
 
-    // 删除Session
-    func delete(sid: String): Unit
-
-    // 获取或创建Session
-    func getOrCreate(sid: String, idLen: Int32): JoySession
-
-    // 检查Session是否存在
-    func exists(sid: String): Bool
-
-    // 清理过期Session
-    func clean(): Unit
-}
-```
+扩展时可直接继承 [session_base.cj](../../src/session/session_base.cj) 中提供的 `AbstractSession` 与 `AbstractSessionStorage` 抽象基类。
 
 ### 4.3 扩展示例：Redis存储
 
 ```cangjie
-import cjoy.session.{JoySession, JoySessionStorage}
+import cjoy.session.{AbstractSession, AbstractSessionStorage}
 
 class RedisSession <: AbstractSession {
     private let _redis: RedisClient

@@ -48,12 +48,12 @@ main(): Int64 {
 
 | 参数 | 类型 | 默认值 | 说明 |
 |------|------|--------|------|
-| prefix | String | 随机4位字符串 | 请求 ID 的前缀 |
+| prefix | String | 随机字符串（4 个随机字节，编码为 8 位十六进制字符） | 请求 ID 的前缀 |
 | headerName | String | "X-Request-Id" | 请求头名称，用于获取或设置请求 ID |
 
 ### 2.2 prefix
 
-设置请求 ID 的前缀。如果不指定，中间件会生成一个随机的 4 位字符串作为前缀。
+设置请求 ID 的前缀。如果不指定，中间件会生成一个随机字符串作为前缀（4 个随机字节，编码为 8 位十六进制字符）。
 
 ```cangjie
 // 使用自定义前缀
@@ -97,6 +97,9 @@ let requestId = RequestId(
 
 ```cangjie
 import cjoy.middleware.getRequestId
+import cjoy.log.macros.*
+
+@JoyCreateLogger("requestid")
 
 @Get[path = "/api/data"]
 func handleData(ctx: JoyContext): Unit {
@@ -142,12 +145,16 @@ main(): Int64 {
 }
 ```
 
-### 5.2 配合 AccessLog 使用
+### 5.2 配合自定义日志中间件使用
+
+`AccessLog` 采用固定日志格式，不能接收日志回调。若要在日志中包含请求 ID，可注册一个 `JoyMiddlewareFunc` 中间件：
 
 ```cangjie
-import cjoy.Joy
-import cjoy.middleware.{RequestId, getRequestId, AccessLog}
+import cjoy.{Joy, JoyRequestHandlerChain}
+import cjoy.middleware.{RequestId, getRequestId}
 import cjoy.log.macros.*
+
+@JoyCreateLogger("requestid")
 
 main(): Int64 {
     let joy = Joy.default()
@@ -155,14 +162,14 @@ main(): Int64 {
     // 注册 RequestId
     joy.router.use(RequestId())
 
-    // 注册 AccessLog，在日志中包含请求 ID
-    joy.router.use(AccessLog {
-        ctx: JoyContext =>
-            if (let Some(reqId) <- getRequestId(ctx)) {
-                @JoyLogInfo("[${reqId}] ${ctx.method} ${ctx.url} - ${ctx.respStatus}")
-            } else {
-                @JoyLogInfo("${ctx.method} ${ctx.url} - ${ctx.respStatus}")
-            }
+    // 注册自定义中间件，在日志中包含请求 ID
+    joy.router.use({ctx: JoyContext, chain: JoyRequestHandlerChain =>
+        if (let Some(reqId) <- getRequestId(ctx)) {
+            @JoyLogInfo("[${reqId}] ${ctx.method} ${ctx.url} - ${ctx.respStatus}")
+        } else {
+            @JoyLogInfo("${ctx.method} ${ctx.url} - ${ctx.respStatus}")
+        }
+        chain.next(ctx)
     })
 
     joy.router.get("/api/data", {ctx: JoyContext =>
@@ -182,6 +189,8 @@ main(): Int64 {
 import cjoy.Joy
 import cjoy.middleware.{RequestId, getRequestId}
 import cjoy.log.macros.*
+
+@JoyCreateLogger("requestid")
 
 // 模拟调用外部服务
 func callExternalService(ctx: JoyContext, url: String): Unit {

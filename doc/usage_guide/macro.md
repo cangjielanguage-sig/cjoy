@@ -700,19 +700,31 @@ main(): Int64 {
 如果使用 `@Component` 定义的 Bean，注册 Handlers 时会自动初始化：
 
 ```cangjie
+import cjoy.*
 import cjoy.ioc.*
+import cjoy.macros.*
+
+@Json
+class UserInfo {
+    var id: String = ""
+}
 
 @Component
 class UserService {
     public func getUser(id: String): UserInfo {
-        // ...
+        let user = UserInfo()
+        user.id = id
+        user
     }
 }
 
 @Controller[path = "/users"]
 class UserHandler {
-    @Autowired
-    let userService: UserService
+    private let userService: UserService
+
+    init(@Autowired userService: UserService) {
+        this.userService = userService
+    }
 
     @Get[path = "/{id}"]
     public func get(@PathParam id: String): UserInfo {
@@ -734,6 +746,7 @@ main(): Int64 {
 
 ```cangjie
 import std.collection.*
+import std.deriving.*
 import stdx.net.http.HttpStatusCode
 import cjoy.*
 import cjoy.json.*
@@ -793,7 +806,10 @@ func listUsers(
 
 @Get[path = "/api/users/{id}", produce = "json"]
 func getUser(@PathParam id: String): User {
-    User(id: id, name: "User ${id}", email: "")
+    let user = User()
+    user.id = id
+    user.name = "User ${id}"
+    user
 }
 
 @Post[path = "/api/users", produce = "json"]
@@ -846,7 +862,7 @@ main(): Int64 {
 
 11. **命名参数支持**：所有参数绑定宏均支持命名参数语法（`param!: Type = defaultValue`），提供了更清晰的参数默认值声明方式
 
-12. **默认值优先级**：命名参数的默认值（如 `name!: String = "defstr"`）优先级高于宏属性中设置的 `default` 属性（如 `@QueryParam[default = "x"]`）
+12. **默认值优先级**：宏属性中的 `default`（如 `@QueryParam[default = "x"]`）由绑定器直接作为缺失参数的值返回，因此优先于函数命名参数的默认值（如 `name!: String = "defstr"`）；后者仅在绑定结果为 `None` 时生效
 
 ---
 << [返回](../../README.md#使用指导)

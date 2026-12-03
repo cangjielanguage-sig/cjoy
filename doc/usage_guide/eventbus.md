@@ -91,6 +91,8 @@ class UserService {
 #### 注册方法
 
 ```cangjie
+import cjoy.eventbus.{EventBus, EventConsts}
+
 // 获取EventBus实例
 let bus = ctx.getService<EventBus>("eventbus").getOrThrow()
 
@@ -98,13 +100,13 @@ let bus = ctx.getService<EventBus>("eventbus").getOrThrow()
 bus.onEvent("user.created", "userHandler", {
     ctx: Context, evt: Event => 
     // 处理事件
-}, [priority])
+}, [EventConsts.PRIORITY_NORMAL])
 
 // 注册一次性订阅者
 bus.onceEvent("user.deleted", "cleanupHandler", {
     ctx: Context, evt: Event => 
     // 处理事件，触发后自动注销
-}, [priority])
+}, [EventConsts.PRIORITY_NORMAL])
 ```
 
 #### 订阅者接口实现
@@ -160,9 +162,7 @@ func processOrder(ctx: Context, evt: Event): Unit {
 
 ### 1.4 回调函数签名
 
-```cangjie
-public type EventSubscriberFunc = (ctx: Context, evt: Event) -> Unit
-```
+回调类型为 `EventSubscriberFunc`，定义为 `(ctx: Context, evt: Event) -> Unit`，完整定义参见 [bus_api.cj](../../src/eventbus/bus_api.cj)。
 
 **参数说明**：
 - `ctx: Context`：上下文对象，可以在上下文中记录信息在事件处理过程中使用
@@ -196,7 +196,8 @@ func handle(ctx: JoyContext): Unit {
         .addData("userId", "12345")
         .addData("userName", "张三")
     
-    bus.fireEvent(ctx, event)
+    // fireEvent 接收事件数组
+    bus.fireEvent(ctx, [event])
 }
 ```
 
@@ -368,7 +369,7 @@ class UserService {
         let user = evt.getData<User>("user") ?? User()
         if (user.email.isEmpty) {
             evt.abort()
-            ctx.put("error", "邮箱不能为空")
+            ctx.set("error", "邮箱不能为空")
             return
         }
         @JoyLogInfo("用户验证通过: ${user.name}")
@@ -380,7 +381,7 @@ class UserService {
         user.id = generateUserId()
         // 保存用户到数据库
         @JoyLogInfo("用户保存成功: ${user.id}")
-        ctx.put("savedUser", user)
+        ctx.set("savedUser", user)
     }
     
     @SubscribeEvent[name = "notificationSender", pattern = "user.register", priority = 0]
