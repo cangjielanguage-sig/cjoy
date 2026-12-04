@@ -7,7 +7,7 @@
 </div>
 
 <p align="center">
-  <img alt="Release" src="https://img.shields.io/badge/release-v1.0.6-brightgreen" />
+  <img alt="Release" src="https://img.shields.io/badge/release-v1.1.0-brightgreen" />
   <img alt="Cangjie Version" src="https://img.shields.io/badge/cjc-v1.2.0-brightgreen" />
   <img alt="Code Coverage" src="https://img.shields.io/badge/cjcov-80%25+-brightgreen" />
   <img alt="State" src="https://img.shields.io/badge/state-孵化-brightgreen" />
@@ -211,7 +211,7 @@ CJoy 内置丰富的示例与测试用例，请移步 [examples](examples/README
 
 ## 版本说明
 
-CJoy 已完成第一个正式版本开发，已形成完善的文档指导，900+用例80%+的行覆盖。1.0.0 版本发布之后，项目会稳定 API 与目录结构。
+CJoy 已完成第一个正式版本开发，已形成完善的文档指导，1000+用例80%+的行覆盖。1.0.0 版本发布之后，项目会稳定 API 与目录结构。
 
 **版本发布方式**：采用打 Tag 的方式。
 

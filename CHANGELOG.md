@@ -1,6 +1,15 @@
 Changelog
 ------
 
+# v1.1.0
+
+- 特性：新增 ORM 模块，支持方言抽象、连接池配置、实体宏、CRUD、关联查询与事务
+- 特性：新增 sqlite_driver 集成测试，覆盖会话、实体增删改查、过滤、JOIN、事务与主键生成等场景（1000+ 用例）
+- 特性：ORM 查询支持 forUpdate/forShare 行锁，并按方言适配（MySQL/PostgreSQL FOR SHARE、MariaDB LOCK IN SHARE MODE、SQLite 不支持时抛异常）
+- 特性：QueryMapperSpec 支持多种 JOIN 类型（INNER/LEFT/RIGHT/FULL/CROSS），保留原有 join 接口兼容
+- 修复：Optional 字段绑定查询结果时解包类型处理，加固数据源设置与类型绑定
+- 变更：版本升级至 v1.1.0，README 用例数更新为 1000+
+
 # v1.0.6
 
 - 修复：修正安全、Range 请求、multipart 与校验逻辑，并修正畸形/越界 Range 请求的状态码映射
