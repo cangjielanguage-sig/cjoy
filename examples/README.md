@@ -35,3 +35,4 @@
 - [eventbus](src/eventbus/main.cj): 事件总线
 - [httpx](src/httpx/main.cj): Http服务
 - [boot](src/boot/main.cj): 基于配置的启动
+- [orm](src/orm/main.cj): ORM 使用 sqlite_driver 操作内存库（实体宏、CRUD、JOIN、事务）

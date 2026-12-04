@@ -10,7 +10,7 @@
 
 package cjoy.orm.dialect
 
-import cjoy.orm.sql.BasicDialect
+import cjoy.orm.sql.{BasicDialect, Dialect, LockType}
 
 /**
  * MariaDB 方言。
@@ -60,6 +60,14 @@ public class MariadbDialect <: BasicDialect {
                     case Some(skip) => "LIMIT ${Int64.Max} OFFSET ${skip}"
                     case None => ""
                 }
+        }
+    }
+
+    /** MariaDB 共享锁使用 LOCK IN SHARE MODE，而非 FOR SHARE */
+    public override func lockClause(kind: LockType): ?String {
+        match (kind) {
+            case LockType.Update => "FOR UPDATE"
+            case LockType.Share => "LOCK IN SHARE MODE"
         }
     }
 }

@@ -11,6 +11,16 @@
 package cjoy.orm.sql
 
 /**
+ * 行锁类型：FOR UPDATE 排他锁与 FOR SHARE 共享锁
+ */
+public enum LockType {
+    /** 排他行锁：FOR UPDATE */
+    | Update
+    /** 共享行锁：FOR SHARE 或方言等价语法 */
+    | Share
+}
+
+/**
  * 数据库方言接口。
  *
  * 方言负责屏蔽不同数据库之间的 SQL 语法差异，例如占位符与标识符引用方式。
@@ -65,6 +75,17 @@ public interface Dialect {
     func pagination(limit: ?Int64, offset: ?Int64): String {
         formatPagination(limit, offset)
     }
+
+    /**
+     * 返回方言支持的行锁子句；不支持时返回 None，调用方应据此拒绝行锁请求。
+     *
+     * MySQL 8.0/PostgreSQL 支持 `FOR SHARE`；MariaDB 仅支持 `LOCK IN SHARE MODE`；
+     * SQLite 无行级锁，返回 None。
+     *
+     * @param kind 行锁类型
+     * @return 行锁子句，如 `FOR UPDATE`
+     */
+    func lockClause(kind: LockType): ?String
 }
 
 // 生成标准的 LIMIT / OFFSET 分页子句
@@ -200,5 +221,13 @@ public open class BasicDialect <: Dialect {
     /** 生成标准 `LIMIT n OFFSET m` 分页子句 */
     public open func pagination(limit: ?Int64, offset: ?Int64): String {
         formatPagination(limit, offset)
+    }
+
+    /** 基本方言默认支持 FOR UPDATE 与 FOR SHARE 行锁 */
+    public open func lockClause(kind: LockType): ?String {
+        match (kind) {
+            case LockType.Update => "FOR UPDATE"
+            case LockType.Share => "FOR SHARE"
+        }
     }
 }

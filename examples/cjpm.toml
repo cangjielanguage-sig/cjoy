@@ -1,5 +1,6 @@
 [dependencies]
   cjoy = { path = "../"}
+  sqlite_driver = { version = "0.1.1" }
 
 [package]
   cjc-version = "1.2.0"
@@ -66,6 +67,8 @@
     [package.package-configuration."examples.boot"]
       output-type = "executable"
     [package.package-configuration."examples.customlogger"]
+      output-type = "executable"
+    [package.package-configuration."examples.orm"]
       output-type = "executable"
 
 [target]

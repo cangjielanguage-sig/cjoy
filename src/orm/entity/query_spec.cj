@@ -113,6 +113,7 @@ public class QuerySpec<T> <: FilterSpec<T, QuerySpec<T>> where T <: TableEntity<
             clauses.add(Clause.Where(_conditions.toArray()))
         }
         appendLimitedTail(clauses, limit)
+        appendLockClause(clauses, _session.dialect)
         let result = _session.query(SqlStmt(clauses.toArray()))
         try {
             bindRows(result)

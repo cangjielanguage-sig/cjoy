@@ -77,6 +77,20 @@ public enum Expr {
     | Call(String, Array<Expr>)
 }
 
+/** JOIN 类型，决定关联子句的关键字。 */
+public enum JoinType {
+    /** 内连接：INNER JOIN */
+    | Inner
+    /** 左外连接：LEFT JOIN */
+    | Left
+    /** 右外连接：RIGHT JOIN */
+    | Right
+    /** 全外连接：FULL JOIN */
+    | Full
+    /** 交叉连接：CROSS JOIN */
+    | Cross
+}
+
 /**
  * SQL 子句。
  *
@@ -92,6 +106,8 @@ public enum Clause {
     | FromSelect(SqlStmt)
     /** JOIN 表名与关联条件 */
     | Join(String, Expr)
+    /** 指定类型的 JOIN：表名、关联条件与连接类型 */
+    | TypedJoin(String, Expr, JoinType)
     /** WHERE 条件，多个条件以 AND 连接 */
     | Where(Array<Expr>)
     /** GROUP BY 列列表 */
@@ -104,6 +120,8 @@ public enum Clause {
     | Limit(Int64)
     /** OFFSET 偏移量，由方言在语句末尾统一渲染 */
     | Offset(Int64)
+    /** 行锁子句，由方言决定关键字，在分页之后渲染 */
+    | Lock(String)
     /** INSERT INTO 表名 */
     | Insert(String)
     /** INSERT 列名列表 */
@@ -125,12 +143,13 @@ private class SqlBuilder {
     private var _params: ArrayList<Any> = ArrayList<Any>()
     private var _limit: ?Int64 = None
     private var _offset: ?Int64 = None
+    private var _lock: ?String = None
 
     init(dialect: Dialect) {
         _dialect = dialect
     }
 
-    // 在语句末尾追加方言分页子句
+    // 在语句末尾追加方言分页子句与行锁子句
     func build(): (String, Array<Any>) {
         let page = _dialect.pagination(_limit, _offset)
         if (!page.isEmpty()) {
@@ -138,6 +157,14 @@ private class SqlBuilder {
                 _buffer.append(" ")
             }
             _buffer.append(page)
+        }
+        match (_lock) {
+            case Some(text) =>
+                if (_buffer.size > 0) {
+                    _buffer.append(" ")
+                }
+                _buffer.append(text)
+            case None => ()
         }
         (_buffer.toString(), _params.toArray())
     }
@@ -147,6 +174,7 @@ private class SqlBuilder {
         match (clause) {
             case Clause.Limit(count) => _limit = count
             case Clause.Offset(count) => _offset = count
+            case Clause.Lock(text) => _lock = text
             case _ =>
                 if (_buffer.size > 0) {
                     _buffer.append(" ")
@@ -161,10 +189,12 @@ private class SqlBuilder {
             case Clause.From(_) => appendQueryClause(clause)
             case Clause.FromSelect(_) => appendQueryClause(clause)
             case Clause.Join(_, _) => appendQueryClause(clause)
+            case Clause.TypedJoin(_, _, _) => appendQueryClause(clause)
             case Clause.Where(_) => appendQueryClause(clause)
             case Clause.GroupBy(_) => appendQueryClause(clause)
             case Clause.Having(_) => appendQueryClause(clause)
             case Clause.OrderBy(_) => appendQueryClause(clause)
+            case Clause.Lock(_) => ()
             case _ => appendWriteClause(clause)
         }
     }
@@ -192,6 +222,10 @@ private class SqlBuilder {
                 appendName(table)
                 _buffer.append(" ON ")
                 appendExpr(on)
+            case Clause.TypedJoin(table, on, kind) =>
+                appendJoinKeyword(kind)
+                appendName(table)
+                appendJoinOn(kind, on)
             case Clause.Where(items) =>
                 _buffer.append("WHERE ")
                 appendExprList(items, " AND ")
@@ -205,6 +239,27 @@ private class SqlBuilder {
                 _buffer.append("ORDER BY ")
                 appendExprList(items, ", ")
             case _ => ()
+        }
+    }
+
+    // 追加 JOIN 类型关键字
+    private func appendJoinKeyword(kind: JoinType): Unit {
+        match (kind) {
+            case JoinType.Inner => _buffer.append("INNER JOIN ")
+            case JoinType.Left => _buffer.append("LEFT JOIN ")
+            case JoinType.Right => _buffer.append("RIGHT JOIN ")
+            case JoinType.Full => _buffer.append("FULL JOIN ")
+            case JoinType.Cross => _buffer.append("CROSS JOIN ")
+        }
+    }
+
+    // CROSS JOIN 无 ON 条件，其余类型渲染关联条件
+    private func appendJoinOn(kind: JoinType, on: Expr): Unit {
+        match (kind) {
+            case JoinType.Cross => ()
+            case _ =>
+                _buffer.append(" ON ")
+                appendExpr(on)
         }
     }
 

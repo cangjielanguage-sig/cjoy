@@ -10,7 +10,7 @@
 
 package cjoy.orm.dialect
 
-import cjoy.orm.sql.BasicDialect
+import cjoy.orm.sql.{BasicDialect, Dialect, LockType}
 
 /**
  * SQLite 方言。
@@ -35,5 +35,10 @@ public class SqliteDialect <: BasicDialect {
     /** 使用双引号引用标识符 */
     public override func quoteIdentifier(identifier: String): String {
         quoteName(identifier, "\"")
+    }
+
+    /** SQLite 不支持 SELECT 行锁子句 */
+    public override func lockClause(kind: LockType): ?String {
+        None
     }
 }

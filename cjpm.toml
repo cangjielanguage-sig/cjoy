@@ -1,5 +1,8 @@
 [dependencies]
-  cjlog = { version = "0.1.2" } 
+  cjlog = { version = "0.1.2" }
+
+[test-dependencies]
+  "sqlite_driver" = { version = "0.1.1" }
 
 [package]
   cjc-version = "1.2.0"

@@ -377,6 +377,16 @@ let rows = QueryMapperSpec<UserEntity, UserOrderRow>(session)
     .all()
 ```
 
+`join(...)` 生成普通 `JOIN`；如需指定连接类型，可改用 `innerJoin`、`leftJoin`、`rightJoin`、`fullJoin`、`crossJoin`（分别生成 `INNER JOIN`、`LEFT JOIN`、`RIGHT JOIN`、`FULL JOIN`、`CROSS JOIN`）。`crossJoin` 的连接条件可以传空函数。
+
+```cangjie
+QueryMapperSpec<UserEntity, UserOrderRow>(session)
+    .leftJoin("order") { q =>
+        q.eq(UserEntity.ID, Column("user_id", table: "order"))
+    }
+    .all()
+```
+
 `count()` 会把 JOIN 条件一并带入计数语句。
 
 ---
@@ -399,6 +409,16 @@ manualTx.close()    // 未结束时回滚
 ```
 
 `withTx` 正常返回时提交，业务函数或提交失败时回滚；清理路径的回滚不会覆盖业务异常。事务对象不可重复开启，应在单个会话内使用。
+
+在事务中可用 `forUpdate()` / `forShare()` 为查询加行锁，子句追加在 `LIMIT/OFFSET` 之后：
+
+```cangjie
+let locked = QuerySpec<UserEntity>(session).forUpdate()
+    .eq(UserEntity.ID, Int64(1)).one()
+let shared = QuerySpec<UserEntity>(session).forShare().limit(10).all()
+```
+
+行锁由方言决定：通用方言/MySQL/PostgreSQL 生成 `FOR UPDATE` / `FOR SHARE`，MariaDB 的共享锁生成 `LOCK IN SHARE MODE`；SQLite 等不支持行锁的方言会在生成 SQL 时抛出 `SqlException`。
 
 ---
 

@@ -12,7 +12,7 @@ package cjoy.orm.entity
 
 import std.collection.ArrayList
 import std.database.sql.QueryResult
-import cjoy.orm.sql.{Clause, Expr, Session, SqlStmt}
+import cjoy.orm.sql.{Clause, Expr, JoinType, Session, SqlStmt}
 
 /**
  * 自定义投影查询构造器。
@@ -74,6 +74,66 @@ public class QueryMapperSpec<T, R> <: FilterSpec<T, QueryMapperSpec<T, R>>
      * @return 当前构造器
      */
     public func join(table: String, body: (QueryMapperSpec<T, R>) -> QueryMapperSpec<T, R>): QueryMapperSpec<T, R> {
+        joinWith(table, body)
+    }
+
+    /**
+     * 添加内连接（INNER JOIN）
+     *
+     * @param table 表名，可带模式名
+     * @param body 构造关联条件的函数
+     * @return 当前构造器
+     */
+    public func innerJoin(table: String, body: (QueryMapperSpec<T, R>) -> QueryMapperSpec<T, R>): QueryMapperSpec<T, R> {
+        joinWith(JoinType.Inner, table, body)
+    }
+
+    /**
+     * 添加左外连接（LEFT JOIN）
+     *
+     * @param table 表名，可带模式名
+     * @param body 构造关联条件的函数
+     * @return 当前构造器
+     */
+    public func leftJoin(table: String, body: (QueryMapperSpec<T, R>) -> QueryMapperSpec<T, R>): QueryMapperSpec<T, R> {
+        joinWith(JoinType.Left, table, body)
+    }
+
+    /**
+     * 添加右外连接（RIGHT JOIN）
+     *
+     * @param table 表名，可带模式名
+     * @param body 构造关联条件的函数
+     * @return 当前构造器
+     */
+    public func rightJoin(table: String, body: (QueryMapperSpec<T, R>) -> QueryMapperSpec<T, R>): QueryMapperSpec<T, R> {
+        joinWith(JoinType.Right, table, body)
+    }
+
+    /**
+     * 添加全外连接（FULL JOIN）
+     *
+     * @param table 表名，可带模式名
+     * @param body 构造关联条件的函数
+     * @return 当前构造器
+     */
+    public func fullJoin(table: String, body: (QueryMapperSpec<T, R>) -> QueryMapperSpec<T, R>): QueryMapperSpec<T, R> {
+        joinWith(JoinType.Full, table, body)
+    }
+
+    /**
+     * 添加交叉连接（CROSS JOIN）
+     *
+     * @param table 表名，可带模式名
+     * @param body 构造关联条件的函数（CROSS JOIN 不使用 ON 条件，传入空函数即可）
+     * @return 当前构造器
+     */
+    public func crossJoin(table: String, body: (QueryMapperSpec<T, R>) -> QueryMapperSpec<T, R>): QueryMapperSpec<T, R> {
+        joinWith(JoinType.Cross, table, body)
+    }
+
+    // 收集 lambda 中的关联条件并生成 JOIN 表达式
+    private func joinOn(body: (QueryMapperSpec<T, R>) -> QueryMapperSpec<T, R>): Expr {
         let start = _conditions.size
         body(self())
         let on = ArrayList<Expr>()
@@ -81,8 +141,20 @@ public class QueryMapperSpec<T, R> <: FilterSpec<T, QueryMapperSpec<T, R>>
             on.add(_conditions[i])
         }
         _conditions.remove(start.._conditions.size)
-        let onExpr = if (on.size == 1) { on[0] } else { Expr.And(on.toArray()) }
-        _joins.add(Clause.Join(table, onExpr))
+        if (on.size == 1) { on[0] } else { Expr.And(on.toArray()) }
+    }
+
+    // 添加普通 JOIN（保持原有 SQL 渲染不变）
+    private func joinWith(table: String,
+        body: (QueryMapperSpec<T, R>) -> QueryMapperSpec<T, R>): QueryMapperSpec<T, R> {
+        _joins.add(Clause.Join(table, joinOn(body)))
+        this
+    }
+
+    // 按类型添加 JOIN 子句
+    private func joinWith(kind: JoinType, table: String,
+        body: (QueryMapperSpec<T, R>) -> QueryMapperSpec<T, R>): QueryMapperSpec<T, R> {
+        _joins.add(Clause.TypedJoin(table, joinOn(body), kind))
         this
     }
 
@@ -142,6 +214,7 @@ public class QueryMapperSpec<T, R> <: FilterSpec<T, QueryMapperSpec<T, R>>
             clauses.add(Clause.Where(_conditions.toArray()))
         }
         appendLimitedTail(clauses, limit)
+        appendLockClause(clauses, _session.dialect)
         let result = _session.query(SqlStmt(clauses.toArray()))
         try {
             mapRows(result)

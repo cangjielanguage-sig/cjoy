@@ -11,7 +11,8 @@
 package cjoy.orm.entity
 
 import std.collection.ArrayList
-import cjoy.orm.sql.{Clause, Expr, OrderDirection, Session, SqlStmt}
+import std.database.sql.SqlException
+import cjoy.orm.sql.{Clause, Dialect, Expr, LockType, OrderDirection, Session, SqlStmt}
 
 /**
  * 带过滤条件的 Spec 公共基类。
@@ -32,6 +33,8 @@ public abstract class FilterSpec<T, S> <: EntitySpec<T>
     internal var _limit: ?Int64 = None
     /** OFFSET 行数 */
     internal var _offset: ?Int64 = None
+    /** 行锁类型 */
+    internal var _lock: ?LockType = None
 
     protected init(session: Session) {
         super(session)
@@ -462,6 +465,43 @@ public abstract class FilterSpec<T, S> <: EntitySpec<T>
             _offset = count
         }
         self()
+    }
+
+    /**
+     * 设置排他行锁（FOR UPDATE），在事务中使用才有效。
+     *
+     * 方言不支持行锁时，在生成 SQL 时抛出 SqlException；
+     * 行锁子句统一追加在 LIMIT/OFFSET 之后。
+     *
+     * @return 当前 Spec
+     */
+    public func forUpdate(): S {
+        _lock = LockType.Update
+        self()
+    }
+
+    /**
+     * 设置共享行锁（FOR SHARE / LOCK IN SHARE MODE），在事务中使用才有效。
+     *
+     * 方言不支持行锁时，在生成 SQL 时抛出 SqlException。
+     *
+     * @return 当前 Spec
+     */
+    public func forShare(): S {
+        _lock = LockType.Share
+        self()
+    }
+
+    // 把行锁子句按方言语法追加到语句末尾
+    internal func appendLockClause(clauses: ArrayList<Clause>, dialect: Dialect): Unit {
+        match (_lock) {
+            case Some(kind) =>
+                match (dialect.lockClause(kind)) {
+                    case Some(text) => clauses.add(Clause.Lock(text))
+                    case None => throw SqlException("Dialect '${dialect.name}' does not support row locks")
+                }
+            case None => ()
+        }
     }
 
     // 把分组、排序与分页子句按 SQL 顺序追加到语句

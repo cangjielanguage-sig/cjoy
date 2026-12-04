@@ -93,6 +93,39 @@ public class SqlBuilderTestCaseSuit {
     }
 
     /**
+     * 测试各类型 JOIN 子句渲染
+     */
+    @TestCase
+    public func testBuildTypedJoins(): Unit {
+        let dialect = BasicDialect(TEST_DIALECT)
+        let on = Expr.Eq(Expr.Column("u.id"), Expr.Column("o.user_id"))
+        let cases = [
+            (JoinType.Inner, "INNER JOIN"),
+            (JoinType.Left, "LEFT JOIN"),
+            (JoinType.Right, "RIGHT JOIN"),
+            (JoinType.Full, "FULL JOIN"),
+            (JoinType.Cross, "CROSS JOIN")
+        ]
+        for (item in cases) {
+            let (kind, keyword) = item
+            let stmt = SqlStmt([
+                Clause.Select([Expr.Star]),
+                Clause.From("u"),
+                Clause.TypedJoin("o", on, kind)
+            ])
+            let tail = match (kind) {
+                case JoinType.Cross => ""
+                case _ => " ON \"u\".\"id\" = \"o\".\"user_id\""
+            }
+            @Assert(stmt.sql(dialect), "SELECT * FROM \"u\" ${keyword} \"o\"${tail}")
+        }
+        // 普通 join 保持兼容：仍渲染为 JOIN
+        let plain = SqlStmt([Clause.Select([Expr.Star]), Clause.From("u"), Clause.Join("o", on)])
+        @Assert(plain.sql(dialect),
+            "SELECT * FROM \"u\" JOIN \"o\" ON \"u\".\"id\" = \"o\".\"user_id\"")
+    }
+
+    /**
      * 测试构建 UPDATE 与 INSERT 语句
      */
     @TestCase
@@ -216,6 +249,30 @@ public class SqlBuilderTestCaseSuit {
         @Assert(dialect.quoteIdentifier("na\"me"), "\"na\"\"me\"")
         @Assert(dialect.pagination(Some(10), Some(5)), "LIMIT 10 OFFSET 5")
         @Assert(dialect.rewrite("select * from t where id = ?"), "select * from t where id = ?")
+    }
+
+    /**
+     * 测试行锁子句渲染与各方言支持情况
+     */
+    @TestCase
+    public func testRowLockClauses(): Unit {
+        // 通用方言支持 FOR UPDATE / FOR SHARE，行锁在分页之后渲染
+        let stmt = SqlStmt([
+            Clause.Select([Expr.Star]),
+            Clause.From("user"),
+            Clause.Limit(10),
+            Clause.Lock("FOR UPDATE")
+        ])
+        @Assert(stmt.sql(BasicDialect(TEST_DIALECT)), "SELECT * FROM \"user\" LIMIT 10 FOR UPDATE")
+        @Assert(BasicDialect(TEST_DIALECT).lockClause(LockType.Share).getOrThrow(), "FOR SHARE")
+        // MySQL/PostgreSQL 使用 FOR SHARE
+        @Assert(MysqlDialect().lockClause(LockType.Share).getOrThrow(), "FOR SHARE")
+        @Assert(PostgresDialect().lockClause(LockType.Share).getOrThrow(), "FOR SHARE")
+        // MariaDB 使用 LOCK IN SHARE MODE
+        @Assert(MariadbDialect().lockClause(LockType.Share).getOrThrow(), "LOCK IN SHARE MODE")
+        // SQLite 无行级锁
+        @Assert(SqliteDialect().lockClause(LockType.Update).isNone())
+        @Assert(SqliteDialect().lockClause(LockType.Share).isNone())
     }
 
     /**

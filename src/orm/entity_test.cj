@@ -11,10 +11,21 @@
 package cjoy.orm
 
 import std.unittest.testmacro.*
-import std.database.sql.QueryResult
+import std.database.sql.{QueryResult, SqlException}
 import cjoy.orm.macros.*
-import cjoy.orm.sql.{ColumnNameType, Database, Options}
+import cjoy.orm.sql.{BasicDialect, ColumnNameType, Database, LockType, Options}
 import cjoy.orm.entity.*
+
+// 不支持行锁的测试方言：复用 FakeDriver，仅覆盖 lockClause 返回 None 的场景
+class NoLockDialect <: BasicDialect {
+    public init() {
+        super("no-lock-test", driver: TEST_DRIVER)
+    }
+
+    public override func lockClause(kind: LockType): ?String {
+        None
+    }
+}
 
 // 测试用实体
 class UserEntity <: TableEntity<UserEntity> {
@@ -329,6 +340,45 @@ public class EntityTestCaseSuit {
             "AND (\"id\" = ?)")
         session.close()
         db.close()
+    }
+
+    /**
+     * 测试行锁方法在 SQL 末尾追加 FOR UPDATE / FOR SHARE
+     */
+    @TestCase
+    public func testQueryRowLocks(): Unit {
+        FakeDriver.reset()
+        let db = Database.open("${TEST_DIALECT}://localhost/testdb")
+        let session = db.openSession()
+        let rows = QuerySpec<UserEntity>(session).forUpdate().eq(Column("id"), Int64(1)).all()
+        @Assert(rows.size, 1)
+        @Assert(FakeDriver.lastSql, "SELECT \"id\", \"user_name\", \"age\" FROM \"user\" WHERE \"id\" = ? FOR UPDATE")
+        QuerySpec<UserEntity>(session).forShare().limit(5).all()
+        @Assert(FakeDriver.lastSql, "SELECT \"id\", \"user_name\", \"age\" FROM \"user\" LIMIT 5 FOR SHARE")
+        let mapper = QueryMapperSpec<UserEntity, UserOrderRow>(session).forUpdate().eq(Column("id"), Int64(1)).all()
+        @Assert(mapper.size, 1)
+        @Assert(FakeDriver.lastSql, "SELECT \"id\", \"user_name\", \"age\" FROM \"user\" WHERE \"id\" = ? FOR UPDATE")
+        session.close()
+        db.close()
+    }
+
+    /**
+     * 测试不支持行锁的方言在调用 forUpdate 时抛出 SqlException
+     */
+    @TestCase
+    public func testUnsupportedRowLock(): Unit {
+        Database.registerDialect(NoLockDialect())
+        let db = Database.open("no-lock-test://:memory:")
+        let session = db.openSession()
+        try {
+            QuerySpec<UserEntity>(session).forUpdate().all()
+            @Assert(false, true)
+        } catch (e: SqlException) {
+            @Assert(e.message.contains("does not support row locks"))
+        }
+        session.close()
+        db.close()
+        Database.deregisterDialect("no-lock-test")
     }
 
     /**

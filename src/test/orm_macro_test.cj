@@ -217,22 +217,22 @@ public class OrmMacroTestCaseSuit {
     @TestCase
     public func testValueAndBind(): Unit {
         let entity = MacroUser.newInstance()
-        entity.bind(Column("id"), resultOf("id", Int64(7)))
-        entity.bind(Column("nickname"), resultOf("nickname", "Tom"))
+        entity.bind(MacroUser.ID, resultOf("id", Int64(7)))
+        entity.bind(MacroUser.NAME, resultOf("nickname", "Tom"))
         @Assert(entity.id, 7)
         @Assert(entity.name, "Tom")
-        @Assert((entity.value(Column("nickname")) as String).getOrThrow(), "Tom")
+        @Assert((entity.value(MacroUser.NAME) as String).getOrThrow(), "Tom")
         match (entity.value(Column("unknown"))) {
             case _: Unit => ()
             case _ => @Assert(false, true)
         }
         var person = MacroPerson.newInstance()
-        person.bind(Column("person_id"), resultOf("person_id", Int64(9)))
+        person.bind(MacroPerson.ID, resultOf("person_id", Int64(9)))
         @Assert(person.id, 9)
         // snake_case 列名也能完成绑定与读取
-        person.bind(Column("full_name"), resultOf("full_name", "Alice"))
+        person.bind(MacroPerson.FULL_NAME, resultOf("full_name", "Alice"))
         @Assert(person.fullName, "Alice")
-        @Assert((person.value(Column("full_name")) as String).getOrThrow(), "Alice")
+        @Assert((person.value(MacroPerson.FULL_NAME) as String).getOrThrow(), "Alice")
     }
 
     @TestCase
@@ -253,30 +253,30 @@ public class OrmMacroTestCaseSuit {
         @Assert(columns[0].nullable, false)
         @Assert(columns[1].nullable, true)
         let entity = NullableUser.newInstance()
-        entity.bind(Column("nickname"), resultOf("nickname", "", isNull: true))
+        entity.bind(NullableUser.NICKNAME, resultOf("nickname", "", isNull: true))
         @Assert(entity.nickname, "default")
-        entity.bind(Column("nickname"), resultOf("nickname", "Tom"))
+        entity.bind(NullableUser.NICKNAME, resultOf("nickname", "Tom"))
         @Assert(entity.nickname, "Tom")
     }
 
     @TestCase
     public func testBindWithTypedField(): Unit {
         let entity = CounterUser.newInstance()
-        entity.bind(Column("count"), resultOf("count", Int32(5)))
+        entity.bind(CounterUser.COUNT, resultOf("count", Int32(5)))
         @Assert(entity.count, Int32(5))
-        entity.bind(Column("count"), resultOf("count", Int32(0), isNull: true))
+        entity.bind(CounterUser.COUNT, resultOf("count", Int32(0), isNull: true))
         @Assert(entity.count, Int32(5))
     }
 
     @TestCase
     public func testBindWithOptionalTypedField(): Unit {
         let entity = OptionalUser.newInstance()
-        entity.bind(Column("nickname"), resultOf("nickname", "Tom"))
+        entity.bind(OptionalUser.NICKNAME, resultOf("nickname", "Tom"))
         @Assert(entity.nickname, Some("Tom"))
-        entity.bind(Column("score"), resultOf("score", Int64(9)))
+        entity.bind(OptionalUser.SCORE, resultOf("score", Int64(9)))
         @Assert(entity.score, Some(Int64(9)))
         // 列为 NULL 时不覆盖已有值
-        entity.bind(Column("score"), resultOf("score", Int64(0), isNull: true))
+        entity.bind(OptionalUser.SCORE, resultOf("score", Int64(0), isNull: true))
         @Assert(entity.score, Some(Int64(9)))
     }
 }
