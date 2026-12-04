@@ -68,11 +68,15 @@ class OrmFieldGen {
         nameArms(info.name(), quote($(varId)))
     }
 
-    /** 生成 bind 方法中的匹配分支；列为 NULL 时跳过赋值以保留字段默认值。 */
+    /** 生成 bind 方法中的匹配分支，按字段类型读取结果；列为 NULL 时跳过赋值以保留默认值。 */
     func bindArm(): Tokens {
         let body = quote(
-            match (columnValueOrNull(result, col)) {
-                case Some(v) => $(varId) = (v as $(varType)).getOrThrow()
+            match (columnIndex(result, col)) {
+                case Some(index) =>
+                    match (result.getOrNull<$(varType)>(index)) {
+                        case Some(v) => $(varId) = v
+                        case None => ()
+                    }
                 case None => ()
             }
         )

@@ -91,6 +91,7 @@ db.close()
 要点：
 
 - `Database.open` 支持 `url`、`url + params`、`url + options`、`url + params + options` 四种重载。
+- 打开时会先探测连接可用性：获取连接失败会记录 ERROR 日志、关闭连接池并抛出异常，只有连接成功才返回 `Database`。
 - `Options` 中的用户名/密码会覆盖 `params` 中的同名配置；只配置其中一项时，会丢弃另一项的旧值，避免新旧凭据混用。
 - 会话不是线程安全的；查询结果应在会话关闭前使用完毕。
 - 结果集用完后应调用 `close()`，它会同时释放关联的预编译语句。
@@ -107,7 +108,8 @@ let options = Options(
     idleTimeout: Duration.minute * 10,
     maxLifeTime: Duration.minute * 30,
     keepaliveTime: Duration.minute,
-    columnNameType: ColumnNameType.SnakeCase
+    columnNameType: ColumnNameType.SnakeCase,
+    stripUrlScheme: false
 )
 let db = Database.open("mysql://localhost:3306/app", options)
 ```
@@ -122,6 +124,7 @@ let db = Database.open("mysql://localhost:3306/app", options)
 | maxLifeTime | Duration | 30 分钟 | 连接最大存活时间 |
 | keepaliveTime | Duration | 1 分钟 | 空闲连接健康检查周期 |
 | columnNameType | `ColumnNameType` | `SnakeCase` | SQL 列名风格 |
+| stripUrlScheme | Bool | false | 为 true 时先去掉 URL 的 `<协议>://` 前缀再传给驱动 `open`，适用于只接收连接串的驱动（如 `xxx://:memory:` → `:memory:`） |
 
 `ColumnNameType` 可选 `Original`（实体字段名）、`SnakeCase`（`userName` → `user_name`）、`UpperSnakeCase`（`USER_NAME`）。
 
@@ -266,14 +269,20 @@ class UserEntity <: TableEntity<UserEntity> {
     }
 
     public mut func bind(col: Column, result: QueryResult): Unit {
-        match (col.name) {
-            case "id" => id = (columnValue(result, col) as Int64).getOrThrow()
-            case "name" => name = (columnValue(result, col) as String).getOrThrow()
-            case _ => ()
+        match (columnIndex(result, col)) {
+            case Some(index) =>
+                match (col.name) {
+                    case "id" => if (let Some(v) <- result.getOrNull<Int64>(index)) { id = v }
+                    case "name" => if (let Some(v) <- result.getOrNull<String>(index)) { name = v }
+                    case _ => ()
+                }
+            case None => ()
         }
     }
 }
 ```
+
+`columnIndex` 按列名（含 snake_case 与 UPPER_SNAKE_CASE）找到下标后，用 `getOrNull<字段类型>` 直接读取，避免先取 `Any` 再强转带来的类型不匹配；NULL 时跳过赋值以保留默认值。`@Table` / `@Mapper` 宏生成的 `bind` 即采用这一方式。
 
 `TableEntity` 还提供 `hasId(column)`：默认把 `NULL`、`0`、空串、`false` 视为“未赋值”，从而触发主键生成器。若 `0` 是合法主键，可覆写本方法返回 `true`。
 

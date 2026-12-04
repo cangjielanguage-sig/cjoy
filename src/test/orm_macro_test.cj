@@ -169,6 +169,12 @@ public class NullableUser {
     var nickname: String = "default"
 }
 
+// 非默认数值类型字段，验证绑定时按字段类型读取结果
+@Table[name = "counter_user"]
+public class CounterUser {
+    var count: Int32 = 0
+}
+
 @Test
 public class OrmMacroTestCaseSuit {
     @TestCase
@@ -240,5 +246,14 @@ public class OrmMacroTestCaseSuit {
         @Assert(entity.nickname, "default")
         entity.bind(Column("nickname"), resultOf("nickname", "Tom"))
         @Assert(entity.nickname, "Tom")
+    }
+
+    @TestCase
+    public func testBindWithTypedField(): Unit {
+        let entity = CounterUser.newInstance()
+        entity.bind(Column("count"), resultOf("count", Int32(5)))
+        @Assert(entity.count, Int32(5))
+        entity.bind(Column("count"), resultOf("count", Int32(0), isNull: true))
+        @Assert(entity.count, Int32(5))
     }
 }

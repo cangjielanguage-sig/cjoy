@@ -446,3 +446,33 @@ extend DateTime <: JoyBindable<DateTime> {
         }
     }
 }
+
+/**
+ * 扩展 HashMap<String, String> 类型：将绑定源中的子映射绑定到字符串映射
+ */
+extend HashMap<String, String> <: JoyBindable<HashMap<String, String>> {
+    /**
+     * 将命名配置项下的键值对绑定为字符串映射
+     *
+     * @param source 绑定源
+     * @param name 字段名
+     * @param _ 默认值（未使用）
+     * @param _ 时间格式（未使用）
+     * @return 字符串映射，键不存在时返回 None
+     */
+    public static func bind(source: JoyBindSource, name: String, _: ?String, _: ?String): ?HashMap<String, String> {
+        match (source.getOne<HashMap<String, Any>>(name)) {
+            case Some(data) =>
+                let result = HashMap<String, String>()
+                for ((key, value) in data) {
+                    match (value) {
+                        case s: String => result.add(key, s)
+                        case v: ToString => result.add(key, v.toString())
+                        case _ => ()
+                    }
+                }
+                Some(result)
+            case None => None
+        }
+    }
+}

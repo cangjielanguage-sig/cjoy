@@ -10,6 +10,7 @@
 
 package cjoy.boot
 
+import std.collection.HashMap
 import std.deriving.Derive
 import cjoy.bind.*
 import cjoy.bind.macros.*
@@ -55,6 +56,9 @@ public class JoyDatasourceProperties {
     /** 驱动名称，空字符串时由 URL 协议推断 */
     public var driver: String = ""
 
+    /** 传递给驱动的额外连接参数，如 sslmode */
+    public var params: HashMap<String, String> = HashMap()
+
     /** 连接用户名，空字符串表示不设置 */
     public var user: String = ""
 
@@ -81,6 +85,9 @@ public class JoyDatasourceProperties {
 
     /** SQL 列名风格：original、snakeCase 或 upperSnakeCase */
     public var columnNameType: String = "snakeCase"
+
+    /** 传给驱动的 open 时是否去掉 URL 的 <协议>:// 前缀 */
+    public var stripUrlScheme: Bool = false
 }
 
 /**

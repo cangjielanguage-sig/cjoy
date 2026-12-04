@@ -85,6 +85,43 @@ public class DatabaseTestCaseSuit {
     }
 
     /**
+     * 测试连接探测失败时 open 抛出异常并关闭连接池
+     */
+    @TestCase
+    public func testOpenConnectFailure(): Unit {
+        FakeDriver.reset()
+        FakeDriver.connectFails = true
+        try {
+            try {
+                Database.open("${TEST_DIALECT}://localhost/testdb")
+                @Assert(false)
+            } catch (e: SqlException) {
+                @Assert(e.message.contains("simulated connection failure"))
+            }
+            @Assert(FakeDriver.datasourceClosed)
+        } finally {
+            FakeDriver.connectFails = false
+        }
+    }
+
+    /**
+     * 测试按配置去掉 URL 协议前缀后再传给驱动 open
+     */
+    @TestCase
+    public func testStripUrlScheme(): Unit {
+        FakeDriver.reset()
+        let db = Database.open("${TEST_DIALECT}://:memory:", Options(stripUrlScheme: true))
+        @Assert(FakeDriver.lastConnectionString, ":memory:")
+        @Assert(db.url, "${TEST_DIALECT}://:memory:")
+        db.close()
+
+        FakeDriver.reset()
+        let full = Database.open("${TEST_DIALECT}://localhost/testdb")
+        @Assert(FakeDriver.lastConnectionString, "${TEST_DIALECT}://localhost/testdb")
+        full.close()
+    }
+
+    /**
      * 测试会话查询、更新与参数绑定
      */
     @TestCase

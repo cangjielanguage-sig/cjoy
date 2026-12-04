@@ -13,7 +13,7 @@ macro package cjoy.orm.macros
 import std.ast.Tokens
 
 // 公开转出运行时类型，这样只引用本宏包就可以编译生成的代码
-public import cjoy.orm.entity.{TableEntity, ResultMapper, Column, columnValueOrNull}
+public import cjoy.orm.entity.{TableEntity, ResultMapper, Column, columnIndex, columnValueOrNull}
 
 /**
  * Table 宏作用于类或结构体，为其生成 TableEntity 接口实现。

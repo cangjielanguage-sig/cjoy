@@ -72,6 +72,7 @@ let container = MapContainer(data)
 | `DateTime` | 日期时间 |
 | `Array<T>` | 数组 |
 | `ArrayList<T>` | 数组列表 |
+| `HashMap<String, String>` | 字符串映射，绑定配置中的子映射（如 `params.key=value`） |
 | `Option<T>` | 可选值（嵌套绑定需要元素也实现 `JoyBindable`） |
 
 ---
@@ -401,7 +402,7 @@ func login(ctx: JoyContext): Unit {
 
 3. **DateTime 格式**：使用 `timeformat` 参数指定日期时间格式
 
-4. **嵌套绑定**：`Array<T>` 和 `ArrayList<T>` 会尝试对每个元素进行绑定
+4. **嵌套绑定**：`Array<T>` 和 `ArrayList<T>` 会尝试对每个元素进行绑定；`HashMap<String, String>` 会绑定配置项下的子映射
 
 5. **可选值**：`Option<T>` 支持可选值的绑定
 

@@ -10,6 +10,7 @@
 
 package cjoy.boot
 
+import std.database.sql.SqlOption
 import std.unittest.testmacro.*
 import stdx.log.LogLevel
 import stdx.net.tls.common.TlsVersion
@@ -95,6 +96,9 @@ public class JoyBootTestCaseSuit {
             "-Djoy.datasources[0].maxPoolSize=20",
             "-Djoy.datasources[0].connectionTimeout=1500",
             "-Djoy.datasources[0].columnNameType=upperSnakeCase",
+            "-Djoy.datasources[0].stripUrlScheme=true",
+            "-Djoy.datasources[0].params.sslmode=require",
+            "-Djoy.datasources[0].params.charset=utf8",
             "-Djoy.datasources[1].name=report",
             "-Djoy.datasources[1].url=postgres://localhost/report"
         ]))
@@ -107,8 +111,37 @@ public class JoyBootTestCaseSuit {
         @Assert(primary.maxPoolSize, 20)
         @Assert(primary.connectionTimeout, 1500)
         @Assert(primary.columnNameType, "upperSnakeCase")
+        @Assert(primary.stripUrlScheme, true)
         @Assert(primary.idleTimeout, 600000)
+        @Assert(primary.params["sslmode"], "require")
+        @Assert(primary.params["charset"], "utf8")
+        @Assert(props.datasources[1].params.isEmpty(), true)
         @Assert(props.datasources[1].name, "report")
+    }
+
+    /**
+     * 测试数据源连接参数构造 - 验证额外参数与 driver 均传递给 open
+     */
+    @TestCase
+    public func testDatasourceParams(): Unit {
+        let cfg = JoyDatasourceProperties()
+        cfg.params.add("sslmode", "require")
+        cfg.params.add("charset", "utf8")
+        let params = createDatasourceParams(cfg)
+        @Assert(params.size, 2)
+        let (firstKey, firstValue) = params[0]
+        let (secondKey, secondValue) = params[1]
+        @Assert(firstKey, "sslmode")
+        @Assert(firstValue, "require")
+        @Assert(secondKey, "charset")
+        @Assert(secondValue, "utf8")
+
+        cfg.driver = "orm-api-test"
+        let withDriver = createDatasourceParams(cfg)
+        @Assert(withDriver.size, 3)
+        let (driverKey, driverValue) = withDriver[0]
+        @Assert(driverKey, SqlOption.Driver)
+        @Assert(driverValue, "orm-api-test")
     }
 
     /**
@@ -129,6 +162,7 @@ public class JoyBootTestCaseSuit {
         cfg.maxLifeTime = 3000
         cfg.keepaliveTime = 4000
         cfg.columnNameType = "original"
+        cfg.stripUrlScheme = true
         let options = createDatasourceOptions(cfg)
         @Assert(options.user, "u")
         @Assert(options.password, "p")
@@ -142,6 +176,7 @@ public class JoyBootTestCaseSuit {
             case ColumnNameType.Original => ()
             case _ => @Assert(false, true)
         }
+        @Assert(options.stripUrlScheme, true)
     }
 
     /**

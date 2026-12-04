@@ -12,7 +12,7 @@ package cjoy.orm
 
 import std.collection.{ArrayList, HashMap, Map}
 import std.database.sql.{ColumnInfo, Connection, ConnectionState, Datasource, Driver, DriverManager,
-    QueryResult, SqlDbType, Statement, Transaction as SqlTransaction,
+    QueryResult, SqlDbType, SqlException, Statement, Transaction as SqlTransaction,
     TransactionAccessMode, TransactionDeferrableMode, TransactionIsoLevel, UpdateResult}
 import cjoy.orm.sql.{BasicDialect, Database}
 
@@ -265,6 +265,9 @@ class FakeDatasource <: Datasource {
     }
 
     public func connect(): Connection {
+        if (FakeDriver.connectFails) {
+            throw SqlException("simulated connection failure")
+        }
         FakeConnection()
     }
 
@@ -272,7 +275,9 @@ class FakeDatasource <: Datasource {
         false
     }
 
-    public func close(): Unit {}
+    public func close(): Unit {
+        FakeDriver.datasourceClosed = true
+    }
 }
 
 // 测试用驱动，通过静态字段观测 ORM 层行为
@@ -285,9 +290,13 @@ class FakeDriver <: Driver {
     static var committed: Bool = false
     static var rolledBack: Bool = false
     static var connectionClosed: Bool = false
+    static var connectFails: Bool = false
+    static var datasourceClosed: Bool = false
+    static var lastConnectionString: String = ""
 
     static func reset(): Unit {
         lastSql = ""
+        lastConnectionString = ""
         bound = ArrayList<(Int64, Any)>()
         nullIndexes = ArrayList<Int64>()
         options = ArrayList<(String, String)>()
@@ -295,6 +304,8 @@ class FakeDriver <: Driver {
         committed = false
         rolledBack = false
         connectionClosed = false
+        connectFails = false
+        datasourceClosed = false
     }
 
     public prop name: String {
@@ -316,6 +327,7 @@ class FakeDriver <: Driver {
     }
 
     public func open(connectionString: String, opts: Array<(String, String)>): Datasource {
+        lastConnectionString = connectionString
         for (opt in opts) {
             options.add(opt)
         }

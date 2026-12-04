@@ -61,6 +61,17 @@ private func resolveDriverName(url: String, params: Array<(String, String)>): St
     throw SqlException("Cannot resolve database driver: provide 'driver' in params or use a URL with a scheme")
 }
 
+// 为只接受连接串的驱动去掉 URL 的 <协议>:// 前缀
+private func connectionString(url: String, options: Options): String {
+    if (!options.stripUrlScheme) {
+        return url
+    }
+    match (url.indexOf("://")) {
+        case Some(index) => url[(index + 3)..]
+        case None => url
+    }
+}
+
 /**
  * 数据库对象，持有方言与连接池。
  *
@@ -159,11 +170,14 @@ public class Database <: Resource {
      * 驱动名优先取参数中的 driver，其次取 URL 的协议部分；
      * 对应的方言必须事先通过 [registerDialect] 注册。
      * [options] 中的用户名与密码会覆盖 [params] 中的同名配置。
+     * [options] 的 stripUrlScheme 为真时，传给驱动的 open 会去掉 `<协议>://` 前缀。
+     * 创建连接池后会尝试获取一条连接，连接失败时抛出异常并关闭连接池。
      *
      * @param url 数据库连接 URL
      * @param params 传递给驱动的连接参数
      * @param options 连接与连接池配置
-     * @return 数据库实例
+     * @return 连接可用的数据库实例
+     * @throws SqlException 连接获取失败时抛出
      */
     public static func open(url: String, params: Array<(String, String)>, options: Options): Database {
         let actualParams = mergeParams(params, options)
@@ -175,8 +189,17 @@ public class Database <: Resource {
             => SqlException("Database driver '${dialect.driver}' is not found")
         })
         @JoyLogInfo("[ORM] open database, dialect=${dialect.name}, driver=${dialect.driver}")
-        let pool = PooledDatasource(driver.open(url, actualParams))
-        options.apply(pool)
+        let pool = PooledDatasource(driver.open(connectionString(url, options), actualParams))
+        try {
+            options.apply(pool)
+            // 探测连接可用性：connect 抛异常说明连接失败，open 不会返回不可用数据库
+            let probe = pool.connect()
+            probe.close()
+        } catch (e: Exception) {
+            @JoyLogError("[ORM] open database failed, dialect=${dialect.name}, url=${url}, error=${e.message}")
+            pool.close()
+            throw e
+        }
         return Database(url, dialect, pool, options)
     }
 

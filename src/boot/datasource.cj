@@ -26,6 +26,18 @@ func parseColumnNameType(value: String): ColumnNameType {
     }
 }
 
+// 组合 driver 与配置中的额外连接参数，driver 字段优先
+func createDatasourceParams(cfg: JoyDatasourceProperties): Array<(String, String)> {
+    let result = ArrayList<(String, String)>()
+    if (!cfg.driver.isEmpty()) {
+        result.add((SqlOption.Driver, cfg.driver))
+    }
+    for ((key, value) in cfg.params) {
+        result.add((key, value))
+    }
+    result.toArray()
+}
+
 // 由数据源配置构造连接配置，超时时间按毫秒换算
 func createDatasourceOptions(cfg: JoyDatasourceProperties): Options {
     Options(
@@ -35,7 +47,8 @@ func createDatasourceOptions(cfg: JoyDatasourceProperties): Options {
         idleTimeout: Duration.millisecond * cfg.idleTimeout,
         maxLifeTime: Duration.millisecond * cfg.maxLifeTime,
         keepaliveTime: Duration.millisecond * cfg.keepaliveTime,
-        columnNameType: parseColumnNameType(cfg.columnNameType)
+        columnNameType: parseColumnNameType(cfg.columnNameType),
+        stripUrlScheme: cfg.stripUrlScheme
     )
 }
 
@@ -47,12 +60,7 @@ func openDatasources(configs: Array<JoyDatasourceProperties>): Array<Database> {
             @JoyLogWarn("datasource needs both name and url, skip")
             continue
         }
-        let params: Array<(String, String)> = if (cfg.driver.isEmpty()) {
-            []
-        } else {
-            [(SqlOption.Driver, cfg.driver)]
-        }
-        let db = Database.open(cfg.url, params, createDatasourceOptions(cfg))
+        let db = Database.open(cfg.url, createDatasourceParams(cfg), createDatasourceOptions(cfg))
         @JoyLogInfo("register datasource ${cfg.name}, url=${cfg.url}")
         ServiceContainer.GLOBAL.addService(cfg.name, db)
         databases.add(db)

@@ -208,6 +208,8 @@ joy.datasources[0].password=secret
 joy.datasources[0].maxPoolSize=10
 joy.datasources[0].connectionTimeout=30000
 joy.datasources[0].columnNameType=snakeCase
+joy.datasources[0].stripUrlScheme=true
+joy.datasources[0].params.sslmode=require
 joy.datasources[1].name=report
 joy.datasources[1].url=postgres://localhost/report
 ```
@@ -229,7 +231,11 @@ joy.datasources[1].url=postgres://localhost/report
         "password": "secret",
         "maxPoolSize": 10,
         "connectionTimeout": 30000,
-        "columnNameType": "snakeCase"
+        "columnNameType": "snakeCase",
+        "stripUrlScheme": true,
+        "params": {
+          "sslmode": "require"
+        }
       }
     ],
     "server": {
@@ -372,13 +378,14 @@ joy.loggers[1].level=error
 
 #### 数据源配置 (datasources)
 
-配置存在时，`JoyBoot.run` 会在服务器启动前按配置打开数据库连接池，并以 `name` 为键注册到全局 `ServiceContainer.GLOBAL`；服务器结束（`run` 返回）时自动调用 `Database.close` 关闭连接池。`name` 或 `url` 为空的条目会被跳过。
+配置存在时，`JoyBoot.run` 会在服务器启动前按配置打开数据库连接池，并以 `name` 为键注册到全局 `ServiceContainer.GLOBAL`；服务器结束（`run` 返回）时自动调用 `Database.close` 关闭连接池。`name` 或 `url` 为空的条目会被跳过。打开连接池时会探测连接，连接失败会记录 ERROR 日志并使启动失败。
 
 | 配置项 | 类型 | 默认值 | 说明 |
 |--------|------|--------|------|
 | `joy.datasources[*].name` | String | "" | 数据源名称，作为全局服务注册名 |
 | `joy.datasources[*].url` | String | "" | 数据库连接 URL，协议用于选择已注册方言 |
 | `joy.datasources[*].driver` | String | "" | 驱动名，为空时从 URL 协议推断 |
+| `joy.datasources[*].params` | HashMap<String, String> | 空 | 传递给驱动的额外连接参数，如 `joy.datasources[0].params.sslmode=require` |
 | `joy.datasources[*].user` | String | "" | 连接用户名，空字符串表示不设置 |
 | `joy.datasources[*].password` | String | "" | 连接密码，空字符串表示不设置 |
 | `joy.datasources[*].maxPoolSize` | Int32 | 10 | 连接池最大连接数 |
@@ -388,6 +395,7 @@ joy.loggers[1].level=error
 | `joy.datasources[*].maxLifeTime` | Int64 | 1800000 | 连接最大存活时间（毫秒） |
 | `joy.datasources[*].keepaliveTime` | Int64 | 60000 | 空闲连接健康检查周期（毫秒） |
 | `joy.datasources[*].columnNameType` | String | "snakeCase" | 列名风格：original、snakeCase、upperSnakeCase |
+| `joy.datasources[*].stripUrlScheme` | Bool | false | 为 true 时去掉 URL 的 `<协议>://` 前缀后再传给驱动 open，如 `xxx://:memory:` → `:memory:` |
 
 在处理器或服务中按名称取用（`beforeJoyStart` 回调中已可获取）：
 
