@@ -28,6 +28,23 @@ private func nameArms(name: String, body: Tokens): Tokens {
     }
 }
 
+/**
+ * 取出字段类型中的实际值类型：?Type 与 Option<Type> 都展开为 Type。
+ * getOrNull<T> 的 T 必须是数据库驱动认识的具体类型，不能直接传 Option。
+ */
+private func valueTypeOf(varType: TypeNode): Tokens {
+    match (varType) {
+        case x: PrefixType => valueTypeOf(x.baseType)
+        case x: RefType =>
+            if (x.identifier.value == "Option" && x.typeArguments.size > 0) {
+                valueTypeOf(x.typeArguments[0])
+            } else {
+                varType.toTokens()
+            }
+        case _ => varType.toTokens()
+    }
+}
+
 /** 由成员变量与映射信息生成相关代码片段。 */
 class OrmFieldGen {
     public let info: OrmFieldInfo
@@ -70,10 +87,11 @@ class OrmFieldGen {
 
     /** 生成 bind 方法中的匹配分支，按字段类型读取结果；列为 NULL 时跳过赋值以保留默认值。 */
     func bindArm(): Tokens {
+        let valueType = valueTypeOf(varType)
         let body = quote(
             match (columnIndex(result, col)) {
                 case Some(index) =>
-                    match (result.getOrNull<$(varType)>(index)) {
+                    match (result.getOrNull<$(valueType)>(index)) {
                         case Some(v) => $(varId) = v
                         case None => ()
                     }

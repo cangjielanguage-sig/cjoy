@@ -175,6 +175,17 @@ public class CounterUser {
     var count: Int32 = 0
 }
 
+// 可空类型字段，验证 ?Type / Option<Type> 绑定时按内部类型读取结果
+@Table[name = "optional_user"]
+public class OptionalUser {
+    @PrimaryKey
+    var id: Int64 = 0
+
+    var nickname: ?String = None
+
+    var score: Option<Int64> = None
+}
+
 @Test
 public class OrmMacroTestCaseSuit {
     @TestCase
@@ -255,5 +266,17 @@ public class OrmMacroTestCaseSuit {
         @Assert(entity.count, Int32(5))
         entity.bind(Column("count"), resultOf("count", Int32(0), isNull: true))
         @Assert(entity.count, Int32(5))
+    }
+
+    @TestCase
+    public func testBindWithOptionalTypedField(): Unit {
+        let entity = OptionalUser.newInstance()
+        entity.bind(Column("nickname"), resultOf("nickname", "Tom"))
+        @Assert(entity.nickname, Some("Tom"))
+        entity.bind(Column("score"), resultOf("score", Int64(9)))
+        @Assert(entity.score, Some(Int64(9)))
+        // 列为 NULL 时不覆盖已有值
+        entity.bind(Column("score"), resultOf("score", Int64(0), isNull: true))
+        @Assert(entity.score, Some(Int64(9)))
     }
 }
