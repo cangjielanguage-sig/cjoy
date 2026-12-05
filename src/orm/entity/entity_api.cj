@@ -11,7 +11,9 @@
 package cjoy.orm.entity
 
 public import std.database.sql.QueryResult
-import std.math.numeric.{BigInt, Decimal}
+import std.io.InputStream
+import std.math.numeric.Decimal
+import std.time.DateTime
 import cjoy.utils.snakeCase
 
 /**
@@ -97,6 +99,8 @@ public interface TableEntity<T> <: ResultMapper<T> {
      * 判断主键是否已有有效值，供插入时决定是否调用主键生成器。
      *
      * 默认把 NULL、数值 0、空字符串与 false 视为未赋值。
+     * 驱动不支持绑定的类型（如 UInt、BigInt、Rune）视为已赋值，
+     * 避免触发生成器后仍无法写入数据库。
      * 主键语义与此不同的实体（例如允许 0 作为合法主键）可覆写本方法。
      *
      * @param column 主键列
@@ -162,25 +166,40 @@ public func columnValueOrNull(result: QueryResult, col: Column): ?Any {
     }
 }
 
-// 判断主键值是否为空（未赋值），数字 0、空字符串与 false 均视为空
+// Option 拆包后递归判断，None 视为未赋值
+private func isNoneOrEmpty<T>(value: ?T): Bool {
+    match (value) {
+        case Some(v) => isEmptyIdValue(v as Any)
+        case None => true
+    }
+}
+
+// 判断主键值是否为空（未赋值）。仅判断驱动支持绑定的类型，
+// 其余类型视为已赋值，避免生成主键后仍无法绑定到 Statement。
 internal func isEmptyIdValue(value: Any): Bool {
     match (value) {
+        case v: ?String => isNoneOrEmpty<String>(v)
+        case v: ?Array<Byte> => isNoneOrEmpty<Array<Byte>>(v)
+        case v: ?InputStream => isNoneOrEmpty<InputStream>(v)
+        case v: ?Bool => isNoneOrEmpty<Bool>(v)
+        case v: ?Int8 => isNoneOrEmpty<Int8>(v)
+        case v: ?Int16 => isNoneOrEmpty<Int16>(v)
+        case v: ?Int32 => isNoneOrEmpty<Int32>(v)
+        case v: ?Int64 => isNoneOrEmpty<Int64>(v)
+        case v: ?Float32 => isNoneOrEmpty<Float32>(v)
+        case v: ?Float64 => isNoneOrEmpty<Float64>(v)
+        case v: ?DateTime => isNoneOrEmpty<DateTime>(v)
+        case v: ?Duration => isNoneOrEmpty<Duration>(v)
+        case v: ?Decimal => isNoneOrEmpty<Decimal>(v)
         case v: Int8 => v == 0
         case v: Int16 => v == 0
         case v: Int32 => v == 0
         case v: Int64 => v == 0
-        case v: UInt8 => v == 0
-        case v: UInt16 => v == 0
-        case v: UInt32 => v == 0
-        case v: UInt64 => v == 0
-        case v: Float16 => v == 0.0
         case v: Float32 => v == 0.0
         case v: Float64 => v == 0.0
-        case v: BigInt => v == BigInt(0)
         case v: Decimal => v == Decimal(0)
         case v: Bool => !v
         case v: String => v.isEmpty()
-        case v: Rune => v == r'\0'
         case _: Unit => true
         case _ => false
     }

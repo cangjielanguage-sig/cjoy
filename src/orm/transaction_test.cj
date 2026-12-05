@@ -11,6 +11,7 @@
 package cjoy.orm
 
 import std.unittest.testmacro.*
+import std.database.sql.SqlException
 import cjoy.orm.sql.Database
 
 @Test
@@ -60,6 +61,59 @@ public class TransactionTestCaseSuit {
         @Assert(!FakeDriver.committed)
         @Assert(FakeDriver.rolledBack)
         @Assert(tx.isClosed())
+        session.close()
+        db.close()
+    }
+
+    /**
+     * 测试手工 begin/commit 流程及重复开启与重复提交的异常
+     */
+    @TestCase
+    public func testManualCommit(): Unit {
+        FakeDriver.reset()
+        let db = Database.open("${TEST_DIALECT}://localhost/testdb")
+        let session = db.openSession()
+        let tx = session.openTransaction()
+        tx.begin()
+        @Assert(!tx.isClosed())
+        @Assert(FakeDriver.begun)
+        session.update("insert into t values (?)", ["x"])
+        tx.commit()
+        @Assert(FakeDriver.committed)
+        @Assert(tx.isClosed())
+        try {
+            tx.begin()
+            @Assert(false)
+        } catch (e: SqlException) {
+            @Assert(e.message.contains("already been started"))
+        }
+        try {
+            tx.commit()
+            @Assert(false)
+        } catch (e: SqlException) {
+            @Assert(e.message.contains("not active"))
+        }
+        session.close()
+        db.close()
+    }
+
+    /**
+     * 测试手工回滚与 close 时自动回滚
+     */
+    @TestCase
+    public func testManualRollbackAndClose(): Unit {
+        FakeDriver.reset()
+        let db = Database.open("${TEST_DIALECT}://localhost/testdb")
+        let session = db.openSession()
+        let first = session.openTransaction()
+        first.begin()
+        first.rollback()
+        @Assert(FakeDriver.rolledBack)
+        @Assert(first.isClosed())
+        let second = session.openTransaction()
+        second.begin()
+        second.close()
+        @Assert(second.isClosed())
         session.close()
         db.close()
     }

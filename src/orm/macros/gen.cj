@@ -101,9 +101,10 @@ class OrmFieldGen {
         nameArms(info.name(), body)
     }
 
-    /** 生成 setId 方法中的匹配分支。 */
+    /** 生成 setId 方法中的匹配分支；可空字段按解包后的具体类型回填。 */
     func setIdArm(): Tokens {
-        let body = quote($(varId) = (value as $(varType)).getOrThrow())
+        let valueType = valueTypeOf(varType)
+        let body = quote($(varId) = (value as $(valueType)).getOrThrow())
         nameArms(info.name(), body)
     }
 }

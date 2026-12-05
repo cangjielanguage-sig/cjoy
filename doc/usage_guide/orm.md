@@ -243,7 +243,7 @@ QueryMapperSpec<UserEntity, UserOrderRow>(session)
 
 结构体同样适用；`exist = false` 的字段不会生成对应属性。
 
-为可空数据库列声明 `?T` 字段并配合 `@TableField[nullable = true]`：查询结果为 NULL 时，生成的 `bind` 会跳过赋值，字段保留默认值 `None`，不会抛类型转换异常。
+为可空数据库列声明 `?T` 字段并配合 `@TableField[nullable = true]`：查询结果为 NULL 时，生成的 `bind` 会跳过赋值，字段保留默认值 `None`，不会抛类型转换异常。可空主键同样可用 `@PrimaryKey[idgen = "..."]`：主键为 `None` 时触发生成器，回填时按解包后的具体类型写入。
 
 ### 3.2 手写实体
 
@@ -284,7 +284,7 @@ class UserEntity <: TableEntity<UserEntity> {
 
 `columnIndex` 按列名（含 snake_case 与 UPPER_SNAKE_CASE）找到下标后，用 `getOrNull<字段类型>` 直接读取，避免先取 `Any` 再强转带来的类型不匹配；NULL 时跳过赋值以保留默认值。`@Table` / `@Mapper` 宏生成的 `bind` 即采用这一方式。
 
-`TableEntity` 还提供 `hasId(column)`：默认把 `NULL`、`0`、空串、`false` 视为“未赋值”，从而触发主键生成器。若 `0` 是合法主键，可覆写本方法返回 `true`。
+`TableEntity` 还提供 `hasId(column)`：默认把 `NULL`、`0`、空串、`false` 以及取值为空的 `?T` 视为“未赋值”，从而触发主键生成器。驱动不支持绑定的类型（如 `UInt`、`BigInt`、`Rune`）视为已赋值，避免生成后仍无法写入。若 `0` 是合法主键，可覆写本方法返回 `true`。
 
 `Column` 的 `table` / `tableAlias` 用于 JOIN 查询中生成限定列名，例如 `Column("id", table: "user")`。
 
@@ -311,7 +311,7 @@ let total = QuerySpec<UserEntity>(session).eq(Column("age"), Int64(20)).count()
 
 常用过滤方法：`eq`、`notEq`、`lt/le/gt/ge`、`like`、`likeLeft`、`likeRight` 及对应的 `notLike` 系列、`inValues`、`notIn`、`isNull`、`isNotNull`、`between`、`notBetween`。每个方法都支持 `condition: Bool` 参数，为 `false` 时忽略该条件；还有 `and` / `or` 用于构造组合条件。
 
-`groupBy` / `orderBy` / `limit` / `offset` 支持同样的条件开关；`having` 接收构造条件的 lambda，多次调用会追加条件。`one()` 会保留排序等尾子句，只把 LIMIT 设为 1；`count()` 忽略分页与排序，分组查询按分组数统计。
+`groupBy` / `orderBy` / `limit` / `offset` 支持同样的条件开关；`having` 接收构造条件的 lambda，多次调用会追加条件。`and` / `or` / `having` / `join` 的 lambda 只贡献条件：在其中设置的分组、排序、分页与行锁不会污染外层查询。`one()` 会保留排序等尾子句，只把 LIMIT 设为 1；`count()` 忽略分页与排序，分组查询按分组数统计。
 
 ### 4.2 插入与主键生成器
 
@@ -408,7 +408,7 @@ manualTx.commit()   // 或 manualTx.rollback()
 manualTx.close()    // 未结束时回滚
 ```
 
-`withTx` 正常返回时提交，业务函数或提交失败时回滚；清理路径的回滚不会覆盖业务异常。事务对象不可重复开启，应在单个会话内使用。
+`withTx` 正常返回时提交，业务函数或提交失败时回滚；清理路径的回滚不会覆盖业务异常。事务对象不可重复开启：事务一旦开启过（即使已提交或回滚），再次 `begin()` 会抛出异常，应在单个会话内使用。
 
 在事务中可用 `forUpdate()` / `forShare()` 为查询加行锁，子句追加在 `LIMIT/OFFSET` 之后：
 

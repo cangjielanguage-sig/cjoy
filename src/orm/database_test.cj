@@ -14,7 +14,7 @@ import std.database.sql.{PooledDatasource, SqlException, SqlOption}
 import std.math.numeric.Decimal
 import std.time.DateTime
 import std.unittest.testmacro.*
-import cjoy.orm.sql.{Database, Options}
+import cjoy.orm.sql.{BasicDialect, Database, Options}
 
 @Test
 public class DatabaseTestCaseSuit {
@@ -292,5 +292,25 @@ public class DatabaseTestCaseSuit {
         }
         session.close()
         db.close()
+    }
+
+    /**
+     * 测试方言注册中心的注册、查找、重复注册异常与注销
+     */
+    @TestCase
+    public func testDialectRegistry(): Unit {
+        let name = "orm-api-registry-test"
+        let dialect = BasicDialect(name, driver: TEST_DRIVER)
+        Database.registerDialect(dialect)
+        @Assert(Database.getDialect(name).getOrThrow().name, name)
+        @Assert(Database.getDialect(name).getOrThrow().driver, TEST_DRIVER)
+        try {
+            Database.registerDialect(BasicDialect(name, driver: TEST_DRIVER))
+            @Assert(false)
+        } catch (e: SqlException) {
+            @Assert(e.message.contains("already registered"))
+        }
+        Database.deregisterDialect(name)
+        @Assert(Database.getDialect(name).isNone())
     }
 }

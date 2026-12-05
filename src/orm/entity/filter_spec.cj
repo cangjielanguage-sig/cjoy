@@ -59,6 +59,21 @@ public abstract class FilterSpec<T, S> <: EntitySpec<T>
         !_conditions.isEmpty()
     }
 
+    // 保存尾子句与行锁状态，供条件 lambda 隔离副作用
+    internal func snapshotTail(): TailState {
+        TailState(_groupBy, _having.toArray(), _orders.toArray(), _limit, _offset, _lock)
+    }
+
+    // 还原尾子句与行锁状态，使 lambda 内的设置不影响外层查询
+    internal func restoreTail(state: TailState): Unit {
+        _groupBy = state.groupBy
+        _having = toExprList(state.having)
+        _orders = toExprList(state.orders)
+        _limit = state.limit
+        _offset = state.offset
+        _lock = state.lock
+    }
+
     /**
      * 添加相等条件
      *
@@ -365,7 +380,7 @@ public abstract class FilterSpec<T, S> <: EntitySpec<T>
     /**
      * 添加 HAVING 条件，lambda 内的条件会作为 HAVING 子句。
      *
-     * 多次调用会追加条件；lambda 内设置的分组、排序与分页会被忽略，
+     * 多次调用会追加条件；lambda 内设置的分组、排序、分页与行锁会被忽略，
      * 因为本方法只负责收集条件。
      *
      * @param body 构造 HAVING 条件的函数
@@ -373,32 +388,18 @@ public abstract class FilterSpec<T, S> <: EntitySpec<T>
      */
     public func having(body: (S) -> S): S {
         let start = _conditions.size
-        let savedGroup = _groupBy
-        let savedOrders = _orders.toArray()
-        let savedLimit = _limit
-        let savedOffset = _offset
+        let state = snapshotTail()
         body(self())
         let items = ArrayList<Expr>()
         for (i in start.._conditions.size) {
             items.add(_conditions[i])
         }
         _conditions.remove(start.._conditions.size)
+        restoreTail(state)
         for (item in items) {
             _having.add(item)
         }
-        restoreTail(savedGroup, savedOrders, savedLimit, savedOffset)
         self()
-    }
-
-    // 还原 HAVING lambda 之外的子句状态
-    private func restoreTail(group: Array<Expr>, orders: Array<Expr>, lim: ?Int64, off: ?Int64): Unit {
-        _groupBy = group
-        _orders = ArrayList<Expr>()
-        for (order in orders) {
-            _orders.add(order)
-        }
-        _limit = lim
-        _offset = off
     }
 
     /**
@@ -597,15 +598,17 @@ public abstract class FilterSpec<T, S> <: EntitySpec<T>
         appendGroup(body, { items: Array<Expr> => Expr.Or(items) })
     }
 
-    // 把 lambda 中新增的条件收集为一个分组表达式
+    // 把 lambda 中新增的条件收集为一个分组表达式，lambda 内的尾子句设置不影响外层
     private func appendGroup(body: (S) -> S, factory: (Array<Expr>) -> Expr): S {
         let start = _conditions.size
+        let state = snapshotTail()
         body(self())
         let items = ArrayList<Expr>()
         for (i in start.._conditions.size) {
             items.add(_conditions[i])
         }
         _conditions.remove(start.._conditions.size)
+        restoreTail(state)
         _conditions.add(factory(items.toArray()))
         self()
     }

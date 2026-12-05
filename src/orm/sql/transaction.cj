@@ -22,6 +22,7 @@ public class Transaction <: Resource {
     private let _session: Session
     private let _delegate: SqlTransaction
     private var _active: Bool = false
+    private var _started: Bool = false
 
     internal init(session: Session, delegate: SqlTransaction) {
         this._session = session
@@ -29,13 +30,14 @@ public class Transaction <: Resource {
     }
 
     /**
-     * 开启事务，重复开启会抛出异常
+     * 开启事务，重复开启会抛出异常；已结束的事务对象不可再次开启
      */
     public func begin(): Unit {
-        if (_active) {
-            throw SqlException("Transaction is already active")
+        if (_started) {
+            throw SqlException("Transaction has already been started")
         }
         _delegate.begin()
+        _started = true
         _active = true
         @JoyLogDebug("[ORM] transaction begin")
     }

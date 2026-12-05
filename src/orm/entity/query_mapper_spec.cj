@@ -132,15 +132,17 @@ public class QueryMapperSpec<T, R> <: FilterSpec<T, QueryMapperSpec<T, R>>
         joinWith(JoinType.Cross, table, body)
     }
 
-    // 收集 lambda 中的关联条件并生成 JOIN 表达式
+    // 收集 lambda 中的关联条件并生成 JOIN 表达式，lambda 内的尾子句设置不影响外层
     private func joinOn(body: (QueryMapperSpec<T, R>) -> QueryMapperSpec<T, R>): Expr {
         let start = _conditions.size
+        let state = snapshotTail()
         body(self())
         let on = ArrayList<Expr>()
         for (i in start.._conditions.size) {
             on.add(_conditions[i])
         }
         _conditions.remove(start.._conditions.size)
+        restoreTail(state)
         if (on.size == 1) { on[0] } else { Expr.And(on.toArray()) }
     }
 
