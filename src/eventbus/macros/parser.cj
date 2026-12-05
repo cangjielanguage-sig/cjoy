@@ -23,6 +23,12 @@ private class FuncInfo {
     var pattern: String = ""
     var priority: Int = 0
 
+    /**
+     * 创建函数订阅信息。
+     *
+     * @param macroName 使用此解析器的宏名称
+     * @param decl 订阅者函数声明
+     */
     init(macroName: String, decl: FuncDecl) {
         this.macroName = macroName
         this.decl = decl
@@ -57,6 +63,14 @@ private class FuncInfo {
     }
 }
 
+/**
+ * 解析订阅者函数声明并生成注册令牌或上下文消息令牌
+ *
+ * @param macroName 宏名称，用于错误信息
+ * @param attr 宏属性令牌
+ * @param input 宏输入令牌，应为函数声明
+ * @return 注册订阅者的令牌；在 Controller/Component 内部时返回设置上下文消息的令牌
+ */
 func parseFunc(macroName: String, attr: Tokens, input: Tokens): Tokens {
     let decl = parseDecl(input)
     if (!(decl is FuncDecl)) {

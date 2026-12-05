@@ -58,7 +58,7 @@ public class TreeNode<T> {
     }
 
     /**
-     * 使用默认值创建新的静态树节点
+     * 使用默认值创建新的静态树节点（大小写敏感）
      */
     public init() {
         this(NT_STATIC, b'\0', "")
@@ -167,7 +167,7 @@ public class TreeNode<T> {
         let seg = Segment.parseNext(prefix)
         let hn = applySegment(child, seg, prefix)
         _children[child._type].add(child)
-        _children[child._type].sortByLableTail()
+        _children[child._type].sortByLabelTail()
         hn
     }
 
@@ -372,7 +372,7 @@ public class TreeNode<T> {
             ri.methodNotAllowed = true
         }
 
-        // recursively find the next node on this branch
+        // 递归查找此分支上的下一个节点
         xn.findRoute(ri, method, search)
     }
 

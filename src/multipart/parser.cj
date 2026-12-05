@@ -173,6 +173,8 @@ public class JoyMultiPartParser <: Iterable<JoyMultiPart> {
 
     /**
      * 当前输入流使用的行分隔符（CRLF 或 LF）
+     *
+     * @return 行分隔符字节数组
      */
     prop lineEnding: Array<Byte> {
         get() {

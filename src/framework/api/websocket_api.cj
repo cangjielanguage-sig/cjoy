@@ -29,19 +29,31 @@ public enum JoyWebSocketMsgType {
  * RFC 6455 7.4.2 定义的 WebSocket 关闭状态码
  */
 public struct JoyWebSocketCloseStatus {
+    /** 正常关闭（1000）。 */
     public static const NORMAL: UInt16 = 1000
+    /** 对端离开（1001）。 */
     public static const GOING_AWAY: UInt16 = 1001
+    /** 协议错误（1002）。 */
     public static const PROTOCOL_ERROR: UInt16 = 1002
-    // 连接异常断开（仅在本地通知 onClose 使用，不作为关闭帧发送）
+    /** 连接异常断开（1006，仅在本地通知 onClose 使用，不作为关闭帧发送）。 */
     public static const ABNORMAL: UInt16 = 1006
+    /** 收到的数据不可接受（1003）。 */
     public static const NOT_ACCEPTABLE: UInt16 = 1003
+    /** 数据格式错误（1007）。 */
     public static const NO_BAD_DATA: UInt16 = 1007
+    /** 违反策略（1008）。 */
     public static const POLICY_VIOLATION: UInt16 = 1008
+    /** 消息过大（1009）。 */
     public static const TOO_BIG_TO_PROCESS: UInt16 = 1009
+    /** 缺少必要扩展（1010）。 */
     public static const REQUIRED_EXTENSION: UInt16 = 1010
+    /** 服务端内部错误（1011）。 */
     public static const SERVER_ERROR: UInt16 = 1011
+    /** 服务端重启（1012）。 */
     public static const SERVICE_RESTARTED: UInt16 = 1012
+    /** 服务端过载（1013）。 */
     public static const SERVICE_OVERLOAD: UInt16 = 1013
+    /** CJoy 自定义：会话不可靠（4500）。 */
     public static const SESSION_NOT_RELIABLE: UInt16 = 4500
 }
 
@@ -245,16 +257,16 @@ public class JoyWebSocketMessage {
     /**
      * 创建 Ping 消息
      *
-     * @return 具有空载荷的 WebSocket 消息实例
+     * @return 携带 5 字节空载荷的 WebSocket Ping 消息实例
      */
     public static func createPing(): JoyWebSocketMessage {
         JoyWebSocketMessage(WsPing, true, Array<UInt8>(5, repeat: 0))
     }
 }
 
-    /**
-     * 表示一个 WebSocket 连接的会话
-     */
+/**
+ * 表示一个 WebSocket 连接的会话
+ */
 public class JoyWebSocketSession <: Context {
     private let _ws: WebSocket
     private let _config: JoyConfig
@@ -337,18 +349,41 @@ public class JoyWebSocketSession <: Context {
         get<T>(key)
     }
 
+    /**
+     * 设置会话上下文参数
+     *
+     * @param key 参数键名
+     * @param value 参数值
+     */
     public func set(key: String, value: Any): Unit {
         _ctxParamMap.add(key, value)
     }
 
+    /**
+     * 获取会话上下文参数
+     *
+     * @param key 参数键名
+     * @return 参数值，若未找到或类型不匹配则返回 None
+     */
     public func get<T>(key: String): ?T {
         (_ctxParamMap.get(key) ?? Option<Any>.None) as T
     }
 
+    /**
+     * 移除会话上下文参数
+     *
+     * @param key 参数键名
+     */
     public func remove(key: String): Unit {
         _ctxParamMap.remove(key)
     }
 
+    /**
+     * 通过名称从服务容器获取服务
+     *
+     * @param name 服务名称
+     * @return 服务实例，未找到时返回 None
+     */
     public func getService<T>(name: String): ?T {
         _services.getService<T>(name)
     }

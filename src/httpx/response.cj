@@ -62,7 +62,7 @@ public class JoyHttpResponse <: Resource {
     /**
      * 将响应体解析为 JSON
      *
-     * @return 反序列化的 JSON 对象，如果失败则返回 None
+     * @return 反序列化的 JSON 对象，响应体为空、内容类型非 JSON 或反序列化失败时返回 None
      */
     public func json<T>(): ?T where T <: JsonDeserializable<T> {
         if (_response.bodySize.isSome() && _response.bodySize.getOrThrow() == 0) {
@@ -167,7 +167,7 @@ public class JoyHttpResponse <: Resource {
     /**
      * 是否已关闭
      *
-     * @return 如果关闭返回为true
+     * @return 如果已关闭返回 true
      */
     public func isClosed(): Bool {
         _isClosed
@@ -175,6 +175,9 @@ public class JoyHttpResponse <: Resource {
 }
 
 extend HttpResponse {
+    /**
+     * 将响应体按 UTF-8 读取为文本
+     */
     public prop text: String {
         get() {
             let reader = StringReader(this.body)
@@ -182,6 +185,9 @@ extend HttpResponse {
         }
     }
 
+    /**
+     * 将响应体包装为带关闭回调的字节流，后台读取并转发数据；关闭流时释放响应连接
+     */
     public prop stream: JoyHttpStream {
         get() {
             // 关闭流时同时关闭底层响应，终止后台读取线程并释放连接

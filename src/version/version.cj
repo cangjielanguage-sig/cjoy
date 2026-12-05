@@ -30,7 +30,7 @@ private const LOGO: String = ##"
 "##
 
 /**
- * 打印LOGO
+ * 打印带版本号的 LOGO 横幅
  */
 public func printBanner(): Unit {
     @JoyLogInfo(LOGO.replace("VERSION", VERSION))

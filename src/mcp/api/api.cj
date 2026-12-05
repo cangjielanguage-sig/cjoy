@@ -40,6 +40,12 @@ public interface McpSession <: Resource {
      * @param params 通知参数
      */
     func sendNotification(method: String, params: ?JsonSerializable): Unit
+
+    /**
+     * 发送不带参数的 JSON-RPC 通知
+     *
+     * @param method 通知方法名称
+     */
     func sendNotification(method: String) {
         sendNotification(method, None)
     }
@@ -286,6 +292,12 @@ public interface McpClient <: Resource {
      * @return 工具列表结果
      */
     func listTools(cursor: ?String): ListToolsResult
+
+    /**
+     * 列出全部可用工具（不使用分页游标）
+     *
+     * @return 工具列表结果
+     */
     func listTools(): ListToolsResult {
         listTools(None)
     }
@@ -305,6 +317,12 @@ public interface McpClient <: Resource {
      * @return 资源列表结果
      */
     func listResources(cursor: ?String): ListResourcesResult
+
+    /**
+     * 列出全部可用资源（不使用分页游标）
+     *
+     * @return 资源列表结果
+     */
     func listResources(): ListResourcesResult {
         listResources(None)
     }
@@ -316,6 +334,12 @@ public interface McpClient <: Resource {
      * @return 资源模板列表结果
      */
     func listResourceTemplates(cursor: ?String): ListResourceTemplatesResult
+
+    /**
+     * 列出全部资源模板（不使用分页游标）
+     *
+     * @return 资源模板列表结果
+     */
     func listResourceTemplates(): ListResourceTemplatesResult {
         listResourceTemplates(None)
     }
@@ -335,6 +359,12 @@ public interface McpClient <: Resource {
      * @return 提示列表结果
      */
     func listPrompts(cursor: ?String): ListPromptResult
+
+    /**
+     * 列出全部可用提示（不使用分页游标）
+     *
+     * @return 提示列表结果
+     */
     func listPrompts(): ListPromptResult {
         listPrompts(None)
     }
@@ -367,7 +397,7 @@ public class Image {
     /**
      * 将 Image 转换为 MCP 响应的 ImageContent 格式
      *
-     * @return 包含图像数据的 ImageContent 实例
+     * @return 包含图像数据的 Content 实例（ImageContent）
      */
     public func toImageContext(): Content {
         var mimeType = if (format != "") {
@@ -407,7 +437,7 @@ public class Audio {
     /**
      * 将 Audio 转换为 MCP 响应的 AudioContent 格式
      *
-     * @return 包含音频数据的 AudioContent 实例
+     * @return 包含音频数据的 Content 实例（AudioContent）
      */
     public func toAudioContent(): Content {
         var mimeType = if (format != "") {

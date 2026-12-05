@@ -27,26 +27,46 @@ import cjoy.utils.ast.parserAttrs
  * - raw: 作为原始字节反序列化
  * - description: schema 的字段描述
  * - required: schema 中字段是否必需
+ * - requiredSet: 是否显式配置了 required
  * - schema: 自定义 schema 字符串
  */
 class JsonFieldInfo {
+    // 原始字段名
     let originName: String
+    // 自定义 JSON 键名
     var newName: String = ""
+    // 是否跳过此字段
     var ignore: Bool = false
+    // 是否省略空值
     var omitempty: Bool = false
+    // 日期时间格式字符串
     var timeformat: String = ""
+    // 是否作为原始字节反序列化
     var raw: Bool = false
 
-    //
+    // schema 的字段描述
     var description: String = ""
+    // schema 中字段是否必需
     var required: Bool = true
+    // 是否显式配置了 required
     var requiredSet: Bool = false
+    // 自定义 schema 字符串
     var schema: String = ""
 
+    /**
+     * 创建字段元数据
+     *
+     * @param name 原始字段名
+     */
     init(name: String) {
         this.originName = name
     }
 
+    /**
+     * 获取字段的 JSON 键名，忽略的字段返回空字符串
+     *
+     * @return JSON 键名
+     */
     func jsonKeyName(): String {
         if (ignore) {
             return ""
@@ -57,6 +77,11 @@ class JsonFieldInfo {
         return originName
     }
 
+    /**
+     * 解析 JsonField 宏属性并更新字段元数据
+     *
+     * @param attr 宏属性令牌
+     */
     func parseAttr(attr: Tokens): Unit {
         let map: MapToString = parserAttrs(attr,
             validKeys: ["name", "ignore", "omitempty", "timeformat", "raw", "description", "required", "schema"],
@@ -74,9 +99,9 @@ class JsonFieldInfo {
                 this.requiredSet = true
             case None => ()
         }
-        /* the schama like 
+        /* schema 形如：
         {
-            "type": "interger",
+            "type": "integer",
             "description": "description"
         }
          */
@@ -92,6 +117,13 @@ class JsonFieldInfo {
         }
     }
 
+    /**
+     * 解析 JsonField 宏属性并缓存字段元数据
+     *
+     * @param attr 宏属性令牌
+     * @param input 字段声明令牌
+     * @throws Exception 如果宏不是用于类或结构体的字段
+     */
     public static func parse(attr: Tokens, input: Tokens): Unit {
         assertParentContext("Json")
         let varDecl: Decl = parseDecl(input)
@@ -124,6 +156,12 @@ open class JsonFieldGenerator {
     private let isOption: Bool
     private let notSchema: Bool
 
+    /**
+     * 创建字段生成器
+     *
+     * @param vd 字段声明
+     * @param info JSON 字段元数据
+     */
     init(vd: VarDecl, info: JsonFieldInfo) {
         this.varId = vd.identifier
         this.varType = vd.declType
@@ -135,16 +173,31 @@ open class JsonFieldGenerator {
         this.notSchema = vtypeName == "Any" || vtypeName == "HashMap"
     }
 
+    /**
+     * 生成字段序列化语句令牌
+     *
+     * @return 序列化语句令牌
+     */
     public open func genSerializeTokens(): Tokens {
         quote(writer.writeName($(info.jsonKeyName())).writeValue($(varId))
         )
     }
 
+    /**
+     * 生成字段反序列化 case 分支令牌
+     *
+     * @return 反序列化 case 分支令牌
+     */
     public open func genDeserializeTokens(): Tokens {
         quote(case $(info.jsonKeyName()) => obj.$(varId) = reader.readValue<$(varType)>()
         )
     }
 
+    /**
+     * 生成字段的 schema 令牌，无 schema 的字段返回空令牌
+     *
+     * @return schema 令牌
+     */
     public func genSchemaTokens(): Tokens {
         if (info.schema != "") {
             return quote(JsonSchemaInfo($(info.jsonKeyName()), schema: $(info.schema)))

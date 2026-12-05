@@ -79,9 +79,9 @@ public class JoySseBuilder {
     }
 
     /**
-     * 构建服务器发送事件字符串
+     * 按字段顺序构建服务器发送事件字节数据。
      *
-     * @return SSE 格式化字符串
+     * @return SSE 格式化后的字节数组
      */
     public func build(): Array<Byte> {
         let buffer: ByteBuffer = ByteBuffer()
@@ -129,6 +129,11 @@ public class JoySseBuilder {
  * 服务器发送事件 (SSE) 写入器
  */
 public class JoySseEmitter <: ChunkedWriter {
+    /**
+     * 创建 SSE 写入器并设置 text/event-stream 响应头。
+     *
+     * @param httpContext HTTP 响应上下文
+     */
     public init(httpContext: HttpContext) {
         super(httpContext)
         let responseBuilder = httpContext.responseBuilder
@@ -137,9 +142,9 @@ public class JoySseEmitter <: ChunkedWriter {
     }
 
     /**
-     * 写入编码为 SSE 的数据
+     * 写入编码为 SSE 的事件数据。
      *
-     * @param data 事件
+     * @param data 要发送的事件构建器
      * @return 此 JoySseEmitter 实例，用于方法链式调用
      */
     public func sendEvent(data: JoySseBuilder): JoySseEmitter {

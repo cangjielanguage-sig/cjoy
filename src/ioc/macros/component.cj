@@ -15,15 +15,33 @@ import std.collection.ArrayList
 import cjoy.utils.ast.{ClassGenentor, parserAttrs, joinTokens, TypeNodeInfo}
 import cjoy.utils.{converterList, MapToString, MapListGetFunc}
 
+/**
+ * @Component / @Controller 宏的类信息，负责生成 Bean 工厂及子宏注册令牌
+ */
 open class ComponentClassInfo {
+    // 类的标识符令牌
     let _classId: Token
+    // Bean 类型名称（类名）
     let _beanType: String
+    // Bean 名称
     let _beanName: String
+    // Bean 作用域
     let _beanScope: String
+    // Bean 基类或接口类型名称列表
     let _extends: ArrayList<String>
+    // 构造函数声明，无构造函数时为 None
     let _ctorFuncDecl: ?FuncDecl
+    // 宏属性映射
     var _attrMap: MapToString = MapToString()
 
+    /**
+     * 创建类信息并解析宏属性
+     *
+     * @param attr 宏属性令牌，可为空
+     * @param classId 类的标识符令牌
+     * @param initFunc 构造函数声明，可为空
+     * @param fn 用于解析宏属性的函数
+     */
     init(attr: ?Tokens, classId: Token, initFunc: ?FuncDecl, fn: (attr: Tokens) -> MapToString) {
         _classId = classId
         _beanType = classId.value
@@ -180,7 +198,11 @@ open class ComponentClassInfo {
 }
 
 /**
- * @throws Exception
+ * 校验 Bean 作用域是否为 singleton 或 prototype
+ *
+ * @param attr 宏属性令牌，用于错误定位
+ * @param beanScope 待校验的作用域
+ * @throws Exception 当作用域取值无效时报告诊断错误
  */
 func checkBeanSceop(attr: Tokens, beanScope: String): Unit {
     if (beanScope != "singleton" && beanScope != "prototype") {
@@ -189,6 +211,12 @@ func checkBeanSceop(attr: Tokens, beanScope: String): Unit {
     }
 }
 
+/**
+ * 将类型名首字母小写作为默认 Bean 名称
+ *
+ * @param str 类型名称
+ * @return 首字母小写的 Bean 名称
+ */
 func toBeanName(str: String): String {
     let arr = str.toRuneArray()
     arr[0] = arr[0].toAsciiLowerCase()
@@ -196,7 +224,11 @@ func toBeanName(str: String): String {
 }
 
 /**
- * @throws Exception
+ * 从类生成器中获取唯一的构造函数声明
+ *
+ * @param classGen 类/结构体生成器
+ * @return 构造函数声明；无构造函数时返回 None
+ * @throws Exception 当存在多个构造函数时抛出
  */
 func getInitFunc(classGen: ClassGenentor) {
     let ctors = classGen.constructors
@@ -211,6 +243,13 @@ func getInitFunc(classGen: ClassGenentor) {
     initFunc
 }
 
+/**
+ * 解析 @Component 宏，生成 Bean 工厂及子宏注册令牌
+ *
+ * @param attr 宏属性令牌，可为空
+ * @param input 宏输入令牌，应为类或结构体声明
+ * @return 装饰后的类声明及工厂注册令牌
+ */
 func parseComponent(attr: ?Tokens, input: Tokens): Tokens {
     let (decl, pos) = parseDeclFragment(input)
     let classGen = ClassGenentor("Component", decl)
@@ -218,8 +257,8 @@ func parseComponent(attr: ?Tokens, input: Tokens): Tokens {
     let classInfo = ComponentClassInfo(attr, ident, getInitFunc(classGen)) {
         attr: Tokens => parserAttrs(attr, validKeys: ["name", "scope", "extends"], macroName: "Component")
     }
-    let supperTokens = quote(BeanLifecycle)
-    let tokens = classGen.genTokens(supperTokens, Tokens(), createCtor: false)
+    let superTokens = quote(BeanLifecycle)
+    let tokens = classGen.genTokens(superTokens, Tokens(), createCtor: false)
 
     tokens + Token(TokenKind.NL) + input[pos..] + Token(TokenKind.NL) + classInfo.getFactoryTokens() + Token(
         TokenKind.NL) + classInfo.getSubMacroTokens()

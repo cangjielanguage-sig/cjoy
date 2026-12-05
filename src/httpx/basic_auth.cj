@@ -18,6 +18,13 @@ import cjoy.framework.{JoyHttpConsts}
  * 基本认证 HTTP 客户端
  */
 public class BasicAuthClient <: JoyHttpClient {
+    /**
+     * 创建基本认证 HTTP 客户端
+     *
+     * @param http 底层 HTTP 客户端
+     * @param username 用户名
+     * @param password 密码
+     */
     public BasicAuthClient(let http: JoyHttpClient, let username!: String, let password!: String) {
     }
 

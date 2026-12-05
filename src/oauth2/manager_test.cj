@@ -109,7 +109,7 @@ public class DefaultOAuth2ManagerTestCaseSuit {
 
     private func testZeroAccessExpireManager(tgr: TokenGenerateRequest, manager: OAuth2Manager) {
         let m = (manager as DefaultOAuth2Manager).getOrThrow()
-        // accessTokenExp 0 is (no) expiration
+        // accessTokenExp 为 0 表示永不过期
         m.setGrantConfig(OAuthConsts.GRANT_TYPE_AUTHORIZATION_CODE, GrantConfig(Duration.Zero, Duration.day, true))
 
         var token = manager.generateAuthToken(OAuthConsts.RESPONSE_TYPE_CODE, tgr)
@@ -128,7 +128,7 @@ public class DefaultOAuth2ManagerTestCaseSuit {
 
     private func testCannotReqZeroAccessExpireManager(tgr: TokenGenerateRequest, manager: OAuth2Manager) {
         let m = (manager as DefaultOAuth2Manager).getOrThrow()
-        // accessTokenExp 0 is (no) expiration
+        // accessTokenExp 为 0 表示永不过期
         m.setGrantConfig(OAuthConsts.GRANT_TYPE_AUTHORIZATION_CODE, GrantConfig(Duration.hour * 5, Duration.day, true))
 
         var token = manager.generateAuthToken(OAuthConsts.RESPONSE_TYPE_CODE, tgr)
@@ -147,7 +147,7 @@ public class DefaultOAuth2ManagerTestCaseSuit {
 
     private func testZeroRefreshExpireManager(tgr: TokenGenerateRequest, manager: OAuth2Manager) {
         let m = (manager as DefaultOAuth2Manager).getOrThrow()
-        // refreshTokenExp 0 is (no) expiration
+        // refreshTokenExp 为 0 表示永不过期
         m.setGrantConfig(OAuthConsts.GRANT_TYPE_AUTHORIZATION_CODE, GrantConfig(Duration.hour * 5, Duration.Zero, true))
 
         var token = manager.generateAuthToken(OAuthConsts.RESPONSE_TYPE_CODE, tgr)

@@ -15,7 +15,7 @@ import stdx.net.http.{WebSocket, WebSocketException, WebSocketFrame, WebSocketFr
 import cjoy.log.macros.*
 import cjoy.framework.api.{JoyContext, JoyWebSocketHandler, JoyWebSocketMsgType, JoyWebSocketMessage, JoyWebSocketSession, JoyWebSocketCloseStatus, JoyRequestHandler}
 
-// WebSocket 接收循环的会话状态
+// WebSocket 接收循环的会话状态（私有辅助类）
 private class JoyWebSocketReceiveState {
     // 当前进行中的分片消息类型，None 表示没有待续帧的分片消息
     var fragmentedMsgType: ?JoyWebSocketMsgType = None
@@ -24,9 +24,22 @@ private class JoyWebSocketReceiveState {
     var protocolError = false
 }
 
+/**
+ * 将 HTTP 请求升级为 WebSocket 连接并驱动接收循环的请求处理器
+ */
 public class JoyWebSocketUpgradeHandler <: JoyRequestHandler {
+    /**
+     * 创建 WebSocket 升级处理器
+     *
+     * @param handler WebSocket 处理器，负责处理连接生命周期事件与消息
+     */
     public JoyWebSocketUpgradeHandler(let handler: JoyWebSocketHandler) {}
 
+    /**
+     * 将请求升级为 WebSocket 连接，并在新任务中运行接收循环
+     *
+     * @param ctx 请求/响应上下文
+     */
     public func handle(ctx: JoyContext): Unit {
         let websocket = WebSocket.upgradeFromServer(
             ctx.httpContext,
@@ -41,7 +54,7 @@ public class JoyWebSocketUpgradeHandler <: JoyRequestHandler {
         let session = JoyWebSocketSession(websocket, ctx.config, req.headers, req.url.queryForm.clone(),
             ctxHttp.copyParams(), ctxHttp.copyCtxParams(), ctxHttp._services)
 
-        // release context and http framework thread
+        // 释放上下文与 HTTP 框架线程
         spawn {
             handleReceive(session, websocket)
         }

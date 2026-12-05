@@ -43,11 +43,11 @@ class TreeRouteDistributor <: HttpRequestDistributor & HttpRequestHandler {
     /**
      * 将请求分发到适当的处理程序
      *
-     * @param _: 请求路径
-     * @return 返回自身作为处理程序
+     * @param _: 分发路径（由框架传入，本实现忽略）
+     * @return 返回自身作为处理程序，实际请求由 handle 方法处理
      */
     public func distribute(_: String): HttpRequestHandler {
-        // redirect to handle method
+        // 实际处理逻辑在 handle 方法中
         this
     }
 
@@ -104,9 +104,18 @@ class TreeRouteDistributor <: HttpRequestDistributor & HttpRequestHandler {
     }
 }
 
+/**
+ * 分组默认处理器：为分组内未显式注册的路径返回 404，并处理 OPTIONS 预检请求。
+ */
 public class JoyGroupRouteHandler <: JoyRequestHandler {
+    /** 分组默认处理器的单例实例。 */
     public static let INSTANCE = JoyGroupRouteHandler()
 
+    /**
+     * 处理请求：OPTIONS 请求按上下文中的 methods 返回 Allow 头，其余请求返回 404。
+     *
+     * @param ctx 请求上下文
+     */
     public func handle(ctx: JoyContext): Unit {
         // 分组默认 handler 也负责响应分组内没有显式 OPTIONS 路由的 OPTIONS 请求。
         // 如果路径不存在，则 methods 为空，仍然按未找到处理。
@@ -124,9 +133,23 @@ public class JoyGroupRouteHandler <: JoyRequestHandler {
     }
 }
 
+/**
+ * 处理器链包装器：在处理器执行前依次调用绑定的中间件。
+ */
 public class JoyRequestHandlerWrapper <: JoyRequestHandlerChain & JoyRequestHandler {
+    /**
+     * 创建处理器链包装器。
+     *
+     * @param handler 链尾的实际路由处理器
+     * @param mws 需要依次执行的中间件列表
+     */
     public JoyRequestHandlerWrapper(let handler: JoyRequestHandler, let mws: ArrayList<JoyMiddlewareHandler>) {}
 
+    /**
+     * 从第一个中间件开始执行处理器链。
+     *
+     * @param ctx 请求上下文
+     */
     public func handle(ctx: JoyContext): Unit {
         let ctxHttp = (ctx as JoyHttpContext).getOrThrow()
         ctxHttp.resetHandleIndex()
@@ -137,6 +160,11 @@ public class JoyRequestHandlerWrapper <: JoyRequestHandlerChain & JoyRequestHand
         }
     }
 
+    /**
+     * 调用处理器链中的下一个中间件，全部执行后调用实际处理器。
+     *
+     * @param ctx 请求上下文
+     */
     public func next(ctx: JoyContext): Unit {
         let ctxHttp = (ctx as JoyHttpContext).getOrThrow()
         let idx = ctxHttp.addHandleIndex()

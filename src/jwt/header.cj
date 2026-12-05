@@ -13,8 +13,14 @@ package cjoy.jwt
 import std.collection.{HashMap}
 import stdx.encoding.json.stream.{JsonSerializable}
 
+/**
+ * JWT 头部的映射类型：字段名到可序列化 JSON 值
+ */
 public type MapHeaders = HashMap<String, JsonSerializable>
 
+/**
+ * JWT 头部接口
+ */
 public interface Headers {
     /**
      * 添加头信息
@@ -50,19 +56,43 @@ public interface Headers {
 }
 
 extend MapHeaders <: Headers {
+    /**
+     * 添加头信息
+     *
+     * @param name 头名称
+     * @param value 头值
+     * @return 当前头部对象，便于链式调用
+     */
     public func header(name: String, value: JsonSerializable): Headers {
         add(name, value)
         this
     }
 
+    /**
+     * 获取头信息作为字符串
+     *
+     * @param name 头名称
+     * @return 头值字符串或 None
+     */
     public func getString(name: String): ?String {
         (get(name) ?? Option<JsonSerializable>.None) as String
     }
 
+    /**
+     * 获取指定类型的头值
+     *
+     * @param name 头名称
+     * @return 转换后的头值或 None
+     */
     public func getValue<T>(name: String): ?T {
         (get(name) ?? Option<JsonSerializable>.None) as T
     }
 
+    /**
+     * 获取算法头
+     *
+     * @return 算法标识符，未设置时为空字符串
+     */
     public prop alg: String {
         get() {
             getString("alg") ?? ""

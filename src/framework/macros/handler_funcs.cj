@@ -76,13 +76,16 @@ class FuncInfo {
             } else {
                 params.add(quote($(pid)))
             }
-            
         }
 
         (joinTokens(vars, Token(TokenKind.NL)), joinTokens(params, Token(TokenKind.COMMA)))
     }
+
     /**
-     * 抛出异常
+     * 根据被注解函数的返回类型生成调用代码。
+     *
+     * @param params 已解析的函数参数标记
+     * @return 生成的方法调用及响应写入语句
      */
     private func callFunc(params: Tokens): Tokens {
         var ret = Tokens()
@@ -115,7 +118,13 @@ class FuncInfo {
     }
 
     /**
-     * 抛出异常
+     * 生成二元组返回值的响应写入代码；元组元素不合法时报告错误。
+     *
+     * @param delType 二元组返回类型
+     * @param funcName 被注解函数名
+     * @param params 已解析的函数参数标记
+     * @return 生成的响应写入语句
+     * @throws Exception 如果元组不是两个元素
      */
     private func handleTupleRet(delType: TypeNode, funcName: Token, params: Tokens): Tokens {
         let tt = (delType as TupleType).getOrThrow()
@@ -182,7 +191,7 @@ class FuncInfo {
                     $(vars)
                     $(callfunc)
                 }
-            }   
+            }
        )
     }
 
@@ -208,7 +217,13 @@ class FuncInfo {
 }
 
 /**
- * 抛出异常
+ * 解析路由函数注解并生成处理器代码。
+ *
+ * @param macroName 宏名称（HTTP 方法）
+ * @param attr 注解属性标记
+ * @param input 被注解函数标记
+ * @return 生成的处理器代码标记
+ * @throws Exception 如果注解目标不是函数
  */
 func parseFunc(macroName: String, attr: Tokens, input: Tokens): Tokens {
     let decl = parseDecl(input)

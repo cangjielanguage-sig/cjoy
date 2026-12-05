@@ -18,8 +18,19 @@ import std.io.StringReader
  * Properties 文件配置
  */
 public class PropertiesConfigLoader <: ConfigLoader {
+    /**
+     * 创建 Properties 文件配置加载器
+     *
+     * @param filePath Properties 配置文件路径
+     * @param priorityNum 配置优先级，默认值为 0
+     */
     public PropertiesConfigLoader(let filePath: String, let priorityNum!: Int = 0) {}
 
+    /**
+     * 从 Properties 文件加载配置，并将键名转换为 kebab-case
+     *
+     * @return 加载的配置映射
+     */
     public func load(): Map<String, Any> {
         let data = HashMap<String, Any>()
         try (fs: File = File(filePath, OpenMode.Read)) {
@@ -42,6 +53,11 @@ public class PropertiesConfigLoader <: ConfigLoader {
         data
     }
 
+    /**
+     * 配置优先级
+     *
+     * @return 优先级数值
+     */
     public prop priority: Int {
         get() {
             priorityNum

@@ -40,7 +40,7 @@ open class FuncInfo {
         var ret = Tokens()
         let funcName = decl.identifier
 
-        // not return type
+        // 无返回类型：调用后补空字符串
         try {
             decl.declType
         } catch (_: Exception) {
@@ -51,7 +51,7 @@ open class FuncInfo {
             return ret
         }
 
-        // check the return type
+        // 有返回类型：直接返回调用结果
         ret += quote(
             $(funcName)($(params))
         )

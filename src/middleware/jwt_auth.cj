@@ -24,6 +24,9 @@ private const JWT_PAYLOAD_CTX_KEY: String = "__jwt_payload__"
 
 /**
  * 从上下文中获取 JWT 令牌
+ *
+ * @param ctx 请求上下文
+ * @return 已解析的 JWT 令牌字符串，不存在时返回 None
  */
 public func getJwt(ctx: JoyContext): ?String {
     ctx.getCtxParam(JWT_CTX_KEY)
@@ -35,6 +38,9 @@ public func getJwt(ctx: JoyContext): ?String {
 public interface Jwtkey {
     /**
      * 返回签名和验证密钥
+     *
+     * @param jwt 待处理的 JWT，可用于按算法选择密钥
+     * @return 密钥数组，第 0 项为签名密钥，第 1 项为验证密钥
      */
     func getKeys(jwt: Jwt): Array<Any>
 }
@@ -51,6 +57,11 @@ public class HmacSigningkey <: Jwtkey {
     public HmacSigningkey(let key: Array<Byte>) {
     }
 
+    /**
+     * 返回 HMAC 签名与验证密钥（同一密钥）
+     *
+     * @return 包含两个相同 HMAC 密钥的数组
+     */
     public func getKeys(_: Jwt): Array<Any> {
         [key, key]
     }
@@ -69,6 +80,11 @@ public class RsaSigningkey <: Jwtkey {
     public RsaSigningkey(let privateKey: RSAPrivateKey, let publicKey: RSAPublicKey) {
     }
 
+    /**
+     * 返回 RSA 签名与验证密钥
+     *
+     * @return 第 0 项为私钥，第 1 项为公钥
+     */
     public func getKeys(_: Jwt): Array<Any> {
         [privateKey, publicKey]
     }
@@ -83,30 +99,33 @@ public class JwtAuth <: JoyMiddlewareHandler {
     /**
      * 构造 JwtAuth 实例。
      *
-     * @param realm 向用户显示的领域名称
-     * @param signingAlg 签名算法 -可能的值为 HS256、HS384、HS512、RS256、RS384 或 RS512
-     * @param keyProvider 用于获取签名或验证密钥的回调函数
-     * @param authenticator 执行用户身份验证的回调函数。必须在上下文中设置用户数据作为用户标识符，它将存储在 Claim 数组中
-     * @param authorizator 执行已认证用户授权的回调函数。仅在身份验证成功后调用。成功时返回 true，失败时返回 false
-     * @param setPayload 登录时调用的回调函数。使用此函数可以向 webtoken 添加额外的负载数据。请注意，负载未加密。jwt.io 上提到的属性不能用作映射的键
-     * @param unauthorized 用户可以定义自己的 Unauthorized 函数
-     * @param loginResponse 用户可以定义自己的 LoginResponse 函数
-     * @param logoutResponse 用户可以定义自己的 LogoutResponse 函数
-     * @param refreshResponse 用户可以定义自己的 RefreshResponse 函数
-     * @param timeout JWT 令牌的有效时长
-     * @param maxRefresh 刷新令牌的时长。客户端可以在 maxRefresh 结束前的最后时刻刷新令牌。这意味着令牌的最大有效时间跨度为 tokenTime + maxRefresh。默认为 0 表示不可刷新
-     * @param identityKey 设置身份密钥
-     * @param identityHandler 设置身份处理函数
-     * @param tokenLookup TokenLookup 是一个 "<source>:<name>" 形式的字符串，用于从请求中提取令牌。可能的值：header、query、cookie、param、form
-     * @param tokenHeadName 头部中的字符串
-     * @param sendCookie 作为 cookie 的令牌
-     * @param cookieMaxAge Cookie 的有效时长。可选，默认为 Timeout 值
-     * @param cookieSecure 是否使用安全 Cookie
-     * @param cookieHttpOnly 是否只允许 HTTP 访问 Cookie
-     * @param cookieDomain Cookie 域名
-     * @param cookieName Cookie 名称
-     * @param sendAuthorization 允许为每个请求返回授权头部
-     * @param jwtParserConfig 修改 jwt 解析配置
+     * 创建 JWT 认证中间件
+     *
+     * @param realm 认证领域名称，用于 WWW-Authenticate 响应头
+     * @param signingAlg 签名算法，支持 HS256、HS384、HS512、RS256、RS384、RS512
+     * @param keyProvider 提供签名与验证密钥的回调
+     * @param authenticator 登录时执行身份认证的回调，需自行设置响应状态；状态非 200 时登录终止
+     * @param authorizator 授权回调，在认证成功后调用；默认始终返回 true
+     * @param setPayload 登录时向 JWT 添加额外声明的回调；负载未加密，默认不添加
+     * @param unauthorized 认证或授权失败时的响应回调，默认写入状态码与 JSON 错误信息（401/403）
+     * @param loginResponse 登录成功回调，默认返回 200 及 token、expire
+     * @param logoutResponse 登出回调，默认返回 200 及 code
+     * @param refreshResponse 刷新成功回调，默认与 loginResponse 相同
+     * @param timeout JWT 有效时长，默认 30 分钟
+     * @param maxRefresh 允许刷新的时间窗口，默认 0 表示不可刷新；最大有效期不超过 timeout + maxRefresh
+     * @param identityKey 身份标识在上下文中的键名，默认 "identity"
+     * @param identityHandler 身份提取函数，默认从 JWT 声明中按 identityKey 读取
+     * @param tokenLookup 令牌提取位置，格式 "<source>:<name>"，默认 "header:Authorization"；支持 header、query、cookie、param、form
+     * @param tokenHeadName Authorization 头中的认证方案名，默认 "Bearer"；大小写不敏感，为空时不校验前缀
+     * @param sendCookie 是否将令牌写入 Cookie，默认 false
+     * @param cookieMaxAge Cookie 有效期，默认 30 分钟
+     * @param cookieSecure Cookie 是否仅限 HTTPS，默认 false
+     * @param cookieHttpOnly Cookie 是否禁止 JS 读取，默认 true
+     * @param cookieDomain Cookie 域名，默认为空
+     * @param cookieName Cookie 名称，默认 "jwt"
+     * @param sendAuthorization 是否在解析成功后回写 Authorization 响应头，默认 false
+     * @param jwtParserConfig JWT 解析配置；为 None 时使用要求过期时间与签发时间的默认配置
+     * @throws IllegalArgumentException 当 tokenLookup 格式或来源无效时
      */
     public JwtAuth(let realm!: String, let signingAlg!: String, let keyProvider!: Jwtkey,
         let authenticator!: JoyRequestHandlerFunc,
@@ -178,16 +197,22 @@ public class JwtAuth <: JoyMiddlewareHandler {
         }
     }
 
+    /**
+     * 解析并验证 JWT，认证成功后写入身份标识并继续处理链；失败时返回 401 或 403
+     *
+     * @param ctx 请求上下文
+     * @param chain 请求处理链
+     */
     public func handle(ctx: JoyContext, chain: JoyRequestHandlerChain): Unit {
         try {
-            // authentication: Explain Token
+            // 认证：解析并验证令牌
             setClaims(ctx)
             let identifier = identityHandler?(ctx) ?? ""
             if (identifier != "") {
                 ctx.setCtxParam(identityKey, identifier)
             }
 
-            // authorization callback
+            // 授权回调
             if (!authorizator(ctx, identifier)) {
                 doUnauthorized(ctx, HttpStatusCode.STATUS_FORBIDDEN, "authorizate failed")
                 return
@@ -199,6 +224,11 @@ public class JwtAuth <: JoyMiddlewareHandler {
         }
     }
 
+    /**
+     * 登录处理器：调用认证回调，认证通过后签发 JWT 并调用登录成功回调
+     *
+     * @param ctx 请求上下文
+     */
     public func loginHandler(ctx: JoyContext): Unit {
         authenticator(ctx)
         if (ctx.respStatus != HttpStatusCode.STATUS_OK) {
@@ -206,7 +236,7 @@ public class JwtAuth <: JoyMiddlewareHandler {
         }
 
         try {
-            // create the token
+            // 创建令牌
             let jwt = Jwt.create().alg(signingAlg)
             setPayload(ctx, jwt)
 
@@ -222,30 +252,40 @@ public class JwtAuth <: JoyMiddlewareHandler {
                 ctx.cookie(c)
             }
 
-            // callback loginResponse
+            // 登录成功回调
             loginResponse(ctx, HttpStatusCode.STATUS_OK, token, expire)
         } catch (ex: JwtException) {
             doUnauthorized(ctx, HttpStatusCode.STATUS_UNAUTHORIZED, ex.message)
         }
     }
 
+    /**
+     * 登出处理器：启用 Cookie 时清除 JWT Cookie，并调用登出回调
+     *
+     * @param ctx 请求上下文
+     */
     public func logoutHandler(ctx: JoyContext): Unit {
         if (sendCookie) {
-            // delete auth cookie
+            // 删除认证 Cookie
             let c = Cookie(cookieName, "", expires: DateTime.UnixEpoch, domain: cookieDomain, path: "/",
                 secure: cookieSecure, httpOnly: cookieHttpOnly)
             ctx.cookie(c)
         }
 
-        // callback logoutResponse
+        // 登出回调
         logoutResponse(ctx, HttpStatusCode.STATUS_OK)
     }
 
+    /**
+     * 刷新令牌处理器：在原令牌处于刷新窗口内时签发新令牌并调用刷新回调，否则返回 401
+     *
+     * @param ctx 请求上下文
+     */
     public func refreshTokenHandler(ctx: JoyContext): Unit {
         try {
             let origJwt = checkIfTokenExpire(ctx)
 
-            // create new token
+            // 创建新令牌
             let jwt = Jwt.create().alg(signingAlg)
             jwt.copyClaims(origJwt)
 
@@ -261,7 +301,7 @@ public class JwtAuth <: JoyMiddlewareHandler {
                 ctx.cookie(c)
             }
 
-            // callback refreshResponse
+            // 刷新成功回调
             refreshResponse(ctx, HttpStatusCode.STATUS_OK, token, expire)
         } catch (ex: JwtException) {
             doUnauthorized(ctx, HttpStatusCode.STATUS_UNAUTHORIZED, ex.message)
@@ -277,7 +317,7 @@ public class JwtAuth <: JoyMiddlewareHandler {
         }
 
         jwt.verifyWith(keyProvider.getKeys(jwt)[1])
-        // save token string if valid
+        // 校验通过后保存令牌字符串
         ctx.setCtxParam(JWT_CTX_KEY, token)
         jwt
     }

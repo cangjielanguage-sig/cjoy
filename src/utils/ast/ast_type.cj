@@ -15,14 +15,12 @@ import std.ast.*
 /**
  * 用于解析声明参数类型的类型节点信息解析器
  * 用于宏参数类型验证和内省
- *
- * @param supportTypes: 用于错误消息的描述支持类型的字符串
  */
 protected class TypeNodeInfo {
-    // the type of decl param
+    // 声明参数的类型
     protected var vtype: Token = Token()
 
-    // the type of Array<T>
+    // 容器元素类型，例如 Array<T> 中的 T
     protected var genericType: Token = Token()
     protected var genericIsPrimitive: Bool = false
 
@@ -33,7 +31,7 @@ protected class TypeNodeInfo {
     /**
      * 创建新的 TypeNodeInfo
      *
-     * @param supportTypes: 用于错误消息的描述支持类型的字符串
+     * @param supportTypes 用于错误消息的描述支持类型的字符串
      */
     public init(supportTypes: String) {
         this.supportTypes = supportTypes
@@ -42,8 +40,8 @@ protected class TypeNodeInfo {
     /**
      * 解析类型节点并提取类型信息
      *
-     * @param input: 用于错误报告的令牌
-     * @param varType: 要解析的类型节点
+     * @param input 用于错误报告的令牌
+     * @param varType 要解析的类型节点
      */
     protected func parse(input: Tokens, varType: TypeNode): Unit {
         match (varType) {

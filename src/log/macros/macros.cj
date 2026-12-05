@@ -14,18 +14,20 @@ import std.ast.Tokens
 public import cjoy.log.{JoyLoggerFactory, JoyLogMDC}
 
 /**
- * 创建日志记录器实例
+ * 创建日志记录器实例，生成名为 _JOY_LOGGER 的受保护字段。
  *
- * @attribute value 记录器名称，通常是类名或组件名
+ * @param input 记录器名称，通常是类名或组件名
+ * @return 创建日志记录器的字段声明令牌
  */
 public macro JoyCreateLogger(input: Tokens): Tokens {
     quote(protected let _JOY_LOGGER = JoyLoggerFactory.createLogger($input))
 }
 
 /**
- * 调试日志宏
+ * 调试日志宏，在输出前附带源文件、行号和包名 MDC 信息。
  *
- * @attribute value 日志消息，可以包含格式化占位符
+ * @param input 日志消息，可以包含格式化占位符
+ * @return 输出调试日志的表达式令牌
  */
 public macro JoyLogDebug(input: Tokens): Tokens {
     quote(JoyLogMDC.put(("file", @sourceFile()),  ("line", @sourceLine()), ("pkg", @sourcePackage()))
@@ -33,9 +35,10 @@ public macro JoyLogDebug(input: Tokens): Tokens {
 }
 
 /**
- * 信息日志宏
+ * 信息日志宏，在输出前附带源文件、行号和包名 MDC 信息。
  *
- * @attribute value 日志消息，可以包含格式化占位符
+ * @param input 日志消息，可以包含格式化占位符
+ * @return 输出信息日志的表达式令牌
  */
 public macro JoyLogInfo(input: Tokens): Tokens {
     quote(JoyLogMDC.put(("file", @sourceFile()), ("line", @sourceLine()), ("pkg", @sourcePackage()))
@@ -43,9 +46,10 @@ public macro JoyLogInfo(input: Tokens): Tokens {
 }
 
 /**
- * 警告日志宏
+ * 警告日志宏，在输出前附带源文件、行号和包名 MDC 信息。
  *
- * @attribute value 日志消息，可以包含格式化占位符
+ * @param input 日志消息，可以包含格式化占位符
+ * @return 输出警告日志的表达式令牌
  */
 public macro JoyLogWarn(input: Tokens): Tokens {
     quote(JoyLogMDC.put(("file", @sourceFile()), ("line", @sourceLine()), ("pkg", @sourcePackage()))
@@ -53,9 +57,10 @@ public macro JoyLogWarn(input: Tokens): Tokens {
 }
 
 /**
- * 错误日志宏
+ * 错误日志宏，在输出前附带源文件、行号和包名 MDC 信息。
  *
- * @attribute value 日志消息，可以包含格式化占位符
+ * @param input 日志消息，可以包含格式化占位符
+ * @return 输出错误日志的表达式令牌
  */
 public macro JoyLogError(input: Tokens): Tokens {
     quote(JoyLogMDC.put(("file", @sourceFile()), ("line", @sourceLine()), ("pkg", @sourcePackage()))

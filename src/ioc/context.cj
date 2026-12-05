@@ -157,6 +157,7 @@ class DefaultApplicationContext <: ApplicationContext {
      * @param f Bean 工厂
      * @param bt Bean 类型名称
      * @param classTypeSize 类类型数量
+     * @param allowPrototype 为 true 时允许返回原型 Bean，默认为 false
      * @return Bean 生命周期，如果未找到则返回 None
      * @throws IocException 如果存在多个候选者
      */
@@ -272,9 +273,9 @@ class DefaultApplicationContext <: ApplicationContext {
      * @param bean Bean 实例
      */
     public func addBean(name: String, beanType: String, bean: BeanLifecycle): Unit {
-        // 按Bean Name建立关系
+        // 按 Bean 名称建立关系
         _beans.add(name, bean)
-        // 按Bean类型建立关系
+        // 按 Bean 类型建立关系
         _beansByTypes.add(beanType, bean)
     }
 
@@ -289,7 +290,7 @@ class DefaultApplicationContext <: ApplicationContext {
             return
         }
         try {
-            // 按Bean依赖关系排序，创建所有Bean
+            // 按 Bean 依赖关系排序，创建所有 Bean
             let beans = _beanDependManager.getSortedBeanDepends()
             for (b in beans) {
                 match (_factories.get(b.beanType)) {
@@ -304,7 +305,7 @@ class DefaultApplicationContext <: ApplicationContext {
                 }
             }
 
-            // 初始化所有Bean
+            // 初始化所有 Bean
             for (bean in getAllBeans()) {
                 bean.afterInit()
             }

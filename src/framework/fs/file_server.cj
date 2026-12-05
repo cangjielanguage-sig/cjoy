@@ -1,12 +1,11 @@
 /*
- * Copyright (c) 2026 lanlingx(xiaotengfei) All rights reserved.
+ * Copyright (c) 2025 lanlingx(xiaotengfei) All rights reserved.
  * CJoy is licensed under Mulan PSL v2.
- * You can use this software according to terms and conditions of the Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
  * You may obtain a copy of Mulan PSL v2 at:
  *          http://license.coscl.org.cn/MulanPSL2
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
  * See the Mulan PSL v2 for more details.
- *
  */
 
 package cjoy.framework.fs
@@ -30,7 +29,6 @@ enum JoyCondResult {
 
 /**
  * 用于提供静态文件的文件服务器
- *
  */
 public class JoyFileServer {
     // 默认缓冲区大小
@@ -40,11 +38,10 @@ public class JoyFileServer {
     private static const INDEX_PAGE: String = "index.html"
 
     /**
-     * 从本地文件系统提供文件
+     * 从本地文件系统提供文件；目录会由 index.html 或目录列表响应。
      *
      * @param ctx joy 上下文
-     * @param filePath 要提供服务的文件路径
-     * @throws IOException 如果文件不存在
+     * @param filePath 要提供服务的文件或目录路径
      */
     public static func serveFile(ctx: JoyContext, filePath: Path): Unit {
         if (!exists(filePath)) {
@@ -63,13 +60,12 @@ public class JoyFileServer {
     }
 
     /**
-     * 从提供的读取器提供内容
+     * 基于本地文件提供内容，支持条件请求与 Range 请求。
      *
      * @param ctx joy 上下文
      * @param filePath 要提供服务的文件路径
      * @param modTime 内容修改时间，None 表示使用文件修改时间
-     * @param eTag 内容的 ETag，None 表示自动生成
-     * @throws IOException 如果文件不存在
+     * @param eTag 内容的 ETag，None 表示根据大小和修改时间自动生成
      */
     public static func serveContent(ctx: JoyContext, filePath: Path, modTime: ?DateTime, eTag: ?String): Unit {
         if (!exists(filePath)) {
@@ -88,7 +84,7 @@ public class JoyFileServer {
 
         // 获取修改时间，ETag 与 Last-Modified 必须使用同一时间源
         let realModTime = modTime ?? fileInfo.lastModificationTime
-        setLastLastModified(ctx, realModTime)
+        setLastModified(ctx, realModTime)
 
         // 生成ETag
         let realETag = eTag ?? JoyHttpEtag.generate(size, realModTime)
@@ -119,7 +115,6 @@ public class JoyFileServer {
      * @param ctx joy 上下文
      * @param dirPath 目录路径
      * @param fileInfo 目录文件信息
-     * @throws IOException 如果目录不存在
      */
     private static func serveDirectory(ctx: JoyContext, dirPath: Path, fileInfo: FileInfo): Unit {
         // 检查URL路径是否以/结尾
@@ -164,7 +159,7 @@ public class JoyFileServer {
             case _ => ()
         }
 
-        setLastLastModified(ctx, fileModTime)
+        setLastModified(ctx, fileModTime)
         ctx.header(JoyHttpConsts.HEADER_CONTENT_TYPE, "text/html; charset=utf-8")
 
         let writer = HttpResponseWriter(ctx.httpContext)
@@ -200,7 +195,7 @@ public class JoyFileServer {
         }
 
         // 解析 Range 头；解析失败且已写入错误响应时直接返回
-        var ranges: JoyHttpRangs
+        var ranges: JoyHttpRanges
         try {
             ranges = JoyHttpRange.parse(rangeStr, size)
         } catch (e: JoyHttpRangeNotSatisfiableException) {
@@ -260,7 +255,7 @@ public class JoyFileServer {
      * @param size 文件大小
      * @param contentType 内容类型
      */
-    private static func sendMultiRange(ctx: JoyContext, filePath: Path, ranges: JoyHttpRangs, size: Int64,
+    private static func sendMultiRange(ctx: JoyContext, filePath: Path, ranges: JoyHttpRanges, size: Int64,
         contentType: String): Unit {
         // 先确定边界，使 Content-Length（mimeSize）与 Content-Type 使用同一个边界值
         let boundaryWriter = JoyMultiPartWriter(CountingWriter())
@@ -286,7 +281,7 @@ public class JoyFileServer {
      * @param contentType 内容类型
      * @param boundary multipart 边界值
      */
-    private static func writeMultiPartBody(ctx: JoyContext, filePath: Path, ranges: JoyHttpRangs, size: Int64,
+    private static func writeMultiPartBody(ctx: JoyContext, filePath: Path, ranges: JoyHttpRanges, size: Int64,
         contentType: String, boundary: String): Unit {
         let writer = JoyHttpResponseWriter(ctx)
         let mw = JoyMultiPartWriter(writer, boundry: boundary)

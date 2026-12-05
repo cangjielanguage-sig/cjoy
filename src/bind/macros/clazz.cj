@@ -52,15 +52,15 @@ class BindClassInfo {
         )
     }
 
-    public static func parse(marcroName: String, input: Tokens): Tokens {
+    public static func parse(macroName: String, input: Tokens): Tokens {
         let (decl, pos) = parseDeclFragment(input)
         let classGen = ClassGenentor("Bind", decl)
 
         let ident = decl.identifier
-        let classInfo = BindClassInfo(marcroName, ident, classGen.variables)
+        let classInfo = BindClassInfo(macroName, ident, classGen.variables)
         let bindTokens = classInfo.genBindFunc()
-        let supperTokens = quote(JoyBindable<$(classInfo.classId)>)
-        let tokens = classGen.genTokens(supperTokens, bindTokens)
+        let superTokens = quote(JoyBindable<$(classInfo.classId)>)
+        let tokens = classGen.genTokens(superTokens, bindTokens)
 
         BindInfoCache.clear()
         tokens + Token(TokenKind.NL) + input[pos..]

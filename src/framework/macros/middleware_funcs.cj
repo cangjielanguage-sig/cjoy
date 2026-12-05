@@ -43,7 +43,7 @@ class MiddlewareInfo {
         quote(
             public class $(handlerName) <: JoyMiddlewareHandler {
                 public static let INSTANCE = $(handlerName)()
-                
+
                 init() {
                     JoyMiddlewares.addHandler($(getGroups()), this)
                 }
@@ -51,13 +51,18 @@ class MiddlewareInfo {
                 public func handle(ctx: JoyContext, chain: JoyRequestHandlerChain): Unit {
                     $(funcName)(ctx, chain)
                 }
-            }   
+            }
        )
     }
 }
 
 /**
- * @throws Exception
+ * 解析中间件函数注解并生成中间件处理器代码。
+ *
+ * @param attr 注解属性标记，无属性时为 None
+ * @param input 被注解函数标记
+ * @return 生成的中间件处理器代码标记
+ * @throws Exception 如果注解目标不是函数
  */
 func parseMiddlewareFunc(attr: ?Tokens, input: Tokens): Tokens {
     let decl = parseDecl(input)

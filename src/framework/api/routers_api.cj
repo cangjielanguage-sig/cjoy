@@ -180,7 +180,7 @@ public interface JoyRouters {
     }
 
     /**
-     * 添加匹配 `method` HTTP 方法的路由 `pattern` 来执行 `handler`。
+     * 添加匹配 `methods` 中 HTTP 方法的路由 `pattern` 来执行 `handler`。
      *
      * @param methods HTTP 方法数组
      * @param pattern 路由模式

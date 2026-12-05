@@ -17,9 +17,9 @@ import cjoy.utils.{MapToString}
 /**
  * 根据有效属性名称列表检查属性名称
  *
- * @param attrNames: 要检查的属性名称数组
- * @param validAttrNames: 有效属性名称数组
- * @return: (是否有效, 如果无效的错误消息) 的元组
+ * @param attrNames 要检查的属性名称数组
+ * @param validAttrNames 有效属性名称数组
+ * @return (是否有效, 如果无效的错误消息) 的元组
  */
 func checkAttr(attrNames: Array<String>, validAttrNames: Array<String>): (Bool, String) {
     let names = HashSet(attrNames)
@@ -36,10 +36,10 @@ func checkAttr(attrNames: Array<String>, validAttrNames: Array<String>): (Bool, 
 /**
  * 解析带有验证的宏属性
  *
- * @param tokens: 要解析的令牌
- * @param validKeys: 有效属性键列表
- * @param macroName: 用于错误消息的宏名称
- * @return: 解析后的属性映射
+ * @param tokens 要解析的令牌
+ * @param validKeys 有效属性键列表
+ * @param macroName 用于错误消息的宏名称
+ * @return 解析后的属性映射
  * @throws 如果属性无效
  */
 protected func parserAttrs(tokens: Tokens, validKeys!: Array<String>, macroName!: String): MapToString {
@@ -57,9 +57,9 @@ protected func parserAttrs(tokens: Tokens, validKeys!: Array<String>, macroName!
 /**
  * 使用分隔符令牌连接多个令牌列表
  *
- * @param tokensList: 要连接的令牌列表
- * @param separator: 在列表之间插入的令牌
- * @return: 连接的令牌
+ * @param tokensList 要连接的令牌列表
+ * @param separator 在列表之间插入的令牌
+ * @return 连接的令牌
  */
 protected func joinTokens(tokensList: ArrayList<Tokens>, separator: Token): Tokens {
     if (tokensList.isEmpty()) {
@@ -78,8 +78,8 @@ protected func joinTokens(tokensList: ArrayList<Tokens>, separator: Token): Toke
 /**
  * 从变量声明获取默认值令牌
  *
- * @param varDecl: 变量声明
- * @return: 表示默认值的令牌，或基于类型的默认值
+ * @param varDecl 变量声明
+ * @return 表示默认值的令牌，或基于类型的默认值
  */
 protected func getDefValueOfType(varDecl: VarDecl): Option<Tokens> {
     try {
@@ -97,8 +97,8 @@ protected func getDefValueOfType(varDecl: VarDecl): Option<Tokens> {
 /**
  * 基于类型获取默认值令牌
  *
- * @param typeNode: 类型节点
- * @return: 基于类型的默认值令牌，或 None
+ * @param typeNode 类型节点
+ * @return 基于类型的默认值令牌，或 None
  */
 protected func getDefValueOfType(typeNode: TypeNode): Option<Tokens> {
     match (typeNode) {
@@ -132,8 +132,8 @@ protected func getDefValueOfType(typeNode: TypeNode): Option<Tokens> {
 /**
  * 从声明获取泛型类型参数令牌
  *
- * @param decl: 声明
- * @return: 泛型类型参数令牌
+ * @param decl 声明
+ * @return 泛型类型参数令牌，无泛型参数时返回空令牌
  */
 protected func getGenericTypeParamsTokens(decl: Decl): Tokens {
     try {
@@ -145,10 +145,10 @@ protected func getGenericTypeParamsTokens(decl: Decl): Tokens {
 }
 
 /**
- * gets generic constraint tokens from a declaration
+ * 从声明中获取泛型约束令牌
  *
- * @param decl: the declaration
- * @return: concatenated generic constraint tokens
+ * @param decl 声明
+ * @return 拼接后的泛型约束令牌
  */
 protected func getGenericConstraintsTokens(decl: Decl): Tokens {
     let tokens = Tokens()

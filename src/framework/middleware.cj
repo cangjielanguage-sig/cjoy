@@ -14,7 +14,7 @@ import std.collection.{ArrayList, HashMap}
 import std.sort.sort
 import cjoy.framework.api.JoyMiddlewareHandler
 /**
- * 中间件处理器注册表，用于注册路由处理器
+ * 中间件处理器注册表，用于注册中间件处理器
  */
 public class JoyMiddlewares {
     // 同一个分组可以注册多个中间件，因此值使用列表保存

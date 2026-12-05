@@ -113,6 +113,17 @@ public class DefaultOAuth2Manager <: OAuth2Manager {
     // 授权码校验与删除必须原子执行，防止同一授权码被并发兑换两次
     private let _codeMutex = Mutex()
 
+    /**
+     * 创建默认 OAuth2 管理器
+     *
+     * @param clientStore 客户端存储，默认基于内存
+     * @param tokenStore 令牌存储，默认基于内存并自动清理过期令牌
+     * @param tokenGenerate 令牌生成器，默认使用安全随机数
+     * @param codeGenerate 授权码生成器，默认使用安全随机数
+     * @param validateURIFunc 重定向 URI 校验函数，默认精确匹配 scheme 与 host
+     * @param codeExpire 授权码有效期，默认 10 分钟
+     * @param clientPasswordVerifier 客户端密码验证器，为 None 时使用常量时间比较
+     */
     public init(
         clientStore!: ClientStore = MemoryClientStore(),
         tokenStore!: TokenStore = MemoryTokenStore(),
@@ -490,7 +501,7 @@ public class DefaultOAuth2Manager <: OAuth2Manager {
         if (token.refresh != "" && token.refreshExpiredIn != 0 &&
             token.refreshCreateAt.addSeconds(token.refreshExpiredIn) < ct) {
             @JoyLogError("[OAuth2] expired refresh token, create at ${token.refreshCreateAt}")
-            throw OAuthException(OAuthErrors.EXPIRED_REFRESHT_OKEN)
+            throw OAuthException(OAuthErrors.EXPIRED_REFRESH_TOKEN)
         }
         token
     }

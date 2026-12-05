@@ -75,12 +75,12 @@ public class FileSessionStorageTestCaseSuit {
         session.flush()
         @Assert(storage.exists(session.id))
 
-        // get session from storage
+        // 从存储中获取会话
         let sess = storage.getOrCreate(session.id, 8)
         let value = sess.get<String>("1") ?? ""
         @Assert(value, "value1")
 
-        // delete session
+        // 删除会话
         session.invalidate()
         @Assert(session.isInvalidated)
         @Assert(!storage.exists(session.id))
@@ -98,7 +98,7 @@ public class FileSessionStorageTestCaseSuit {
         session.set("1", "value1")
         session.flush()
 
-        // not in memory, will load from disk
+        // 不在内存中，将从磁盘加载
         let sess = storage.getOrCreate("123", 8)
         let value = sess.get<String>("1") ?? ""
         @Assert(value, "value1")

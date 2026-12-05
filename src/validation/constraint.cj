@@ -51,7 +51,7 @@ public class SizeConstraint <: JoyConstraint {
 /**
  * 字符串类型的长度约束。
  *
- * 验证字符串长度在 [min, max] 范围内（含）。
+ * 验证字符串的 Unicode 字符数（而非 UTF-8 字节数）在 [min, max] 范围内（含）。
  */
 public class LengthConstraint <: JoyConstraint {
     /**
@@ -62,8 +62,8 @@ public class LengthConstraint <: JoyConstraint {
     /**
      * 创建 LengthConstraint。
      *
-     * @param min 最小长度（含）
-     * @param max 最大长度（含）
+     * @param min 最小 Unicode 字符数（含）
+     * @param max 最大 Unicode 字符数（含）
      * @param msg 自定义错误消息（支持 {min} 和 {max} 占位符）
      */
     public LengthConstraint(public let min: Int, public let max: Int, let msg: String) {

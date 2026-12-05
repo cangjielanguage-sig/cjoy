@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 lanlingx(xiaotengfei) All rights reserved.
+ * Copyright (c) 2025 lanlingx(xiaotengfei) All rights reserved.
  * CJoy is licensed under Mulan PSL v2.
  * You can use this software according to the terms and conditions of the Mulan PSL v2.
  * You may obtain a copy of Mulan PSL v2 at:
@@ -167,7 +167,7 @@ public class RangeTestCaseSuit {
      */
     @TestCase
     public func testSumSize() {
-        let ranges: JoyHttpRangs = JoyHttpRangs()
+        let ranges: JoyHttpRanges = JoyHttpRanges()
         ranges.add(JoyHttpRange(start: 0, length: 10))
         ranges.add(JoyHttpRange(start: 10, length: 5))
         ranges.add(JoyHttpRange(start: 15, length: 3))

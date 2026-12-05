@@ -17,14 +17,17 @@ import cjoy.log.JoyLoggerFactory
 
 /**
  * 记录 HTTP 请求信息的访问日志中间件
- *
- * @param logger 日志器实例
- * @param filterFn 过滤函数，用于决定是否记录某个请求
  */
 public class AccessLog <: JoyMiddlewareHandler {
     private let _logger: Logger
     private let _filterFn: ?JoyRequestFilterFunc
 
+    /**
+     * 创建访问日志中间件
+     *
+     * @param logger 日志器实例，默认创建名为 "cjoy.middleware.accesslog" 的日志器
+     * @param filterFn 过滤函数，返回 true 时跳过记录，默认不过滤
+     */
     public init(logger!: ?Logger = None, filterFn!: ?JoyRequestFilterFunc = None) {
         if (let Some(l) <- logger) {
             _logger = l
@@ -34,6 +37,12 @@ public class AccessLog <: JoyMiddlewareHandler {
         _filterFn = filterFn
     }
 
+    /**
+     * 记录客户端 IP、方法、URL、状态码与耗时，然后继续处理链
+     *
+     * @param ctx 请求上下文
+     * @param chain 请求处理链
+     */
     public func handle(ctx: JoyContext, chain: JoyRequestHandlerChain): Unit {
         if (_filterFn?(ctx) ?? false) {
             chain.next(ctx)

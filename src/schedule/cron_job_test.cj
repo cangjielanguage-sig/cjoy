@@ -427,7 +427,7 @@ public class CronJobTestCaseSuit {
     // 月份步长匹配
     private func tickMonthStep(now: DateTime): Unit {
         // 测试步长匹配
-        let job13 = CronJob.parse("test13", "0 0 */2 * *", jobrun) // 每隔1个月执行
+        let job13 = CronJob.parse("test13", "0 0 */2 * *", jobrun) // 每隔一个月执行（奇数月）
         eprintln("job13: ${job13}")
         let months = [1, 3, 5, 7, 9, 11]
         for (month in months) {

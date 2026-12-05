@@ -79,26 +79,32 @@ public class Security <: JoyMiddlewareHandler {
      * @param featurePolicy 新头，允许站点控制哪些功能和 API 可以在浏览器中使用
      */
     public Security(
-        // AllowedHosts is a list of fully qualified domain names that are allowed. Default is empty list, which allows any and all host names.
+        // 允许的完全限定域名列表，默认为空（允许任意主机名）
         let allowedHosts!: Array<String> = [],
-        //  If FrameDeny is set to true, adds the X-Frame-Options header with the value of `DENY`. Default is false.
+        // 为 true 时添加 X-Frame-Options: DENY，默认 false
         let frameDeny!: Bool = false,
-        // CustomFrameOptionsValue allows the X-Frame-Options header value to be set with a custom value. This overrides the FrameDeny option.
+        // 自定义 X-Frame-Options 值，覆盖 frameDeny
         let customFrameOptionsValue!: String = "",
-        // If ContentTypeNosniff is true, adds the X-Content-Type-Options header  with the value `nosniff`. Default is false.
+        // 为 true 时添加 X-Content-Type-Options: nosniff，默认 false
         let contentTypeNosniff!: Bool = false,
-        // If BrowserXssFilter is true, adds the X-XSS-Protection header with the value `1; mode=block`. Default is false.
+        // 为 true 时添加 X-XSS-Protection: 1; mode=block，默认 false
         let browserXssFilter!: Bool = false,
-        // ContentSecurityPolicy allows the Content-Security-Policy header value to be set with a custom value. Default is "".
+        // 自定义 Content-Security-Policy 值，默认为空（不添加）
         let contentSecurityPolicy!: String = "",
-        // HTTP header "Referrer-Policy" governs which referrer information, sent in the Referrer header, should be included with requests made.
+        // 自定义 Referrer-Policy 值，默认为空（不添加）
         let referrerPolicy!: String = "",
-        // Prevent Internet Explorer from executing downloads in your site’s context
+        // 为 true 时添加 X-Download-Options: noopen，防止 IE 在站点上下文执行下载
         let ieNoOpen!: Bool = false,
-        // Feature Policy is a new header that allows a site to control which features and APIs can be used in the browser.
+        // 自定义 Feature-Policy 值，默认为空（不添加）
         let featurePolicy!: String = "") {
     }
 
+    /**
+     * 校验 Host 并写入各项安全响应头，Host 不在允许列表时返回 403
+     *
+     * @param ctx 请求上下文
+     * @param chain 请求处理链
+     */
     public func handle(ctx: JoyContext, chain: JoyRequestHandlerChain): Unit {
         if (!checkAllowHosts(ctx)) {
             ctx.status(HttpStatusCode.STATUS_FORBIDDEN)

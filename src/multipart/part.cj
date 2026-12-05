@@ -37,6 +37,7 @@ public class JoyMultiPart {
     var _memoryHandler: ?JoyMemoryMultiPartHandler = None
     var _diskHandler: ?JoyDiskMultiPartHandler = None
 
+    /** 创建新的多部分并分配唯一标识 */
     public init() {
         id = JoyMultiPart._nextId.fetchAdd(1)
     }

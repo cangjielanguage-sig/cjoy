@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2025 lanlingx(xiaotengfei) All rights reserved.
  * CJoy is licensed under Mulan PSL v2.
- * You can use this software according to the terms and conditions of the MCP PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
  * You may obtain a copy of Mulan PSL v2 at:
  *          http://license.coscl.org.cn/MulanPSL2
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
@@ -142,6 +142,12 @@ public class InMemoryEventStore <: EventStore {
         }
     }
 
+    /**
+     * 为指定会话和流打开事件流（不存在时创建）
+     *
+     * @param sessionId 唯一会话标识符
+     * @param streamId 唯一流标识符
+     */
     public func open(sessionId: String, streamId: String): Unit {
         synchronized(_storeLock) {
             match (_events.get(sessionId)) {
@@ -187,6 +193,13 @@ public class InMemoryEventStore <: EventStore {
         }
     }
 
+    /**
+     * 向指定会话和流追加事件
+     *
+     * @param sessionId 唯一会话标识符
+     * @param streamId 唯一流标识符
+     * @param data 要追加的事件数据
+     */
     public func append(sessionId: String, streamId: String, data: ByteBuffer): Unit {
         let _ = appendAndGetIndex(sessionId, streamId, data)
     }
@@ -210,6 +223,14 @@ public class InMemoryEventStore <: EventStore {
         index
     }
 
+    /**
+     * 检索指定索引之后的所有事件（跳过 GC 占位项）
+     *
+     * @param sessionId 唯一会话标识符
+     * @param streamId 唯一流标识符
+     * @param lastIndex 起始索引（不包含）
+     * @return 事件索引与数据的迭代器
+     */
     public func after(sessionId: String, streamId: String, lastIndex: Int64): Iterator<(Int64, ByteBuffer)> {
         let empty = ArrayList<(Int64, ByteBuffer)>().iterator()
         if (let Some(sessionEvents) <- _events.get(sessionId)) {

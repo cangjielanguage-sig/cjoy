@@ -106,7 +106,7 @@ class BindFieldGenerator {
             return quote(
                 $(varId): $(vType).bind(source, $(info.keyName()), $(info.getDefValue()), $(info.getTimeformat())).getOrDefault({=>$dv}))
         } else {
-            let msg = "not found bind ${varId.value} valude"
+            let msg = "not found bind ${varId.value} value"
             return quote(
                 $(varId): $(vType).bind(source, $(info.keyName()), $(info.getDefValue()), $(info.getTimeformat())).getOrThrow({=>throw Exception($msg)}))
         }

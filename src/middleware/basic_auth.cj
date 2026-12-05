@@ -33,7 +33,7 @@ func constantTimeEqual(a: String, b: String): Bool {
     diff == 0
 }
 
- /**
+/**
  * 用于过滤是否需要基本认证的函数类型
  */
 public type BasicAuthFilterFunc = (ctx: JoyContext) -> Bool
@@ -47,9 +47,23 @@ public type BasicAuthValidationFunc = (ctx: JoyContext, username: String, passwo
  * 基本认证中间件
  */
 public class BasicAuth <: JoyMiddlewareHandler {
+    /**
+     * 创建基本认证中间件
+     *
+     * @param realm 认证领域名称，用于 WWW-Authenticate 响应头
+     * @param creds 用户名到密码的映射，未指定 validateFunc 时用于校验
+     * @param validateFunc 自定义凭据校验函数，优先于 creds
+     * @param filterFunc 返回 true 时跳过认证，默认不过滤
+     */
     public BasicAuth(let realm: String, let creds: HashMap<String, String>,
         let validateFunc!: ?BasicAuthValidationFunc = None, let filterFunc!: ?BasicAuthFilterFunc = None) {}
 
+    /**
+     * 校验请求的基本认证凭据，失败返回 401，成功继续处理链
+     *
+     * @param ctx 请求上下文
+     * @param chain 请求处理链
+     */
     public func handle(ctx: JoyContext, chain: JoyRequestHandlerChain): Unit {
         if (let Some(fn) <- filterFunc) {
             if (fn(ctx)) {

@@ -18,9 +18,25 @@ import std.deriving.Derive
  */
 @Derive[ToString]
 class CronTick {
+    /**
+     * 创建时间刻度
+     *
+     * @param sec 秒
+     * @param min 分
+     * @param hour 时
+     * @param day 日
+     * @param month 月
+     * @param dayOfWeek 星期
+     */
     CronTick(let sec!: Int, let min!: Int, let hour!: Int, let day!: Int, let month!: Int, let dayOfWeek!: Int) {
     }
 
+    /**
+     * 从 DateTime 创建时间刻度
+     *
+     * @param dt 日期时间
+     * @return 对应的时间刻度
+     */
     static func of(dt: DateTime): CronTick {
         CronTick(sec: dt.second, min: dt.minute, hour: dt.hour, day: dt.dayOfMonth, month: dt.month.toInteger(),
             dayOfWeek: dt.dayOfWeek.toInteger())

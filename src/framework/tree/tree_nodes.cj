@@ -31,7 +31,7 @@ extend<T> TreeNodes<T> {
      * 静态节点按标签排序
      * 带有 '/' 尾部的参数节点被推到列表末尾
      */
-    func sortByLableTail() {
+    func sortByLabelTail() {
         // 根据标签对节点列表进行排序
         sort(this, by: {a, b => a._label.compare(b._label)})
         // 将尾部为 '/' 的参数节点推到列表末尾

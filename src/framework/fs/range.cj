@@ -65,7 +65,7 @@ class JoyHttpRange {
      * @throws IllegalArgumentException 如果范围字符串格式非法
      * @throws JoyHttpRangeNotSatisfiableException 如果所有范围均无法满足
      */
-    public static func parse(str: String, size: Int): JoyHttpRangs {
+    public static func parse(str: String, size: Int): JoyHttpRanges {
         if (str.isEmpty() || !str.startsWith(PREFIX)) {
             throw IllegalArgumentException("invalid http range, ${str}")
         }
@@ -75,7 +75,7 @@ class JoyHttpRange {
             throw IllegalArgumentException("invalid http range, ${str}")
         }
 
-        let res: JoyHttpRangs = JoyHttpRangs()
+        let res: JoyHttpRanges = JoyHttpRanges()
         var noOverlap = false
         for (s in remain.split(",")) {
             let x = trimString(s)
@@ -179,20 +179,23 @@ class JoyHttpRange {
  * 表示 Range 请求的所有范围均无法满足（RFC 7233 要求返回 416）
  */
 public class JoyHttpRangeNotSatisfiableException <: Exception {
+    /**
+     * 创建不可满足范围异常。
+     */
     public init() {
         super("invalid range: failed to overlap")
     }
 }
 
 /**
- * HTTP 范围列表的类型别名
+ * HTTP 范围列表的类型别名（拼写沿用既有 API）。
  */
-type JoyHttpRangs = ArrayList<JoyHttpRange>
+type JoyHttpRanges = ArrayList<JoyHttpRange>
 
 /**
- * JoyHttpRangs 的扩展函数
+ * JoyHttpRanges 的扩展函数
  */
-extend JoyHttpRangs {
+extend JoyHttpRanges {
     /**
      * 计算所有范围的总大小
      *
@@ -235,9 +238,9 @@ class CountingWriter <: OutputStream {
     var len = 0
 
     /**
-     * 将给定缓冲区写入写入器并增加字节计数
+     * 将给定缓冲区计入已写入字节数，不实际输出数据。
      *
-     * @param buffer 要写入的缓冲区
+     * @param buffer 要计入的字节缓冲区
      */
     public func write(buffer: Array<Byte>): Unit {
         len += buffer.size

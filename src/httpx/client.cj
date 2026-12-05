@@ -20,6 +20,13 @@ import stdx.encoding.url.{Form}
 import cjoy.context.Context
 import cjoy.framework.{JoyHttpConsts}
 
+/**
+ * 创建带超时与连接池配置的客户端构建器；HTTPS 且 verify 为 false 时跳过证书校验
+ *
+ * @param url 请求基础 URL，以 https 开头时应用 TLS 配置
+ * @param verify 是否验证 SSL 证书
+ * @return 配置完成的客户端构建器
+ */
 func defaultNoVerifyHttpCert(url: String, verify: Bool): ClientBuilder {
     let cb = ClientBuilder()
     if (url.startsWith("https")) {
@@ -43,7 +50,8 @@ func defaultNoVerifyHttpCert(url: String, verify: Bool): ClientBuilder {
 }
 
 /**
- * 支持连接池的 HTTP 客户端服务
+ * 支持连接池的 HTTP 客户端服务。构造时对 URL 调用 trimEnd("/") 去除尾部斜杠，
+ * 用于拼接请求路径；传给构建器的仍是原始 url。
  */
 public class JoyHttpClientService <: JoyHttpClient & Resource {
     private let _client: Client
@@ -55,7 +63,7 @@ public class JoyHttpClientService <: JoyHttpClient & Resource {
      *
      * @param url 基础 URL
      * @param verify 是否验证 SSL 证书，默认验证；如需跳过验证可显式传入 false
-     * @param budilerFn 可选的客户端构建器函数
+     * @param budilerFn 可选的客户端构建器函数，默认使用 defaultNoVerifyHttpCert
      */
     public init(url: String, verify!: Bool = true,
         budilerFn!: (url: String, verify: Bool) -> ClientBuilder = defaultNoVerifyHttpCert) {

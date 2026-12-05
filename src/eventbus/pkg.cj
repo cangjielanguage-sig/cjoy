@@ -13,6 +13,6 @@ package cjoy.eventbus
 import cjoy.log.macros.*
 
 /**
- * Create logger for EventBus module.
+ * 为事件总线模块创建日志记录器。
  */
 @JoyCreateLogger("cjoy.eventbus")

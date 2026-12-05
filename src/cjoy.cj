@@ -13,5 +13,5 @@ package cjoy
 public import cjoy.log.*
 public import cjoy.context.*
 public import cjoy.bind.*
-// framework depends on context, log, bind
+// framework 依赖 context、log 和 bind，按其依赖顺序重新导出
 public import cjoy.framework.*

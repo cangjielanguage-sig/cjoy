@@ -76,7 +76,7 @@ class McpSseClientTransport <: McpClientTransport {
         }
         _connected.store(true)
 
-        // recv sse message 
+        // 接收 SSE 消息并交给消费者处理
         let consumer_ = _consumer.getOrThrow()
         let connected_ = _connected
         spawn {

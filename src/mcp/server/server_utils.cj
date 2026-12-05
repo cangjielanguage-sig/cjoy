@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 lanlingx(xiaotengfei) All rights reserved.
+ * Copyright (c) 2025 lanlingx(xiaotengfei) All rights reserved.
  * CJoy is licensed under Mulan PSL v2.
  * You can use this software according to the terms and conditions of the Mulan PSL v2.
  * You may obtain a copy of Mulan PSL v2 at:
@@ -42,26 +42,26 @@ func isLoopbackAddress(address: String): Bool {
 
 
 /**
-* 验证 localhost 连接的 DNS 重绑定保护
-*
-* @param ctx 请求的 JoyContext
-* @param disableLocalhostProtection 禁用 localhost 保护
-* @return 如果通过 DNS 重绑定保护或已禁用返回 true
-*/
+ * 验证 localhost 连接的 DNS 重绑定保护
+ *
+ * @param ctx 请求的 JoyContext
+ * @param disableLocalhostProtection 禁用 localhost 保护
+ * @return 如果通过 DNS 重绑定保护或已禁用返回 true
+ */
 func validateLocalhostProtection(ctx: JoyContext, disableLocalhostProtection: Bool): Bool {
     if (disableLocalhostProtection) {
         return true
     }
 
-    // Check if request is from loopback address
+    // 检查请求是否来自回环地址
     let clientIP = ctx.getClientIP()
     let isLoopbackClient = isLoopbackAddress(clientIP)
 
-    // Check if host header is loopback address
+    // 检查 Host 请求头是否为回环地址
     let hostHeader = ctx.getHeader("Host") ?? ""
     let isLoopbackHost = isLoopbackAddress(hostHeader)
 
-    // If server is listening on loopback but host header is not, reject the request
+    // 若客户端来自回环地址但 Host 请求头不是回环地址，则拒绝请求
     if (isLoopbackClient && !isLoopbackHost) {
         let err = createErrorMsg("Forbidden: Invalid Host header for localhost connection")
         ctx.status(HttpStatusCode.STATUS_FORBIDDEN).json(err)
@@ -73,13 +73,13 @@ func validateLocalhostProtection(ctx: JoyContext, disableLocalhostProtection: Bo
 
 
 /**
-* 创建带有错误消息的 JSONRPCResponse
-*
-* @param msg 错误消息
-* @param code 错误代码（默认：JSONRPCConsts.ERR_INVALID_REQUEST）
-* @param data 额外的错误数据（可选）
-* @return 包含错误信息的 JSONRPCResponse
-*/
+ * 创建带有错误消息的 JSONRPCResponse
+ *
+ * @param msg 错误消息
+ * @param code 错误代码（默认：JSONRPCConsts.ERR_INVALID_REQUEST）
+ * @param data 额外的错误数据（可选）
+ * @return 包含错误信息的 JSONRPCResponse
+ */
 func createErrorMsg(msg: String, code!: Int = JSONRPCConsts.ERR_INVALID_REQUEST, data!: ?Any = None): JSONRPCResponse {
     @JoyLogError("[MCP] Error occurred")
     if (data.isSome()) {
@@ -91,11 +91,15 @@ func createErrorMsg(msg: String, code!: Int = JSONRPCConsts.ERR_INVALID_REQUEST,
 
 
 /**
-* 从请求上下文中获取用户ID
-* 在实际应用中，这里应该从JWT token或其他认证方式中提取用户ID
-*/
+ * 从请求上下文中获取用户ID
+ *
+ * 在实际应用中，这里应该从JWT token或其他认证方式中提取用户ID
+ *
+ * @param ctx 请求的 JoyContext
+ * @return 用户ID，未找到时返回空字符串
+ */
 func getUserIDFromContext(ctx: JoyContext): String {
-    // 从Authorization头中提取用户ID（简单示例）
+    // 从请求参数中提取用户ID（简单示例）
     if (let Some(userId) <- ctx.getParam("userID")) {
         return userId
     }
@@ -112,6 +116,8 @@ public struct McpPaginationUtils {
 
     /**
      * 创建分页工具实例
+     *
+     * @param pageSize 每页大小（默认：10）
      */
     public init(pageSize!: Int = 10) {
         this.pageSize = pageSize
@@ -119,6 +125,10 @@ public struct McpPaginationUtils {
 
     /**
      * 对集合进行分页
+     *
+     * @param collection 待分页的集合
+     * @param request 分页请求（含游标）
+     * @return 当前页数据及下一页游标（无更多数据时为 None）
      */
     public func paginate<T>(collection: ArrayList<T>, request: PaginatedRequest): (ArrayList<T>, ?String) {
         let startIndex = parseCursor(request)
@@ -150,6 +160,10 @@ public struct McpPaginationUtils {
 
     /**
      * 对 Map 进行分页
+     *
+     * @param collection 待分页的 Map
+     * @param request 分页请求（含游标）
+     * @return 当前页的值列表及下一页游标（无更多数据时为 None）
      */
     public func paginate<K, V>(collection: HashMap<K, V>, request: PaginatedRequest): (ArrayList<V>, ?String) where K<: Hashable & Comparable<K> {
         let startIndex = parseCursor(request)
@@ -183,6 +197,8 @@ public struct McpPaginationUtils {
 
     /**
      * 获取默认页面大小
+     *
+     * @return 每页大小
      */
     public func getPageSize(): Int {
         return pageSize

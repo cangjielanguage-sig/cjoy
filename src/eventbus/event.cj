@@ -32,6 +32,8 @@ public class Event {
 
     /**
      * 获取事件名称。
+     *
+     * @return 事件名称
      */
     public prop name: String {
         get() {
@@ -41,6 +43,8 @@ public class Event {
 
     /**
      * 以键值映射形式获取事件数据。
+     *
+     * @return 事件数据映射
      */
     public prop data: EventData {
         get() {
@@ -52,6 +56,8 @@ public class Event {
      * 获取事件是否已被中止。
      *
      * 为 true 时，不再有订阅者处理此事件。
+     *
+     * @return 事件是否已被中止
      */
     public prop isAborted: Bool {
         get() {
@@ -100,7 +106,7 @@ public class Event {
      *
      * @param T 期望的数据类型
      * @param name 数据键
-     * @return 如果存在且可以转换为类型 T 的数据值，否则为 null
+     * @return 存在且可转换为类型 T 的数据值，否则为 None
      */
     public func getData<T>(name: String): ?T {
         (_data.get(name) ?? Option<Any>.None) as T

@@ -33,7 +33,9 @@ public class Jwt {
     }
 
     /**
-     * 创建 JWT 并将其签名为令牌字符串
+     * 创建 JWT 实例
+     *
+     * @return JWT 实例，需随后调用 alg() 指定算法并 signWith() 签名
      */
     public static func create(): Jwt {
         Jwt()
@@ -41,6 +43,8 @@ public class Jwt {
 
     /**
      * 返回 JWT 的头部
+     *
+     * @return 可修改的头部对象（包含 typ、alg 等字段）
      */
     public prop headers: Headers {
         get() {
@@ -50,6 +54,8 @@ public class Jwt {
 
     /**
      * 返回 JWT 的声明
+     *
+     * @return 可修改的声明对象（如 exp、iat、iss 等标准声明）
      */
     public prop claims: Claims {
         get() {
@@ -60,7 +66,8 @@ public class Jwt {
     /**
      * 指定签名算法
      *
-     * @param alg 算法
+     * @param alg 算法标识符，如 "HS256"
+     * @return 当前 JWT 实例，便于链式调用
      * @throws JwtException 如果未找到签名算法
      */
     public func alg(alg: String): Jwt {
@@ -116,6 +123,7 @@ public class Jwt {
      * 使用算法密钥验证 JWT
      *
      * @param key 算法密钥，如 Array<Byte> 或 RSAPublicKey
+     * @return 当前 JWT 实例，便于链式调用
      * @throws JwtException 如果验证失败
      */
     public func verifyWith(key: Any): Jwt {
@@ -390,28 +398,32 @@ public class Jwt {
  * JWT (JSON Web Token) 解析器配置
  */
 public struct ParserConfig {
+    /**
+     * 创建解析器配置
+     *
+     * @param validMethods 允许的签名算法，为空时不限制
+     * @param skipClaimsValidation 是否跳过声明验证，默认 false
+     * @param leeway 时间校验容差窗口，默认 0
+     * @param timeFunc 自定义当前时间函数，主要用于测试，默认使用系统时间
+     * @param issueAtRequired 是否要求 iat 声明，默认 false
+     * @param expirationRequired 是否要求 exp 声明，默认 false
+     * @param notBeforeRequired 是否要求 nbf 声明，默认 false
+     * @param expectedAud 预期受众列表，为空时不校验；非空时要求 aud 声明至少包含一个
+     * @param expectedAllAud 是否要求 aud 声明包含全部预期受众，默认 false
+     * @param expectedIss 预期签发者，为空时不校验
+     * @param expectedSub 预期主题，为空时不校验
+     */
     public ParserConfig(
-        // 如果设置，则只有这些方法将被视为有效
         let validMethods!: Array<String> = Array(),
-        // 在令牌解析期间跳过声明验证
         let skipClaimsValidation!: Bool = false,
-        // 指定容差窗口
         let leeway!: Duration = Duration.second * 0,
-        // 主要用例是测试。如果要考虑时钟偏移，应使用指定 leeway 的方式
         let timeFunc!: ?() -> DateTime = None,
-        // 要求 `iat` 声明
         let issueAtRequired!: Bool = false,
-        // 要求 `exp` 声明
         let expirationRequired!: Bool = false,
-        // 要求 `nbf` 声明
         let notBeforeRequired!: Bool = false,
-        // 要求在 `aud` 声明中包含任意一个指定的受众。如果令牌中未列出受众或缺少 `aud` 声明，则验证失败
         let expectedAud!: Array<String> = [],
-        // 要求所有指定的受众
         let expectedAllAud!: Bool = false,
-        // 预期的签发者
         let expectedIss!: String = "",
-        // 预期的主题
         let expectedSub!: String = "") {
     }
 }

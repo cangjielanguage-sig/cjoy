@@ -18,59 +18,59 @@ import cjoy.utils.{ListToString, MapToString}
 /**
  * 用于将令牌解析为结构化值的访问者模式接口
  *
- * @param T: 从每个访问者方法返回的值的类型
+ * @param T 从每个访问者方法返回的值的类型
  */
 protected interface TokenVisitor<T> {
     /**
      * 数组解析开始时调用
      *
-     * @return: 数组值的容器
+     * @return 数组值的容器
      */
     func onArrayBegin(): T
 
     /**
      * 为每个数组项调用
      *
-     * @param list: 数组容器
-     * @param value: 项值
+     * @param list 数组容器
+     * @param value 项值
      */
     func onArrayItem(list: T, value: T): Unit
 
     /**
      * 数组解析结束时调用
      *
-     * @param list: 数组容器
+     * @param list 数组容器
      */
     func onArrayEnd(list: T): Unit
 
     /**
      * 对象解析开始时调用
      *
-     * @return: 对象键值对的容器
+     * @return 对象键值对的容器
      */
     func onObjBegin(): T
 
     /**
      * 为每个对象键值对调用
      *
-     * @param map: 对象容器
-     * @param key: 键
-     * @param value: 值
+     * @param map 对象容器
+     * @param key 键
+     * @param value 值
      */
     func onObjItem(map: T, key: String, value: T): Unit
 
     /**
      * 对象解析结束时调用
      *
-     * @param map: 对象容器
+     * @param map 对象容器
      */
     func onObjEnd(map: T): Unit
 
     /**
      * 为每个原子值调用
      *
-     * @param value: 值令牌
-     * @return: 转换后的值
+     * @param value 值令牌
+     * @return 转换后的值
      */
     func onValue(value: Token): T
 }
@@ -120,7 +120,7 @@ protected class TokenStrValueVisitor <: TokenVisitor<ToString> {
 /**
  * 使用访问者模式构建值的通用令牌解析器
  *
- * @param T: 解析结果类型
+ * @param T 解析结果类型
  */
 protected open class TokenParser<T> {
     let _tokens: Tokens
@@ -133,9 +133,9 @@ protected open class TokenParser<T> {
     /**
      * 创建新的令牌解析器
      *
-     * @param visitor: 用于构建解析值的访问者
-     * @param tokens: 要解析的令牌
-     * @param pos: 令牌中的起始位置
+     * @param visitor 用于构建解析值的访问者
+     * @param tokens 要解析的令牌
+     * @param pos 令牌中的起始位置，默认为 0
      */
     public init(visitor: TokenVisitor<T>, tokens: Tokens, pos!: Int64 = 0) {
         _visitor = visitor
@@ -149,10 +149,10 @@ protected open class TokenParser<T> {
     }
 
     /**
-     * asserts current token is of specified kind
+     * 断言当前令牌为指定类型
      *
-     * @param kind: expected token kind
-     * @throws Exception if current token kind doesn't match
+     * @param kind 期望的令牌类型
+     * @throws Exception 如果当前令牌类型不匹配
      */
     func assertToken(kind: TokenKind) {
         if (_currToken.kind != kind) {
@@ -164,9 +164,9 @@ protected open class TokenParser<T> {
     }
 
     /**
-     * moves to next token, optionally skipping newlines
+     * 移动到下一个令牌，可选跳过换行令牌
      *
-     * @param skipNL: if true, skip newline tokens
+     * @param skipNL 为 true 时跳过换行令牌，默认为 true
      */
     func next(skipNL!: Bool = true) {
         do {
@@ -181,9 +181,9 @@ protected open class TokenParser<T> {
     }
 
     /**
-     * asserts current token kind and moves to next
+     * 断言当前令牌类型并移动到下一个令牌
      *
-     * @param kind: token kind to skip
+     * @param kind 要跳过的令牌类型
      */
     func skip(kind: TokenKind) {
         assertToken(kind)
@@ -191,7 +191,7 @@ protected open class TokenParser<T> {
     }
 
     /**
-     * skips all newline tokens
+     * 跳过所有换行令牌
      */
     func skipNLs() {
         while (_pos < _tokens.size && _currToken.kind == TokenKind.NL) {
@@ -204,6 +204,12 @@ protected open class TokenParser<T> {
         }
     }
 
+    /**
+     * 解析当前令牌为结构化值
+     *
+     * @param parseValue 为 true 时按原子值解析，默认为 false
+     * @return 解析结果
+     */
     public func parse(parseValue!: Bool = false): T {
         skipNLs()
         if (!parseValue && _currToken.kind == TokenKind.IDENTIFIER) {
@@ -220,9 +226,9 @@ protected open class TokenParser<T> {
     }
 
     /**
-     * checks if current token is a value token
+     * 检查当前令牌是否为值令牌
      *
-     * @return: true if current token is a value (identifier, literal, etc.)
+     * @return 当前令牌是标识符、字面量等值时返回 true
      */
     func isValueToken() {
         match (_currToken.kind) {
@@ -233,9 +239,9 @@ protected open class TokenParser<T> {
     }
 
     /**
-     * checks and skips assignment or colon token
+     * 检查并跳过赋值或冒号令牌
      *
-     * @throws Exception if current token is not ASSIGN or COLON
+     * @throws Exception 如果当前令牌既不是 ASSIGN 也不是 COLON
      */
     func checkMidToken() {
         if (_currToken.kind == TokenKind.ASSIGN || _currToken.kind == TokenKind.COLON) {
@@ -247,9 +253,9 @@ protected open class TokenParser<T> {
     }
 
     /**
-     * parses key-value attributes (name = value pairs)
+     * 解析键值对属性（name = value 形式）
      *
-     * @return: parsed map of attributes
+     * @return 解析得到的属性映射
      */
     func parseAttr(): T {
         let map = _visitor.onObjBegin()
@@ -276,9 +282,9 @@ protected open class TokenParser<T> {
     }
 
     /**
-     * parses array tokens [item1, item2, ...]
+     * 解析数组令牌 [item1, item2, ...]
      *
-     * @return: parsed array value
+     * @return 解析得到的数组值
      */
     func parseArray(): T {
         skip(TokenKind.LSQUARE)
@@ -306,9 +312,9 @@ protected open class TokenParser<T> {
     }
 
     /**
-     * parses map tokens {key: value, ...}
+     * 解析映射令牌 {key: value, ...}
      *
-     * @return: parsed map value
+     * @return 解析得到的映射值
      */
     func parseMap(): T {
         skip(TokenKind.LCURL)

@@ -15,20 +15,39 @@ import std.collection.ArrayList
 import cjoy.utils.ast.{ClassGenentor, parserAttrs}
 import cjoy.utils.{MapToString, MapListGetFunc}
 
+/**
+ * Json 宏的类信息，负责生成序列化、反序列化和 schema 相关方法令牌。
+ */
 class JsonClassInfo {
+    // 类的标识符令牌
     let classId: Token
+    // 字段生成器列表
     let fields: ArrayList<JsonFieldGenerator>
+    // 类或结构体的描述
     let description: String
+    // 父类名称
     let superClass: String
+    // 用于区分子类型的字段名
     let subTypeField: String
+    // 是否通过字段存在性区分亚型
     let subTypeAs: ?Bool
+    // 子类型名称映射
     let subTypes: ?MapToString
 
+    // 是否为 class（否则为 struct）
     let isClass: Bool
+    // 声明是否带有 open 修饰符
     let isOpen: Bool
 
     /**
-     * @throws Exception
+     * 创建类信息并解析宏属性
+     *
+     * @param attr 宏属性令牌，可为空
+     * @param classId 类的标识符令牌
+     * @param vars 字段声明列表
+     * @param isClass 是否为 class
+     * @param isOpen 声明是否带有 open 修饰符
+     * @throws Exception 当子类型属性配置无效时报告诊断错误
      */
     init(attr: ?Tokens, classId: Token, vars: ArrayList<VarDecl>, isClass: Bool, isOpen: Bool) {
         this.classId = classId
@@ -94,6 +113,11 @@ class JsonClassInfo {
         tokens
     }
 
+    /**
+     * 生成 toJson / write 序列化方法令牌
+     *
+     * @return 序列化方法令牌
+     */
     func genSerializeFunc(): Tokens {
         let serTokens = getAllSerializeTokens()
         var callSuperTokens = Tokens()
@@ -305,6 +329,11 @@ class JsonClassInfo {
         )
     }
 
+    /**
+     * 生成 fromJson / read 反序列化方法令牌
+     *
+     * @return 反序列化方法令牌
+     */
     func genDeserializeFunc(): Tokens {
         let deserTokens = getAllDeserializeTokens()
         if (isClass) {
@@ -331,6 +360,11 @@ class JsonClassInfo {
         }
     }
 
+    /**
+     * 生成 schemaInfos / toSchema / toJsonSchema 方法令牌
+     *
+     * @return schema 方法令牌
+     */
     func genToSchemaFunc(): Tokens {
         var tokens = Tokens()
         for (f in this.fields) {
@@ -373,13 +407,20 @@ class JsonClassInfo {
         )
     }
 
+    /**
+     * 解析 Json 宏，生成带序列化、反序列化和 schema 方法的类/结构体声明
+     *
+     * @param attr 宏属性令牌，可为空
+     * @param input 类或结构体声明令牌
+     * @return 处理后的声明令牌
+     */
     public static func parse(attr: ?Tokens, input: Tokens): Tokens {
         let (decl, pos) = parseDeclFragment(input)
         let classGen = ClassGenentor("Json", decl)
 
         let ident = decl.identifier
         let classInfo = JsonClassInfo(attr, ident, classGen.variables, classGen.isClass, classGen.isOpen)
-        let supperTokens = quote(JsonSerializable & JsonDeserializable<$(classInfo.classId)> & Jsonable)
+        let superTokens = quote(JsonSerializable & JsonDeserializable<$(classInfo.classId)> & Jsonable)
 
         let serTokens = classInfo.genSerializeFunc()
         let deserTokens = classInfo.genDeserializeFunc()
@@ -389,7 +430,7 @@ class JsonClassInfo {
             $(deserTokens)
             $(schemaTokens)
         )
-        let tokens = classGen.genTokens(supperTokens, bindTokens)
+        let tokens = classGen.genTokens(superTokens, bindTokens)
         JsonInfoCache.clear()
 
         tokens + Token(TokenKind.NL) + input[pos..]

@@ -137,21 +137,31 @@ public class TokenGenerateRequest {
  * 授权配置参数
  */
 public class GrantConfig {
+    /**
+     * 创建授权配置
+     *
+     * @param accessTokenExp 访问令牌过期时间，0 表示永不过期
+     * @param refreshTokenExp 刷新令牌过期时间，0 表示永不过期
+     * @param isGenerateRefresh 是否生成刷新令牌
+     */
     public GrantConfig(
-        // 访问令牌过期时间，0 表示永不过期
         public let accessTokenExp: Duration,
-        // 刷新令牌过期时间，0 表示永不过期
         public let refreshTokenExp: Duration,
-        // 是否生成刷新令牌
         public let isGenerateRefresh: Bool
     ) {
     }
 
+    /** 授权码有效期，10 分钟 */
     public static let CODE_EXP = Duration.minute * 10
+    /** 授权码模式的令牌配置：访问令牌 2 小时、刷新令牌 72 小时、生成刷新令牌 */
     public static let AUTHORIZE_CODE_TOKEN_CFG = GrantConfig(Duration.hour * 2, Duration.hour * 24 * 3, true)
+    /** 隐式模式的令牌配置：访问令牌 1 小时、不生成刷新令牌 */
     public static let IMPLICIT_CODE_TOKEN_CFG = GrantConfig(Duration.hour * 1, Duration.Zero, false)
+    /** 密码模式的令牌配置：访问令牌 2 小时、刷新令牌 7 天、生成刷新令牌 */
     public static let PASSWOD_CODE_TOKEN_CFG = GrantConfig(Duration.hour * 2, Duration.hour * 24 * 7, true)
+    /** 客户端模式的令牌配置：访问令牌 2 小时、不生成刷新令牌 */
     public static let CLIENT_CODE_TOKEN_CFG = GrantConfig(Duration.hour * 2, Duration.Zero, false)
+    /** 刷新模式的令牌配置：不重新生成有效期，移除旧的访问与刷新令牌 */
     public static let REFRESH_CODE_TOKEN_CFG = RefreshingConfig(Duration.Zero, Duration.Zero, true, false, true, true)
 }
 
@@ -159,18 +169,22 @@ public class GrantConfig {
  * 刷新令牌配置
  */
 public class RefreshingConfig {
+    /**
+     * 创建刷新令牌配置
+     *
+     * @param accessTokenExp 访问令牌过期时间，0 表示永不过期
+     * @param refreshTokenExp 刷新令牌过期时间，0 表示永不过期
+     * @param isGenerateRefresh 是否生成刷新令牌
+     * @param isResetRefreshTime 是否重置刷新令牌创建时间
+     * @param isRemoveAccess 是否移除旧访问令牌
+     * @param isRemoveRefreshing 是否移除旧刷新令牌
+     */
     public RefreshingConfig(
-        // 访问令牌过期时间，0 表示永不过期
         public let accessTokenExp: Duration,
-        // 刷新令牌过期时间，0 表示永不过期
         public let refreshTokenExp: Duration,
-        // 是否生成刷新令牌
         public let isGenerateRefresh: Bool,
-        // 是否重置刷新创建时间
         public let isResetRefreshTime: Bool,
-        // 是否移除访问令牌
         public let isRemoveAccess: Bool,
-        // 是否移除刷新令牌
         public let isRemoveRefreshing: Bool
     ) {
     }
@@ -180,6 +194,16 @@ public class RefreshingConfig {
  * 服务器配置参数
  */
 public class ServerConfig {
+    /**
+     * 创建服务器配置
+     *
+     * @param tokenType 令牌类型，默认 "Bearer"
+     * @param allowGetAccessRequest 是否允许通过 GET 请求传递访问令牌，默认 false
+     * @param allowResponseTypes 允许的响应类型，默认 code 与 token
+     * @param allowGrantTypes 允许的授权模式，默认授权码、密码、客户端凭证与刷新令牌
+     * @param allowedCodeChallengeMethods 允许的 PKCE 挑战方法，默认 S256 与 plain
+     * @param forcePKCE 是否强制要求 PKCE，默认 false
+     */
     public ServerConfig(
         var tokenType!: String = "Bearer",
         var allowGetAccessRequest!: Bool = false,
@@ -198,6 +222,20 @@ public class ServerConfig {
  * 授权请求
  */
 public class AuthorizeRequest {
+    /**
+     * 创建授权请求
+     *
+     * @param responseType 响应类型
+     * @param clientId 客户端 ID
+     * @param scope 授权范围
+     * @param redirectURI 重定向 URI
+     * @param state 客户端状态值
+     * @param userId 用户 ID
+     * @param codeChallenge PKCE 代码挑战
+     * @param codeChallengeMethod PKCE 代码挑战方法
+     * @param accessTokenExp 访问令牌过期时间
+     * @param request HTTP 请求上下文
+     */
     public AuthorizeRequest(
         let responseType!: ResponseType,
         let clientId!: String,

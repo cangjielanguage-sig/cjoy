@@ -300,13 +300,14 @@ extend Bool <: JoyBindable<Bool> {
     }
 }
 
-// 目前未考虑 T 是 Option 类型的情况
 /**
  * 扩展 Array 类型：将绑定源绑定到 Array 类型
  */
 extend<T> Array<T> <: JoyBindable<Array<T>> where T <: JoyBindable<T> {
     /**
-     * 将绑定源绑定到数组
+     * 将绑定源绑定到数组。
+     *
+     * 源元素类型与目标类型不一致时（如 Array<Option<T>>），按元素类型逐项绑定。
      *
      * @param source 绑定源
      * @param name 字段名
@@ -388,7 +389,9 @@ private func bindTypedElements<T>(source: JoyBindSource, name: String): ?Array<T
  */
 extend<T> ArrayList<T> <: JoyBindable<ArrayList<T>> where T <: JoyBindable<T> {
     /**
-     * 将绑定源绑定到数组列表
+     * 将绑定源绑定到数组列表。
+     *
+     * 源元素类型与目标类型不一致时（如 ArrayList<Option<T>>），按元素类型逐项绑定。
      *
      * @param source 绑定源
      * @param name 字段名

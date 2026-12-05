@@ -110,16 +110,16 @@ public class JoyHttpClientServiceTestCaseSuit {
     @TestCase
     public func testGetOk() {
         try (rsp = _client.get(_ctx, "/httpx_handler")) {
-            assertReponse(rsp)
+            assertResponse(rsp)
         }
     }
 
-    private func assertReponse(rsp: JoyHttpResponse): Unit {
+    private func assertResponse(rsp: JoyHttpResponse): Unit {
         @Assert(rsp.status, 200)
         @Assert(rsp.text, "httpx_handler")
     }
 
-    private func assertReponse(rsp: JoyHttpResponse, exp: String): Unit {
+    private func assertResponse(rsp: JoyHttpResponse, exp: String): Unit {
         @Assert(rsp.status, 200)
         @Assert(rsp.text, exp)
     }
@@ -130,7 +130,7 @@ public class JoyHttpClientServiceTestCaseSuit {
     @TestCase
     public func testPostOk() {
         try (rsp = _client.post(_ctx, "/httpx_handler", Option<Any>.None)) {
-            assertReponse(rsp)
+            assertResponse(rsp)
         }
     }
 
@@ -140,7 +140,7 @@ public class JoyHttpClientServiceTestCaseSuit {
     @TestCase
     public func testPutOk() {
         try (rsp = _client.put(_ctx, "/httpx_handler", Option<Any>.None)) {
-            assertReponse(rsp)
+            assertResponse(rsp)
         }
     }
 
@@ -150,7 +150,7 @@ public class JoyHttpClientServiceTestCaseSuit {
     @TestCase
     public func testPatchOk() {
         try (rsp = _client.patch(_ctx, "/httpx_handler", Option<Any>.None)) {
-            assertReponse(rsp)
+            assertResponse(rsp)
         }
     }
 
@@ -160,7 +160,7 @@ public class JoyHttpClientServiceTestCaseSuit {
     @TestCase
     public func testDeleteOk() {
         try (rsp = _client.delete(_ctx, "/httpx_handler")) {
-            assertReponse(rsp)
+            assertResponse(rsp)
         }
     }
 
@@ -170,7 +170,7 @@ public class JoyHttpClientServiceTestCaseSuit {
     @TestCase
     public func testPostWithJson() {
         try (rsp = _client.send(_ctx, JoyHttpRequest.of("/httpx_handler").post().json(TestJsonData(a: "a", b: "b")))) {
-            assertReponse(rsp, "httpx_handlerab")
+            assertResponse(rsp, "httpx_handlerab")
         }
     }
 
@@ -180,7 +180,7 @@ public class JoyHttpClientServiceTestCaseSuit {
     @TestCase
     public func testPostWithJson2() {
         try (rsp = _client.send(_ctx, JoyHttpRequest.of("/httpx_handler").post().body(TestJsonData(a: "a", b: "b")))) {
-            assertReponse(rsp, "httpx_handlerab")
+            assertResponse(rsp, "httpx_handlerab")
         }
     }
 
@@ -191,7 +191,7 @@ public class JoyHttpClientServiceTestCaseSuit {
     public func testPostWithJson3() {
         try (rsp = _client.send(_ctx,
             JoyHttpRequest.of("/httpx_handler").post().body(JsonRequest(TestJsonData(a: "a", b: "b"))))) {
-            assertReponse(rsp, "httpx_handlerab")
+            assertResponse(rsp, "httpx_handlerab")
         }
     }
 
@@ -202,7 +202,7 @@ public class JoyHttpClientServiceTestCaseSuit {
     public func testPostWithJson4() {
         try (rsp = _client.send(_ctx,
             JoyHttpRequest.of("/httpx_handler").post().body(JsonRequest(JsonTool.toJson(TestJsonData(a: "a", b: "b")))))) {
-            assertReponse(rsp, "httpx_handlerab")
+            assertResponse(rsp, "httpx_handlerab")
         }
     }
 
@@ -220,7 +220,7 @@ public class JoyHttpClientServiceTestCaseSuit {
                         writer.writeFile("f2", 'file.txt', "file contents".toArray())
                 }
             ))) {
-            assertReponse(rsp, "textfile.txt")
+            assertResponse(rsp, "textfile.txt")
         }
     }
 
@@ -230,7 +230,7 @@ public class JoyHttpClientServiceTestCaseSuit {
     @TestCase
     public func testGetWithQuery() {
         try (rsp = _client.get(_ctx, "/httpx_handler", HashMap<String, ToString>([("q1", "v1")]))) {
-            assertReponse(rsp, "httpx_handlerv1")
+            assertResponse(rsp, "httpx_handlerv1")
         }
     }
 
@@ -242,7 +242,7 @@ public class JoyHttpClientServiceTestCaseSuit {
         let h = HttpHeaders()
         h.add("h1", "v1")
         try (rsp = _client.get(_ctx, "/httpx_handler", h)) {
-            assertReponse(rsp, "httpx_handlerv1")
+            assertResponse(rsp, "httpx_handlerv1")
         }
     }
 
@@ -254,7 +254,7 @@ public class JoyHttpClientServiceTestCaseSuit {
         let f = Form()
         f.add("p1", "v1")
         try (rsp = _client.postform(_ctx, "/httpx_handler", f)) {
-            assertReponse(rsp, "httpx_handlerv1")
+            assertResponse(rsp, "httpx_handlerv1")
         }
     }
 
@@ -264,7 +264,7 @@ public class JoyHttpClientServiceTestCaseSuit {
     @TestCase
     public func testPostForm2() {
         try (rsp = _client.send(_ctx, JoyHttpRequest.of("/httpx_handler").postform("p1", "v1"))) {
-            assertReponse(rsp, "httpx_handlerv1")
+            assertResponse(rsp, "httpx_handlerv1")
         }
     }
 
@@ -303,7 +303,7 @@ public class JoyHttpClientServiceTestCaseSuit {
         let c = BasicAuthClient(_client, username: "demo", password: "demo-password")
         let tc = RetryClient(c)
         try (rsp = tc.get(_ctx, "/basic_auth")) {
-            assertReponse(rsp, "basic_auth")
+            assertResponse(rsp, "basic_auth")
         }
     }
 
@@ -314,7 +314,7 @@ public class JoyHttpClientServiceTestCaseSuit {
     public func testTokenAuth() {
         let c = TokenAuthClient(_client, token: "abcd")
         try (rsp = c.get(_ctx, "/token_auth")) {
-            assertReponse(rsp, "token_auth")
+            assertResponse(rsp, "token_auth")
         }
     }
 }

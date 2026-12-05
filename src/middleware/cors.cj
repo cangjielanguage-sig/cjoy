@@ -33,10 +33,10 @@ public class CorsWildcard {
     }
 
     /**
-     * 检查字符串是否匹配通配符模式
+     * 检查字符串是否匹配通配符模式（忽略末尾的 :port，大小写需调用方先行统一）
      *
-     * @param str: 要检查的字符串
-     * @return: 如果匹配返回 true，否则返回 false
+     * @param str 要检查的字符串
+     * @return 如果匹配返回 true，否则返回 false
      */
     public func canMatch(str: String): Bool {
         // Origin 可能带端口，匹配时忽略末尾的 :port
@@ -72,7 +72,7 @@ public class Cors <: JoyMiddlewareHandler {
     // 来源可以包含通配符 (*) 来替换 0 个或多个字符
     //（例如：http://*.domain.com）。使用通配符会带来一定的性能损失。
     // 每个来源只能使用一个通配符。
-    // 默认值为 ["*"]
+    // 默认为空列表，即允许所有来源
     var _allowedOrigins: ArrayList<String> = ArrayList()
 
     // AllowOriginFunc 是一个自定义函数，用于验证来源。它接受来源作为参数，
@@ -106,6 +106,11 @@ public class Cors <: JoyMiddlewareHandler {
     // 处理 OPTIONS 方法。如果应用程序处理 OPTIONS，则打开此选项。
     let _optionsPassthrough: Bool
 
+    /**
+     * 创建允许所有来源、常用方法与所有请求头的 CORS 配置，并允许携带凭据
+     *
+     * @return 宽松的 CORS 中间件实例
+     */
     public static func allowAll(): Cors {
         Cors(allowedOrigins: ["*"],
             allowedMethods: [JoyHttpConsts.METHOD_HEAD, JoyHttpConsts.METHOD_GET, JoyHttpConsts.METHOD_POST,
@@ -113,6 +118,18 @@ public class Cors <: JoyMiddlewareHandler {
             allowedHeaders: ["*"], allowCredentials: true)
     }
 
+    /**
+     * 创建 CORS 中间件
+     *
+     * @param allowedOrigins 允许的来源列表，默认空表示允许所有；含 "*" 表示允许所有
+     * @param allowOriginFunc 自定义来源校验函数，设置后忽略 allowedOrigins
+     * @param allowedMethods 允许的方法列表，默认为 GET、POST、HEAD
+     * @param allowedHeaders 允许的请求头列表，默认 Origin、Accept、Content-Type
+     * @param exposedHeaders 允许公开给客户端的响应头列表
+     * @param allowCredentials 是否允许携带凭据，默认 false
+     * @param maxAge 预检结果缓存秒数，默认 0 表示不写入
+     * @param optionsPassthrough 预检请求是否继续交给后续处理器，默认 false（直接返回 200）
+     */
     public Cors(allowedOrigins!: Array<String> = [], allowOriginFunc!: ?AllowOriginFunc = None,
         allowedMethods!: Array<String> = [], allowedHeaders!: Array<String> = [], exposedHeaders!: Array<String> = [],
         allowCredentials!: Bool = false, maxAge!: Int = 0, optionsPassthrough!: Bool = false) {
@@ -175,6 +192,12 @@ public class Cors <: JoyMiddlewareHandler {
         _optionsPassthrough = optionsPassthrough
     }
 
+    /**
+     * 处理 CORS 请求：预检写入响应头后结束或透传，实际请求写入响应头后继续链路
+     *
+     * @param ctx 请求上下文
+     * @param chain 请求处理链
+     */
     public func handle(ctx: JoyContext, chain: JoyRequestHandlerChain): Unit {
         let hasOriginHeader = ctx.getHeader(JoyHttpConsts.HEADER_ORIGIN).isSome()
         if (ctx.method == JoyHttpConsts.METHOD_OPTIONS &&
@@ -293,7 +316,7 @@ public class Cors <: JoyMiddlewareHandler {
 
         let m = method.toAsciiUpper()
         if (m == JoyHttpConsts.METHOD_OPTIONS) {
-            // Always allow preflight requests
+            // 预检请求的方法始终允许
             return true
         }
 

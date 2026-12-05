@@ -57,7 +57,7 @@ class JoyHttpEtag {
      * @return 生成的 ETag 字符串
      */
     static func generate(size: Int64, modTime: DateTime): String {
-        // 简单处理，使用文件大小、修改时间和文件名生成ETag
+        // 使用文件大小与修改时间（秒）生成强 ETag
         let sizeStr = size.toString()
         let timeStr = modTime.toUnixTimeStamp().toSeconds().toString()
         "\"${sizeStr}-${timeStr}\""

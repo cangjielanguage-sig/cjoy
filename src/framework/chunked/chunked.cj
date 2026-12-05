@@ -14,7 +14,6 @@ import std.io.ByteBuffer
 import stdx.net.http.{HttpContext, HttpResponseWriter, HttpStatusCode}
 import stdx.encoding.json.stream.{JsonSerializable, JsonWriter}
 
-
 /**
  * 分块 HTTP 响应写入器的基类
  *
@@ -51,9 +50,9 @@ public open class ChunkedWriter {
     }
 
     /**
-     * 检查响应是否已结束
+     * 检查响应是否已结束；写入数据前调用，已结束时抛出 IllegalStateException。
      *
-     * @throws IllegalStateException 如果尝试在结束响应后发送数据
+     * @throws IllegalStateException 如果响应已结束
      */
     protected func checkEnd() {
         if (_end) {
@@ -62,7 +61,7 @@ public open class ChunkedWriter {
     }
 
     /**
-     * 结束分块响应
+     * 标记分块响应已结束；后续写入会被拒绝。
      */
     public func end(): Unit {
         _end = true
@@ -107,9 +106,10 @@ public class JoyChunkedWriter <: ChunkedWriter {
     }
 
     /**
-     * 将 JSON 可序列化数据写入分块响应并立即发送
+     * 将 JSON 可序列化数据写入分块响应并立即发送。
      *
      * @param data 要写入的 JSON 可序列化数据
+     * @param T JSON 可序列化的数据类型
      * @return 此 JoyChunkedWriter 实例，用于方法链式调用
      */
     public func writeJson<T>(data: T): JoyChunkedWriter where T <: JsonSerializable {

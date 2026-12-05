@@ -221,6 +221,7 @@ public class JoyMultiPartWriter <: Resource {
         _closed = true
     }
 
+    /** 判断写入器是否已关闭 */
     public func isClosed(): Bool {
         _closed
     }

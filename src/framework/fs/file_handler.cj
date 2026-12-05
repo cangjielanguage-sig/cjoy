@@ -1,12 +1,11 @@
 /*
- * Copyright (c) 2026 lanlingx(xiaotengfei) All rights reserved.
+ * Copyright (c) 2025 lanlingx(xiaotengfei) All rights reserved.
  * CJoy is licensed under Mulan PSL v2.
- * You can use this software according to terms and conditions of the Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
  * You may obtain a copy of Mulan PSL v2 at:
  *          http://license.coscl.org.cn/MulanPSL2
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
  * See the Mulan PSL v2 for more details.
- *
  */
 
 package cjoy.framework.fs
@@ -15,7 +14,6 @@ import stdx.net.http.{HttpStatusCode}
 import cjoy.framework.api.{JoyRequestHandler, JoyConfig, JoyContext}
 import std.fs.{Path, FileInfo, exists, canonicalize}
 import cjoy.log.macros.*
-
 
 /**
  * 用于服务单个文件的 JoyRequestHandler
@@ -53,7 +51,7 @@ public class JoyFileSystemServeHandler <: JoyRequestHandler {
      * 创建新的 JoyFileSystemServeHandler 实例
      *
      * @param root 要服务的文件系统根路径
-     * @param confg JoyConfig 实例
+     * @param config JoyConfig 实例
      */
     public init(root: Path, config: JoyConfig) {
         this._root = root
@@ -90,14 +88,14 @@ public class JoyFileSystemServeHandler <: JoyRequestHandler {
         // normalize 不解析符号链接，必须 realpath 后才能判断是否越出根目录
         let realPath = canonicalize(filePath)
         if (!isWithinRoot(_root, realPath)) {
-            @JoyLogWarn("forbidden to donwnload file ${filePath}")
+            @JoyLogWarn("forbidden to download file ${filePath}")
             ctx.status(HttpStatusCode.STATUS_FORBIDDEN)
             return
         }
 
         let fi = FileInfo(realPath)
         if (fi.isDirectory() || fi.isHidden() || !fi.canRead()) {
-            @JoyLogWarn("forbidden to donwnload file ${filePath}")
+            @JoyLogWarn("forbidden to download file ${filePath}")
             ctx.status(HttpStatusCode.STATUS_FORBIDDEN)
             return
         }

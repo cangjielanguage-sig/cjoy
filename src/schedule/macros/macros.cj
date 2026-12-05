@@ -15,8 +15,11 @@ import std.ast.Tokens
 /**
  * 注册一个定时任务
  *
- * @attribute name 任务名称
- * @attribute cron cron 表达式
+ * @attribute name 任务名称，默认使用函数名
+ * @attribute cron Cron 表达式
+ * @param attr 宏属性令牌
+ * @param input 函数声明令牌
+ * @return 原函数声明及任务注册令牌
  */
 public macro Scheduled(attr: Tokens, input: Tokens): Tokens {
     input + parseFunc("Scheduled", attr, input)

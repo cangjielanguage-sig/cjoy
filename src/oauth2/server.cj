@@ -41,6 +41,12 @@ public class OAuth2Server {
     private var _responseTokenHandleFunc: ?ResponseTokenHandleFunc = None
     private var _refreshingScopeHandleFunc: ?RefreshingScopeHandleFunc = None
 
+    /**
+     * 创建 OAuth2 服务器
+     *
+     * @param manager OAuth2 授权管理器
+     * @param cfg 服务器配置，默认使用 ServerConfig()
+     */
     public init(manager: OAuth2Manager, cfg!: ServerConfig = ServerConfig()) {
         _cfg = cfg
         _manager = manager
@@ -239,7 +245,9 @@ public class OAuth2Server {
     }
 
     /**
-     * 处理授权 HTTP 请求，您可以将此函数绑定到 `/authorize` 路径
+     * 处理授权 HTTP 请求，可绑定到 `/authorize` 路径
+     *
+     * @param ctx HTTP 请求上下文
      */
     public func authorizeRequestHandleFunc(ctx: JoyContext): Unit {
         // 保存已解析的请求，后续处理失败时仍可携带重定向地址返回错误
@@ -368,7 +376,7 @@ public class OAuth2Server {
         let cc = ctx.getForm("code_challenge") ?? ""
         if (cc == "" && _cfg.forcePKCE) {
             @JoyLogError("[OAuth2] invalid_request, code_challenge is empty")
-            throw OAuthException(OAuthErrors.CODE_CHALLENG_ERQUIRED)
+            throw OAuthException(OAuthErrors.CODE_CHALLENGE_REQUIRED)
         }
         if (cc != "" && cc.size < 43 || cc.size > 128) {
             @JoyLogError("[OAuth2] invalid_request, code_challenge len (${cc.size}) is invalid")
@@ -454,7 +462,9 @@ public class OAuth2Server {
     }
 
     /**
-     * 处理令牌 HTTP 请求，您可以将此函数绑定到 `/token` 路径
+     * 处理令牌 HTTP 请求，可绑定到 `/token` 路径
+     *
+     * @param ctx HTTP 请求上下文
      */
     public func tokenRequestHandleFunc(ctx: JoyContext): Unit {
         try {
@@ -617,6 +627,8 @@ public class OAuth2Server {
     /**
      * 验证持有者令牌
      *
+     * @param ctx HTTP 请求上下文
+     * @return 令牌信息
      * @throws OAuthException 如果令牌不存在或无效
      */
     public func validateBearerToken(ctx: JoyContext): TokenInfo {

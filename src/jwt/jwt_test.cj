@@ -58,7 +58,7 @@ public class JwtTestCaseSuit {
      */
     @TestCase
     public func testParseValidateSkipClaimsValidation() {
-        // issue at is invalid but skip claims validate
+        // 签发时间无效，但跳过声明验证
         let key = "abcd".toArray()
         let jwt = Jwt.create()
         jwt.alg("HS256")

@@ -78,18 +78,18 @@ public class ErrorResponse {
  * OAuth2 错误常量
  */
 public struct OAuthErrors {
-    // inner error
+    // 内部错误
     public static let INVALID_REDIRECT_URI = ErrorInfo(statusCode: 400, code: "invalid redirect uri")
     public static let INVALID_AUTHORIZE_CODE = ErrorInfo(statusCode: 400, code: "invalid authorize code")
     public static let INVALID_ACCESS_TOKEN = ErrorInfo(statusCode: 400, code: "invalid access token")
     public static let INVALID_REFRESH_TOKEN = ErrorInfo(statusCode: 400, code: "invalid refresh token")
-    public static let EXPIRED_ACCESS_TOKEN = ErrorInfo(statusCode: 400, code: "iexpired access token")
-    public static let EXPIRED_REFRESHT_OKEN = ErrorInfo(statusCode: 400, code: "expired refresh token")
+    public static let EXPIRED_ACCESS_TOKEN = ErrorInfo(statusCode: 400, code: "expired access token")
+    public static let EXPIRED_REFRESH_TOKEN = ErrorInfo(statusCode: 400, code: "expired refresh token")
     public static let MISSING_CODE_VERIFIER = ErrorInfo(statusCode: 400, code: "missing code verifier")
     public static let MISSING_CODE_CHALLENGE = ErrorInfo(statusCode: 400, code: "missing code challenge")
     public static let INVALID_CODE_CHALLENGE = ErrorInfo(statusCode: 400, code: "invalid code challenge")
 
-    // response error rfc6749#section-5.2
+    // RFC 6749 第 5.2 节定义的响应错误
     public static let INVALID_REQ = ErrorInfo(statusCode: 400, code: "invalid_request",
         description: "The request is missing a required parameter, includes an invalid parameter value, includes a parameter more than once, or is otherwise malformed")
     public static let UNAUTHORIZED_CLIENT = ErrorInfo(statusCode: 401, code: "unauthorized_client",
@@ -110,10 +110,10 @@ public struct OAuthErrors {
         description: "The provided authorization grant (e.g., authorization code, resource owner credentials) or refresh token is invalid, expired, revoked, does not match the redirection URI used in the authorization request, or was issued to another client")
     public static let UNSUPPORTED_GRANT_TYPE = ErrorInfo(statusCode: 401, code: "unsupported_grant_type",
         description: "The authorization grant type is not supported by the authorization server")
-    public static let CODE_CHALLENG_ERQUIRED = ErrorInfo(statusCode: 400, code: "invalid_request",
+    public static let CODE_CHALLENGE_REQUIRED = ErrorInfo(statusCode: 400, code: "invalid_request",
         description: "PKCE is required. code_challenge is missing")
     public static let UNSUPPORTED_CODE_CHALLENGE_METHOD = ErrorInfo(statusCode: 400, code: "invalid_request",
         description: "Selected code_challenge_method not supported")
     public static let INVALID_CODE_CHALLENGE_LEN = ErrorInfo(statusCode: 400, code: "invalid_request",
-        description: "Code challenge length must be between 43 and 128 charachters long")
+        description: "Code challenge length must be between 43 and 128 characters long")
 }

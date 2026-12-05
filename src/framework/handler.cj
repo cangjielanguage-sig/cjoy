@@ -21,6 +21,11 @@ import cjoy.ioc.BeanFactoryManager
 public class JoyOptionsHandler <: JoyRequestHandler {
     public static let INSTANCE = JoyOptionsHandler()
 
+    /**
+     * 处理 OPTIONS 请求，返回 Allow 头并以 200 OK 响应
+     *
+     * @param ctx 请求/响应上下文
+     */
     public func handle(ctx: JoyContext): Unit {
         if (let Some(methods) <- ctx.getCtxParam<Collection<String>>("methods")) {
             let allow = String.join(methods.toArray(), delimiter: ",")

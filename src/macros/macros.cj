@@ -10,7 +10,7 @@
 
 macro package cjoy.macros
 
-// reimport the macros
+// 重新导出所有特性宏，供用户统一导入
 public import cjoy.log.macros.*
 public import cjoy.framework.macros.*
 public import cjoy.ioc.macros.*

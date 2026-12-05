@@ -21,12 +21,18 @@ import cjoy.log.macros.*
  * 管理多个 Cron 任务的定时任务表
  */
 public class Crontab <: Resource {
+    /**
+     * 全局单例定时任务表
+     */
     public static let INSTANCE: Crontab = Crontab()
 
     private let _jobs: ConcurrentHashMap<String, CronJob>
     private let _timer: Timer
     private var _isClosed = false
 
+    /**
+     * 创建定时任务表并启动每秒触发的定时器
+     */
     public init() {
         let jobs = ConcurrentHashMap<String, CronJob>()
         _jobs = jobs
@@ -40,10 +46,16 @@ public class Crontab <: Resource {
         _timer.cancel()
     }
 
+    /**
+     * 销毁定时任务表，等同于关闭
+     */
     public func destroy(): Unit {
         close()
     }
 
+    /**
+     * 关闭定时任务表并取消定时器
+     */
     public func close(): Unit {
         if (_isClosed) {
             return
@@ -52,6 +64,11 @@ public class Crontab <: Resource {
         _isClosed = true
     }
 
+    /**
+     * 判断定时任务表是否已关闭
+     *
+     * @return 已关闭返回 true
+     */
     public func isClosed(): Bool {
         _isClosed
     }
@@ -79,6 +96,7 @@ public class Crontab <: Resource {
      * @param name 任务名称
      * @param cronExp Cron 表达式
      * @param fn 任务执行函数
+     * @throws ScheduleException 如果 Cron 表达式格式无效或字段越界
      */
     public func addJobIfAbsent(name: String, cronExp: String, fn: ScheduleFunc): Unit {
         let job = CronJob.parse(name, cronExp, fn)

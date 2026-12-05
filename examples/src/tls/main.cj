@@ -18,7 +18,7 @@ main(): Int64 {
         {
             ctx: JoyContext =>
             let name = ctx.getParam("name") ?? "no name"
-            ctx.string("name in paramter path, name=${name}")
+            ctx.string("name in parameter path, name=${name}")
         }
     )
     router.get(

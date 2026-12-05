@@ -38,6 +38,12 @@ public class JoyMultiPartFuncHandler <: JoyMultiPartHandler {
      */
     public JoyMultiPartFuncHandler(let handler: (JoyMultiPart, Array<Byte>) -> Unit) {}
 
+    /**
+     * 读取多部分内容时调用注册的函数回调
+     *
+     * @param part 正在处理的多部分
+     * @param data 当前部分的数据字节
+     */
     public func onPart(part: JoyMultiPart, data: Array<Byte>): Unit {
         handler(part, data)
     }
@@ -118,10 +124,12 @@ class JoyMemoryMultiPartHandler <: JoyMultiPartHandler & Resource {
         _cache.get("${id}")
     }
 
+    /** 判断处理器是否已关闭 */
     public func isClosed(): Bool {
         _isClosed
     }
 
+    /** 清空缓存并关闭内存处理器 */
     public func close(): Unit {
         if (_isClosed) {
             return
@@ -244,10 +252,12 @@ class JoyDiskMultiPartHandler <: JoyMultiPartHandler & Resource {
         _cache.get("${id}")
     }
 
+    /** 判断处理器是否已关闭 */
     public func isClosed(): Bool {
         _isClosed
     }
 
+    /** 关闭并删除所有缓存的临时文件 */
     public func close(): Unit {
         if (_isClosed) {
             return

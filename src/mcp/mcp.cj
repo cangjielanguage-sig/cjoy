@@ -10,7 +10,7 @@
 
 package cjoy.mcp
 
-// 仅导出 mcp.server
+// 导出 MCP 服务端及相关类型
 public import std.collection.{HashMap, ArrayList}
 public import cjoy.mcp.server.McpServer
 public import cjoy.bind.{JoyBindable, JoyBindSource}

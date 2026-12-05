@@ -19,6 +19,9 @@ import stdx.crypto.keys.{RSAPrivateKey, RSAPublicKey, PadOption, PSSOption}
 
 /**
  * 从文件加载 RSA 私钥
+ *
+ * @param path PEM 格式私钥文件路径
+ * @return RSA 私钥
  */
 public func loadRSAPrivateKey(path: String): RSAPrivateKey {
     RSAPrivateKey.decodeFromPem(readPermFile(path))
@@ -26,6 +29,10 @@ public func loadRSAPrivateKey(path: String): RSAPrivateKey {
 
 /**
  * 使用密码从文件加载 RSA 私钥
+ *
+ * @param path PEM 格式私钥文件路径
+ * @param password 解密私钥的密码
+ * @return RSA 私钥
  */
 public func loadRSAPrivateKey(path: String, password!: ?String): RSAPrivateKey {
     RSAPrivateKey.decodeFromPem(readPermFile(path), password: password)
@@ -33,6 +40,9 @@ public func loadRSAPrivateKey(path: String, password!: ?String): RSAPrivateKey {
 
 /**
  * 从文件加载 RSA 公钥
+ *
+ * @param path PEM 格式公钥文件路径
+ * @return RSA 公钥
  */
 public func loadRSAPublicKey(path: String): RSAPublicKey {
     RSAPublicKey.decodeFromPem(readPermFile(path))

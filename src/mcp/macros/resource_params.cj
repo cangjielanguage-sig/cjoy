@@ -16,8 +16,8 @@ import std.ast.*
  * 宏中资源参数的参数信息
  */
 class ResourceParamInfo <: ParamInfo {
-    init(marcroName: String) {
-        super(marcroName)
+    init(macroName: String) {
+        super(macroName)
     }
 
     func genBindVarTokens(): Tokens {

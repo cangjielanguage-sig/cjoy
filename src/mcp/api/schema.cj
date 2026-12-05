@@ -264,14 +264,26 @@ public open class ResourceContents <: BaseMessage {
 }
 
 
+/**
+ * MCP 协议常量集合
+ *
+ * 集中定义协议版本、角色、请求头、方法名与 SSE 事件名等常量。
+ */
 public struct McpConsts {
-    // protocol versions
+    /** 协议版本 2025-03-26 */
     public static const PROTOCOL_VERSION_20250326 = "2025-03-26"
+    /** 协议版本 2025-06-18 */
     public static const PROTOCOL_VERSION_20250618 = "2025-06-18"
+    /** 协议版本 2025-11-25 */
     public static const PROTOCOL_VERSION_20251125 = "2025-11-25"
+    /** 当前使用的最新协议版本 */
     public static const LASTEST_PROTOCOL_VERSION = PROTOCOL_VERSION_20251125
 
-    // supported protocol versions
+    /**
+     * 获取支持的全部协议版本
+     *
+     * @return 协议版本数组
+     */
     public static func supportedProtocolVersions(): Array<String> {
         [
             PROTOCOL_VERSION_20250326,
@@ -280,34 +292,49 @@ public struct McpConsts {
         ]
     }
 
-    // role
+    /** 用户角色 */
     public static const ROLE_USER = "user"
+    /** 助手角色 */
     public static const ROLE_ASSISTANT = "assistant"
 
-    // headers
+    /** 协议版本请求头名称 */
     public static const HEADER_PROTOCOL_VERSION = "Mcp-Protocol-Version"
 
-    // methods
+    /** 初始化方法名 */
     public static const METHOD_INITIALIZE = "initialize"
+    /** 初始化完成通知方法名 */
     public static const METHOD_NOTIFICATION_INITIALIZED = "notifications/initialized"
+    /** ping 方法名 */
     public static const METHOD_PING = "ping"
+    /** 工具列表方法名 */
     public static const METHOD_TOOLS_LIST = "tools/list"
+    /** 工具调用方法名 */
     public static const METHOD_TOOLS_CALL = "tools/call"
+    /** 工具列表变更通知方法名 */
     public static const METHOD_NOTIFICATION_TOOLS_LIST_CHANGED = "notifications/tools/list_changed"
+    /** 资源列表方法名 */
     public static const METHOD_RESOURCES_LIST = "resources/list"
+    /** 资源模板列表方法名 */
     public static const METHOD_RESOURCES_TEMPLATES_LIST = "resources/templates/list"
+    /** 资源读取方法名 */
     public static const METHOD_RESOURCES_READ = "resources/read"
+    /** 资源列表变更通知方法名 */
     public static const METHOD_NOTIFICATION_RESOURCES_LIST_CHANGED = "notifications/resources/list_changed"
+    /** 提示列表方法名 */
     public static const METHOD_PROMPTS_LIST = "prompts/list"
+    /** 提示获取方法名 */
     public static const METHOD_PROMPTS_GET = "prompts/get"
+    /** 提示列表变更通知方法名 */
     public static const METHOD_NOTIFICATION_PROMPTS_LIST_CHANGED = "notifications/prompts/list_changed"
 
-    // event
+    /** 消息事件名 */
     public static const EVENT_MESSAGE = "message"
+    /** 端点事件名 */
     public static const EVENT_ENDPOINT = "endpoint"
 
-    // header
+    /** 会话 ID 请求头名称 */
     public static const HEADER_MCP_SESSION_ID = "mcp-session-id"
+    /** 最后事件 ID 请求头名称 */
     public static const HEADER_LAST_EVENT_ID = "last-event-id"
 }
 

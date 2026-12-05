@@ -13,7 +13,7 @@ macro package cjoy.validation.macros
 import std.ast.*
 
 func parseNestedValid(input: Tokens): Unit {
-    let errMsg = "@NestedValid macro only using for the func paramter or the var field of struct or class"
+    let errMsg = "@NestedValid macro only using for the func parameter or the var field of struct or class"
     try {
         let varDecl: Decl = parseDecl(input)
         assertParentContext("Valid")

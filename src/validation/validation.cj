@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2025 lanlingx(xiaotengfei) All rights reserved.
  * CJoy is licensed under Mulan PSL v2.
- * You can use this software according to the terms and constraints of the Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
  * You may obtain a copy of Mulan PSL v2 at:
  *          http://license.coscl.org.cn/MulanPSL2
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
@@ -49,9 +49,9 @@ extend String <: JoyValidatable {
     /**
      * 使用约束验证字符串值。
      *
-     * 支持的约束：LengthConstraint、NotEmptyConstraint、
+     * 支持的约束：LengthConstraint（按 Unicode 字符数校验）、NotEmptyConstraint、
      * NotBlankConstraint、PatternConstraint、ChMobilePhoneConstraint、
-     * EmailConstraint、IPV4Constraint、EnumStrConstraint
+     * EmailConstraint、IPV4Constraint、EnumStrConstraint、EqualFieldConstraint（类级验证时由生成的验证代码处理，此处忽略）
      *
      * @param field 字段名
      * @param _ 嵌套验证标志（未使用）

@@ -272,7 +272,7 @@ class FieldInfoCache {
 }
 
 abstract class ConstraintGenerator {
-    ConstraintGenerator(let marcroName: String) {}
+    ConstraintGenerator(let macroName: String) {}
 
     /**
      * 条件表达式，满足时才执行校验
@@ -294,12 +294,12 @@ abstract class MinMaxBaseConstraintGenerator <: ConstraintGenerator {
     var max: String = "100"
     var msg: String = ""
 
-    init(marcroName: String) {
-        super(marcroName)
+    init(macroName: String) {
+        super(macroName)
     }
 
     protected func parseAttr(attr: Tokens): Unit {
-        let map: MapToString = parserAttrs(attr, validKeys: ["min", "max", "msg", "when"], macroName: marcroName)
+        let map: MapToString = parserAttrs(attr, validKeys: ["min", "max", "msg", "when"], macroName: macroName)
         this.min = map.getString("min") ?? "0"
         this.max = map.getString("max") ?? "100"
         this.msg = map.getString("msg") ?? ""
@@ -310,12 +310,12 @@ abstract class MinMaxBaseConstraintGenerator <: ConstraintGenerator {
 abstract class MsgBaseConstraintGenerator <: ConstraintGenerator {
     var msg: String = ""
 
-    init(marcroName: String) {
-        super(marcroName)
+    init(macroName: String) {
+        super(macroName)
     }
 
     protected func parseAttr(attr: Tokens): Unit {
-        let map: MapToString = parserAttrs(attr, validKeys: ["msg", "when"], macroName: marcroName)
+        let map: MapToString = parserAttrs(attr, validKeys: ["msg", "when"], macroName: macroName)
         this.msg = map.getString("msg") ?? ""
         this.when = map.getString("when") ?? ""
     }
@@ -382,7 +382,7 @@ class PatternConstraintGenerator <: ConstraintGenerator {
     }
 
     protected func parseAttr(attr: Tokens): Unit {
-        let map: MapToString = parserAttrs(attr, validKeys: ["regex", "msg", "when"], macroName: marcroName)
+        let map: MapToString = parserAttrs(attr, validKeys: ["regex", "msg", "when"], macroName: macroName)
         this.regex = map.getString("regex") ?? ""
         this.msg = map.getString("msg") ?? ""
         this.when = map.getString("when") ?? ""
@@ -403,7 +403,7 @@ class DateTimeRangeConstraintGenerator <: ConstraintGenerator {
     }
 
     protected func parseAttr(attr: Tokens): Unit {
-        let map: MapToString = parserAttrs(attr, validKeys: ["before", "after", "msg", "when"], macroName: marcroName)
+        let map: MapToString = parserAttrs(attr, validKeys: ["before", "after", "msg", "when"], macroName: macroName)
         this.before = map.getString("before") ?? "DateTime.now().addYears(1)"
         this.after = map.getString("after") ?? "DateTime.now()"
         this.msg = map.getString("msg") ?? ""
@@ -461,7 +461,7 @@ class EnumStrConstraintGenerator <: ConstraintGenerator {
     }
 
     protected func parseAttr(attr: Tokens): Unit {
-        let map: MapToString = parserAttrs(attr, validKeys: ["values", "msg", "when"], macroName: marcroName)
+        let map: MapToString = parserAttrs(attr, validKeys: ["values", "msg", "when"], macroName: macroName)
         this.values = map.getList("values") ?? ArrayList<ToString>()
         this.msg = map.getString("msg") ?? ""
         this.when = map.getString("when") ?? ""
@@ -484,7 +484,7 @@ class EnumIntConstraintGenerator <: ConstraintGenerator {
     }
 
     protected func parseAttr(attr: Tokens): Unit {
-        let map: MapToString = parserAttrs(attr, validKeys: ["values", "msg", "when"], macroName: marcroName)
+        let map: MapToString = parserAttrs(attr, validKeys: ["values", "msg", "when"], macroName: macroName)
         this.values = map.getList("values") ?? ArrayList<ToString>()
         this.msg = map.getString("msg") ?? ""
         this.when = map.getString("when") ?? ""
@@ -507,7 +507,7 @@ class EqualFieldConstraintGenerator <: ConstraintGenerator {
     }
 
     protected func parseAttr(attr: Tokens): Unit {
-        let map: MapToString = parserAttrs(attr, validKeys: ["field", "msg", "when"], macroName: marcroName)
+        let map: MapToString = parserAttrs(attr, validKeys: ["field", "msg", "when"], macroName: macroName)
         this.targetField = map.getString("field") ?? ""
         this.msg = map.getString("msg") ?? ""
         this.when = map.getString("when") ?? ""
@@ -555,7 +555,7 @@ func parseConstraint(catgory: ConstraintCatgory, attr: ?Tokens, input: Tokens): 
         constraint.parseAttr(a)
     }
 
-    let errMsg = "@${constraint.marcroName} macro only using for the func paramter or the var field of struct or class"
+    let errMsg = "@${constraint.macroName} macro only using for the func parameter or the var field of struct or class"
     try {
         let varDecl: Decl = parseDecl(input)
         match (varDecl) {

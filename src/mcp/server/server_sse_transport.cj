@@ -66,14 +66,14 @@ class McpSseServerTransport <: McpServerTransport {
 
         @JoyLogInfo("[MCP] recv sse request from ${ctx.getClientIP()}")
         let emitter = ctx.eventEmitter()
-        // create session
+        // 创建会话
         let sessionId = secureRandStr(16)
         let state = McpServerSessionState(sessionId, emitter)
         let transport = McpSseServerSessionTransport(emitter, state, _sessions)
         let session = DefaultMcpServerSession(sessionId, transport, false, false)
         _sessions.add(sessionId, SessionInfo(session, getUserIDFromContext(ctx)))
 
-        // notify endpoint
+        // 通知客户端消息端点
         try {
             let data = "${_messageEndpoint}?sessionId=${sessionId}"
             sendEvent(emitter, McpConsts.EVENT_ENDPOINT, data)
@@ -86,7 +86,7 @@ class McpSseServerTransport <: McpServerTransport {
             return
         }
 
-        // blocking
+        // 阻塞等待会话结束
         state.waitEnd()
         _sessions.remove(sessionId)
     }
@@ -108,14 +108,14 @@ class McpSseServerTransport <: McpServerTransport {
             return
         }
 
-        // find session by id
+        // 按 ID 查找会话
         if (let Some(sess) <- _sessions.get(sessionId)) {
             // 防止会话劫持：检查用户身份是否匹配
             if (!sessionUserMatches(ctx, sess, sessionId)) {
                 return
             }
 
-            // call method handle
+            // 调用方法处理器
             if (let Some(message) <- readMessage(ctx, sessionId)) {
                 dispatchToSession(ctx, sess, message, sessionId)
             }
@@ -195,7 +195,7 @@ class McpSseServerTransport <: McpServerTransport {
      * @param message 要发送的消息
      */
     public func send(_: ByteBuffer): Unit {
-        // nothing
+        // 无需处理
     }
 
     /**

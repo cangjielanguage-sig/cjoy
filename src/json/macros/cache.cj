@@ -13,6 +13,9 @@ macro package cjoy.json.macros
 import std.ast.*
 import std.collection.HashMap
 
+/**
+ * JsonField 宏解析出的字段信息缓存，按字段名索引。
+ */
 class JsonInfoCache {
     static let FIELD_INFOS: HashMap<String, JsonFieldInfo> = HashMap()
 
@@ -26,18 +29,18 @@ class JsonInfoCache {
     /**
      * 添加字段信息到缓存
      *
-     * @param vid: 变量标识符
-     * @param info: 字段信息
+     * @param vid 变量标识符
+     * @param info 字段信息
      */
     public static func addCache(vid: String, info: JsonFieldInfo): Unit {
         FIELD_INFOS.add(vid, info)
     }
 
     /**
-     * 从变量声明创建 json 字段生成器
+     * 从变量声明创建 JSON 字段生成器
      *
-     * @param vd: 变量声明
-     * @return: json 字段生成器
+     * @param vd 变量声明
+     * @return JSON 字段生成器
      */
     public static func create(vd: VarDecl): JsonFieldGenerator {
         let vtypeTokens = vd.declType.toTokens()

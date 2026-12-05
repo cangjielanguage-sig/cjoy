@@ -17,6 +17,12 @@ import cjoy.framework.Joy
  * 用于定时任务执行的调度上下文
  */
 public class ScheduleContext <: MapContext {
+    /**
+     * 按名称从默认应用上下文中获取服务
+     *
+     * @param name 服务名称
+     * @return 服务实例，未找到返回 None
+     */
     public func getService<T>(name: String): ?T {
         Joy.default().getService<T>(name)
     }
@@ -31,6 +37,11 @@ public type ScheduleFunc = (ctx: ScheduleContext) -> Unit
  * 用于调度错误的调度异常
  */
 public class ScheduleException <: Exception {
+    /**
+     * 创建调度异常
+     *
+     * @param msg 异常消息
+     */
     public ScheduleException(msg: String) {
         super(msg)
     }
@@ -50,6 +61,11 @@ class OutOfRange <: ToString {
     ) {
     }
 
+    /**
+     * 返回越界错误的描述文本
+     *
+     * @return 错误描述
+     */
     public func toString(): String {
         "out of range for ${rangeVal} in ${input}. ${rangeVal} must be in range ${min}-${max}"
     }
@@ -62,6 +78,11 @@ class ParsingErr <: ToString {
     ParsingErr(let invalidPart: String, let base!: String = "") {
     }
 
+    /**
+     * 返回解析错误的描述文本
+     *
+     * @return 错误描述
+     */
     public func toString(): String {
         if (base != "") {
             "unable to parse ${invalidPart} part in ${base}"

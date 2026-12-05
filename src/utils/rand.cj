@@ -17,10 +17,10 @@ import stdx.crypto.crypto.SecureRandom
 
 
 /**
- * 用于生成随机字符串的字符串工具函数
+ * 生成随机字节并转换为十六进制字符串，返回字符串长度是字节数的两倍
  *
- * @param len 要生成的随机字符串长度
- * @return 指定长度的随机字符串
+ * @param len 要生成的随机字节数
+ * @return 两倍于字节数长度的十六进制字符串
  */
 protected func randStr(len: Int32): String {
     let r = Random()
@@ -30,10 +30,10 @@ protected func randStr(len: Int32): String {
 }
 
 /**
- * 使用 SecureRandom 生成安全随机字符串
+ * 使用 SecureRandom 生成安全随机字节并转换为十六进制字符串，返回字符串长度是字节数的两倍
  *
- * @param len 要生成的随机字符串长度
- * @return 指定长度的安全随机字符串
+ * @param len 要生成的随机字节数
+ * @return 两倍于字节数长度的十六进制字符串
  */
 protected func secureRandStr(len: Int32): String {
     let r = SecureRandom()

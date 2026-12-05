@@ -19,6 +19,12 @@ import cjoy.log.macros.*
  * 捕获所有异常的异常处理器
  */
 public class ExceptionHandler <: JoyMiddlewareHandler {
+    /**
+     * 调用后续处理器并统一处理异常：参数类异常返回 400，其余返回 500
+     *
+     * @param ctx 请求上下文
+     * @param chain 请求处理链
+     */
     public func handle(ctx: JoyContext, chain: JoyRequestHandlerChain): Unit {
         try {
             chain.next(ctx)
@@ -26,7 +32,7 @@ public class ExceptionHandler <: JoyMiddlewareHandler {
             @JoyLogError("handle request occurs an error, message=${ex.message}")
             match (ex) {
                 case _: NoneValueException =>
-                    // for Option.getOrThrow, Parable.parse
+                    // 对应 Option.getOrThrow 与 Parsable.parse 抛出的异常
                     ctx.status(HttpStatusCode.STATUS_BAD_REQUEST)
                 case _: IllegalArgumentException => ctx.status(HttpStatusCode.STATUS_BAD_REQUEST)
                 case e: JoyValidationException => ctx.status(HttpStatusCode.STATUS_BAD_REQUEST).json(e.toMap())

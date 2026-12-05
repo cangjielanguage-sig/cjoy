@@ -17,12 +17,15 @@ import cjoy.log.macros.*
 
 /**
  * 表示解析后的配置键，支持嵌套键和数组索引
- *
- * @param key: 键段名称
- * @param arrIdx: 数组索引，如果不是数组则为 -1
- * @param sub: 嵌套键的下一个键段
  */
 public class ConfigKey <: ToString {
+    /**
+     * 创建配置键
+     *
+     * @param key 键段名称
+     * @param arrIdx 数组索引，如果不是数组则为 -1
+     * @param sub 嵌套键的下一个键段
+     */
     ConfigKey(public let key: String, public let arrIdx: Int, public var sub: ?ConfigKey) {
     }
 
@@ -46,7 +49,7 @@ func convertKey(key: String): String {
  * 将配置映射中的所有键递归转换为连字符分隔的小写格式（kebab-case）
  * 这将把 camelCase 键转换为 kebab-case（例如，"userName" -> "user-name"）
  *
- * @param data: 要转换键的配置映射
+ * @param data 要转换键的配置映射
  */
 public func convertKeys(data: Map<String, Any>): Unit {
     let iter = data.iterator()
@@ -101,6 +104,8 @@ private func oneKeySeg(str: String): (String, Int) {
 /**
  * 将键分割为 ConfigKey
  *
+ * @param key 要分割的配置键
+ * @return 解析后的配置键
  * @throws ConfigException 如果键无效
  */
 public func splitKey(key: String): ConfigKey {

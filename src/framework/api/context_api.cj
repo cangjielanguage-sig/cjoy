@@ -47,7 +47,7 @@ public interface JoyContext <: Context {
     /**
      * 获取请求中的 cookies
      *
-     * @return cookies
+     * @return Cookie 映射
      */
     prop cookies: HashMap<String, String>
 
@@ -488,6 +488,7 @@ public interface JoyContext <: Context {
      *
      * @param typ 参数类型
      * @param name 参数名
+     * @param defaultValue 参数不存在时的默认值
      * @return 参数值
      */
     func getRequestParam(typ: String, name: String, defaultValue: String): String {

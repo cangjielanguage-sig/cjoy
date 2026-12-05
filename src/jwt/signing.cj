@@ -18,6 +18,8 @@ import std.collection.concurrent.ConcurrentHashMap
 public interface SigningMethod {
     /**
      * 返回此方法的算法标识符（示例：'HS256'）
+     *
+     * @return 算法标识符
      */
     prop alg: String
 
@@ -45,6 +47,9 @@ public interface SigningMethod {
  * 签名方法管理器，用于注册和获取签名方法实例
  */
 public class SigningMethods {
+    /**
+     * 已注册签名方法的映射：算法标识符到签名方法实例
+     */
     public static let METHODS: ConcurrentHashMap<String, SigningMethod> = ConcurrentHashMap()
 
     /**

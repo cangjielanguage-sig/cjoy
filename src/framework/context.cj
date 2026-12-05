@@ -25,6 +25,9 @@ import cjoy.framework.fs.JoyFileServer
 import cjoy.multipart.{getMimeTypeByExt, escapeQuotes}
 import cjoy.context.{ServiceContainer}
 
+/**
+ * 基于 stdx HttpContext 的 JoyContext 实现，封装请求与响应上下文
+ */
 public class JoyHttpContext <: JoyContext {
     let _httpContext: HttpContext
     public let _services: ServiceContainer
@@ -38,7 +41,7 @@ public class JoyHttpContext <: JoyContext {
     private var _respBody: Any = Option<Any>.None
     private var _respContentType: ?String = None
 
-    // the index of executing handler chain
+    // 当前执行的处理链索引
     var _handleIndex: Int = 0
 
     public init(services: ServiceContainer, httpContext: HttpContext, paramMap: HashMap<String, String>, config: JoyConfig,
@@ -51,7 +54,7 @@ public class JoyHttpContext <: JoyContext {
     }
 
     /**
-     * reset the context state
+     * 重置上下文状态，清空参数、Cookie 缓存与响应状态
      */
     public func reset(): Unit {
         _paramMap.clear()
@@ -66,22 +69,23 @@ public class JoyHttpContext <: JoyContext {
     }
 
     /**
-     * reset the handler chain index
+     * 重置处理链索引
      */
     public func resetHandleIndex(): Unit {
         _handleIndex = 0
     }
 
     /**
-     * increment and return the handler chain index
+     * 递增并返回处理链索引
      *
-     * @return the new handler chain index
+     * @return 递增后的处理链索引
      */
     public func addHandleIndex(): Int {
         _handleIndex += 1
         _handleIndex
     }
 
+    /** 当前处理链索引。 @return 索引值 */
     public prop handleIndex: Int {
         get() {
             _handleIndex
@@ -89,7 +93,7 @@ public class JoyHttpContext <: JoyContext {
     }
 
     /**
-     * copy the path params
+     * 复制路径参数表
      *
      * @return the cloned path params map
      */
@@ -98,7 +102,7 @@ public class JoyHttpContext <: JoyContext {
     }
 
     /**
-     * copy the context params
+     * 复制上下文参数表
      *
      * @return the cloned context params map
      */
@@ -106,24 +110,28 @@ public class JoyHttpContext <: JoyContext {
         _ctxParamMap.clone()
     }
 
+    /** 获取底层的 HTTP 上下文。 @return HTTP 上下文 */
     public prop httpContext: HttpContext {
         get() {
             _httpContext
         }
     }
 
+    /** 获取引擎配置。 @return 引擎配置 */
     public prop config: JoyConfig {
         get() {
             _config
         }
     }
 
+    /** 获取从请求 URL 中提取的路径参数。 @return 路径参数映射 */
     public prop params: HashMap<String, String> {
         get() {
             _paramMap
         }
     }
 
+    /** 获取请求中的 Cookie 映射（首次访问时解析）。 @return Cookie 映射 */
     public prop cookies: HashMap<String, String> {
         get() {
             if (_parsedCookie) {
@@ -146,12 +154,14 @@ public class JoyHttpContext <: JoyContext {
         }
     }
 
+    /** 获取 HTTP 请求方法（GET、POST 等）。 @return 请求方法 */
     public prop method: String {
         get() {
             _httpContext.request.method
         }
     }
 
+    /** 获取 HTTP 响应状态码（默认 200）。 @return 响应状态码 */
     public prop respStatus: UInt16 {
         get() {
             match (_status) {
@@ -161,6 +171,7 @@ public class JoyHttpContext <: JoyContext {
         }
     }
 
+    /** 获取 HTTP 响应体字符串。 @return 响应体字符串 */
     public prop respBody: String {
         get() {
             match (_respBody) {
@@ -171,60 +182,73 @@ public class JoyHttpContext <: JoyContext {
         }
     }
 
+    /** 获取 HTTP 请求路径。 @return 请求路径 */
     public prop path: String {
         get() {
             _httpContext.request.url.path
         }
     }
 
+    /** 获取完整的 HTTP 请求 URL。 @return 请求 URL */
     public prop url: URL {
         get() {
             _httpContext.request.url
         }
     }
 
+    /** 向上下文参数表写入一个值。 @param key 参数名 @param value 参数值 */
     public func set(key: String, value: Any): Unit {
         _ctxParamMap.add(key, value)
     }
 
+    /** 从上下文参数表读取一个值。 @param key 参数名 @return 转换后的值，不存在或类型不匹配时返回 None */
     public func get<T>(key: String): ?T {
         (_ctxParamMap.get(key) ?? Option<Any>.None) as T
     }
 
+    /** 从上下文参数表移除一个值。 @param key 参数名 */
     public func remove(key: String): Unit {
         _ctxParamMap.remove(key)
     }
 
+    /** 获取指定路径参数。 @param name 参数名 @return 参数值，不存在时返回 None */
     public func getParam(name: String): ?String {
         _paramMap.get(name)
     }
 
+    /** 写入一个路径参数。 @param name 参数名 @param value 参数值 */
     public func addParam(name: String, value: String): Unit {
         _paramMap.add(name, value)
     }
 
+    /** 获取指定 URL 查询参数。 @param name 查询参数名 @return 参数值，不存在时返回 None */
     public func getQuery(name: String): ?String {
         _httpContext.request.url.queryForm.get(name)
     }
 
+    /** 获取指定 URL 查询参数，不存在时返回默认值。 @param name 查询参数名 @param defaultValue 默认值 @return 参数值或默认值 */
     public func getQuery(name: String, defaultValue: String): String {
         let val = _httpContext.request.url.queryForm.get(name)
         val ?? defaultValue
     }
 
+    /** 获取指定 URL 查询参数的所有值。 @param name 查询参数名 @return 参数值列表 */
     public func getQueryList(name: String): ArrayList<String> {
         _httpContext.request.url.queryForm.getAll(name)
     }
 
+    /** 获取指定表单字段。 @param name 表单字段名 @return 字段值，不存在时返回 None */
     public func getPostForm(name: String): ?String {
         _httpContext.request.form.get(name)
     }
 
+    /** 获取指定表单字段，不存在时返回默认值。 @param name 表单字段名 @param defaultValue 默认值 @return 字段值或默认值 */
     public func getPostForm(name: String, defaultValue: String): String {
         let val = _httpContext.request.form.get(name)
         val ?? defaultValue
     }
 
+    /** 获取指定表单字段的所有值。 @param name 表单字段名 @return 字段值列表 */
     public func getPostFormList(name: String): ArrayList<String> {
         _httpContext.request.form.getAll(name)
     }
@@ -237,6 +261,7 @@ public class JoyHttpContext <: JoyContext {
         }
     }
 
+    /** 将请求体反序列化为 JSON 对象。 @return 反序列化结果，请求体为空或 Content-Type 非 JSON 时返回 None */
     public func readJson<T>(): ?T where T <: JsonDeserializable<T> {
         copyRequestBody()
         if (_requestBuffer.length == 0) {
@@ -252,11 +277,13 @@ public class JoyHttpContext <: JoyContext {
         res
     }
 
+    /** 读取原始请求体字节。 @return 请求体字节数组 */
     public func readRawData(): Array<Byte> {
         copyRequestBody()
         _requestBuffer.bytes()
     }
 
+    /** 将请求体读取为字符串。 @return 请求体字符串 */
     public func readString(): String {
         copyRequestBody()
         let reader = StringReader(BufferedInputStream(_requestBuffer))
@@ -265,6 +292,7 @@ public class JoyHttpContext <: JoyContext {
         res
     }
 
+    /** 将请求体绑定为字符串。 @return 请求体字符串，请求体为空时返回 None */
     public func bindStringBody(): ?String {
         copyRequestBody()
         if (_requestBuffer.length == 0) {
@@ -276,6 +304,7 @@ public class JoyHttpContext <: JoyContext {
         res
     }
 
+    /** 将 URL 查询参数绑定为指定类型。 @return 绑定后的对象，查询参数为空时返回 None */
     public func bindQuery<T>(): ?T where T <: JoyBindable<T> {
         if (_httpContext.request.url.queryForm.isEmpty()) {
             return None
@@ -283,6 +312,7 @@ public class JoyHttpContext <: JoyContext {
         T.bind(_httpContext.request.url.queryForm, "", None, None)
     }
 
+    /** 将表单字段绑定为指定类型。 @return 绑定后的对象，表单为空时返回 None */
     public func bindPostForm<T>(): ?T where T <: JoyBindable<T> {
         if (_httpContext.request.form.isEmpty()) {
             return None
@@ -290,6 +320,7 @@ public class JoyHttpContext <: JoyContext {
         T.bind(_httpContext.request.form, "", None, None)
     }
 
+    /** 将请求头绑定为指定类型。 @return 绑定后的对象，请求头为空时返回 None */
     public func bindHeader<T>(): ?T where T <: JoyBindable<T> {
         if (_httpContext.request.headers.isEmpty()) {
             return None
@@ -297,10 +328,12 @@ public class JoyHttpContext <: JoyContext {
         T.bind(_httpContext.request.headers, "", None, None)
     }
 
+    /** 将 JSON 请求体绑定为指定类型。 @return 绑定后的对象，请求体为空或 Content-Type 非 JSON 时返回 None */
     public func bindJsonBody<T>(): ?T where T <: JsonDeserializable<T> {
         readJson<T>()
     }
 
+    /** 设置 JSON 响应体与 Content-Type，并返回当前上下文。 @param body 可序列化的响应对象 @return 当前上下文 */
     public func json<T>(body: T): JoyContext where T <: JsonSerializable {
         let buffer = ByteBuffer()
         let writer = JsonWriter(buffer)
@@ -312,12 +345,14 @@ public class JoyHttpContext <: JoyContext {
         this
     }
 
+    /** 设置 JSON 字符串响应体与 Content-Type，并返回当前上下文。 @param body JSON 字符串 @return 当前上下文 */
     public func json(body: String): JoyContext {
         _respBody = body
         string(JoyHttpConsts.MIME_APP_JSON_UTF8, body)
         this
     }
 
+    /** 设置指定 Content-Type 的文本响应体，并返回当前上下文。 @param contentType 响应的 Content-Type @param body 响应体字符串 @return 当前上下文 */
     public func string(contentType: String, body: String): JoyContext {
         _respBody = body
         _httpContext.responseBuilder.body(body)
@@ -325,6 +360,7 @@ public class JoyHttpContext <: JoyContext {
         this
     }
 
+    /** 设置纯文本 UTF-8 响应体，并返回当前上下文。 @param body 响应体字符串 @return 当前上下文 */
     public func string(body: String): JoyContext {
         _respBody = body
         string(JoyHttpConsts.MIME_TEXT_PLAIN_UTF8, body)
@@ -353,12 +389,14 @@ public class JoyHttpContext <: JoyContext {
         this
     }
 
+    /** 设置二进制响应体，并返回当前上下文。 @param body 响应体字节数组 @return 当前上下文 */
     public func data(body: Array<Byte>): JoyContext {
         _respBody = body
         _httpContext.responseBuilder.body(body)
         this
     }
 
+    /** 从输入流读取响应体，并返回当前上下文。 @param body 响应体输入流 @return 当前上下文 */
     public func data(body: InputStream): JoyContext {
         let buffer = ByteBuffer()
         copy(body, to: buffer)
@@ -369,6 +407,7 @@ public class JoyHttpContext <: JoyContext {
         this
     }
 
+    /** 将指定文件作为响应体返回，文件不存在时返回 404。 @param filePath 文件路径 @return 当前上下文 */
     public func file(filePath: String): JoyContext {
         // canonicalize 对不存在的路径会抛异常，所以必须先判断存在性
         if (!exists(filePath)) {
@@ -380,6 +419,7 @@ public class JoyHttpContext <: JoyContext {
         this
     }
 
+    /** 以附件形式返回指定文件，文件不存在时返回 404。 @param filePath 文件路径 @return 当前上下文 */
     public func attachment(filePath: String): JoyContext {
         if (!exists(filePath)) {
             notFound()
@@ -407,6 +447,7 @@ public class JoyHttpContext <: JoyContext {
         this
     }
 
+    /** 设置响应 Content-Type（仅首次生效），并返回当前上下文。 @param contentType 响应的 Content-Type @return 当前上下文 */
     public func contentType(contentType: String): JoyContext {
         if (_respContentType.isNone()) {
             _respContentType = contentType
@@ -415,6 +456,7 @@ public class JoyHttpContext <: JoyContext {
         this
     }
 
+    /** 按配置中的代理头获取客户端 IP，未找到时回退到远端地址。 @return 客户端 IP 字符串 */
     public func getClientIP(): String {
         for (x in _config.remoteIPHeaders) {
             if (let Some(value) <- getHeader(x)) {
@@ -428,6 +470,7 @@ public class JoyHttpContext <: JoyContext {
         getRemoteIP()
     }
 
+    /** 获取直连远端地址的 IP 部分。 @return 远端 IP 字符串 */
     public func getRemoteIP(): String {
         let remoteAddr = _httpContext.request.remoteAddr
         // IPv6 地址格式为 "[::1]:port"
@@ -447,59 +490,72 @@ public class JoyHttpContext <: JoyContext {
         remoteAddr
     }
 
+    /** 获取请求 Content-Type 头，不存在时返回空字符串。 @return Content-Type 字符串 */
     public func getContentType(): String {
         _httpContext.request.headers.getFirst(JoyHttpConsts.HEADER_CONTENT_TYPE) ?? ""
     }
 
+    /** 获取指定请求头的第一个值。 @param name 头名称 @return 头值，不存在时返回 None */
     public func getHeader(name: String): ?String {
         _httpContext.request.headers.getFirst(name)
     }
 
+    /** 获取指定请求头的所有值。 @param name 头名称 @return 头值集合 */
     public func getHeaderList(name: String): Collection<String> {
         _httpContext.request.headers.get(name)
     }
 
+    /** 设置响应状态码，并返回当前上下文。 @param status HTTP 状态码 @return 当前上下文 */
     public func status(status: UInt16): JoyContext {
         _httpContext.responseBuilder.status(status)
         _status = status
         this
     }
 
+    /** 将响应状态码设为 200 OK，并返回当前上下文。 @return 当前上下文 */
     public func ok(): JoyContext {
         status(HttpStatusCode.STATUS_OK)
     }
 
+    /** 写入一个响应头，并返回当前上下文。 @param name 头名称 @param value 头值 @return 当前上下文 */
     public func header(name: String, value: String): JoyContext {
         _httpContext.responseBuilder.header(name, value)
         this
     }
 
+    /** 获取指定请求 Cookie 的值。 @param name Cookie 名称 @return Cookie 值，不存在时返回 None */
     public func getCookie(name: String): ?String {
         this.cookies.get(name)
     }
 
+    /** 写入一个 Set-Cookie 响应头，并返回当前上下文。 @param cookie Cookie 对象 @return 当前上下文 */
     public func cookie(cookie: Cookie): JoyContext {
         _httpContext.responseBuilder.header(JoyHttpConsts.HEADER_SET_COOKIE, cookie.toSetCookieString())
         this
     }
 
+    /** 发送重定向响应。 @param status 重定向状态码 @param location 目标地址 */
     public func redirect(status: UInt16, location: String): Unit {
         _status = status
         RedirectHandler(location, status).handle(_httpContext)
     }
 
+    /** 调用配置的 404 处理器返回未找到响应。 */
     public func notFound(): Unit {
         _config.notFoundHandler.handle(this)
     }
 
+    /** 创建分块响应写入器。 @return 分块写入器 */
     public func chunkedWriter(): JoyChunkedWriter {
         JoyChunkedWriter(_httpContext)
     }
 
+    /** 创建 SSE 事件发射器。 @return SSE 事件发射器 */
     public func eventEmitter(): JoySseEmitter {
         JoySseEmitter(_httpContext)
     }
 
+    /** 解析 Basic 认证头，返回用户名和密码。 @return 用户名和密码元组，认证头缺失或格式错误时返回 None */
     public func basicAuth(): ?(String, String) {
         let auth = getHeader(JoyHttpConsts.HEADER_AUTHORIZATION)
         if (auth.isNone()) {

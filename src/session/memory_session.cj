@@ -29,6 +29,9 @@ class MemorySession <: AbstractSession {
         _storage = storage
     }
 
+    /**
+     * 使会话失效并从所属存储中删除
+     */
     public func invalidate(): Unit {
         super.invalidate()
         _storage.delete(_sid)

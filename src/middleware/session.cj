@@ -34,7 +34,7 @@ public struct JoySessionConfig {
      * @param cookieName 用于保存会话 ID 的 Cookie 名称，默认为 "sid"
      * @param cookiePath Cookie 路径，默认为 "/"
      * @param cookieSecure 是否仅使用 HTTPS，默认为 false
-     * @param cookieHttpOnly 是否仅 HTTP 访问，默认为 false
+     * @param cookieHttpOnly 是否仅允许 HTTP 访问（禁止 JS 读取），默认为 true
      * @param cookieMaxAge Cookie 生命周期（秒），默认为 3600
      * @param cookieDomain Cookie 域名，默认为空
      * @param idLength 会话 ID 长度，默认为 32
@@ -46,7 +46,7 @@ public struct JoySessionConfig {
         public let cookiePath!: String = "/",
         // 仅使用 HTTPS。默认为 false。
         public let cookieSecure!: Bool = false,
-        // 仅 http。默认为 false。
+        // 仅允许 HTTP 访问，禁止 JavaScript 读取。默认为 true。
         public let cookieHttpOnly!: Bool = true,
         // Cookie 生命周期。默认为 3600。
         public let cookieMaxAge!: Int = 3600,
@@ -59,16 +59,16 @@ public struct JoySessionConfig {
 
 /**
  * 从上下文中获取会话
+ *
+ * @param ctx 请求上下文
+ * @return 当前会话，未经过会话中间件时返回 None
  */
 public func getSession(ctx: JoyContext): ?JoySession {
     ctx.getCtxParam(SESSION_CTX_KEY)
 }
 
 /**
- * 创建会话中间件
- *
- * @param storage 会话存储实现
- * @param config 会话配置
+ * 会话中间件：从 Cookie 解析会话并在响应时写回会话 Cookie
  */
 public class SessionManager <: JoyMiddlewareHandler {
     private let _config: JoySessionConfig
@@ -85,7 +85,7 @@ public class SessionManager <: JoyMiddlewareHandler {
     public init(storage: JoySessionStorage, config!: JoySessionConfig = JoySessionConfig()) {
         _storage = storage
         _config = config
-        // to clean expire session 
+        // 后台定时清理过期会话
         _future = spawn {
             while (!Thread.currentThread.hasPendingCancellation) {
                 sleep(5 * Duration.second)
@@ -101,6 +101,12 @@ public class SessionManager <: JoyMiddlewareHandler {
         _future.cancel()
     }
 
+    /**
+     * 解析请求会话，调用后续处理器，并在响应写回会话 Cookie
+     *
+     * @param ctx 请求上下文
+     * @param chain 请求处理链
+     */
     public func handle(ctx: JoyContext, chain: JoyRequestHandlerChain): Unit {
         let sid = ctx.getCookie(_config.cookieName)
         let resolved = resolveSession(ctx, sid)
@@ -131,7 +137,7 @@ public class SessionManager <: JoyMiddlewareHandler {
         if (let Some(s) <- existed) {
             if (!_storage.exists(s.id)) {
                 s.invalidate()
-                // overrides session which created by last SessionManager
+                // 覆盖上一个 SessionManager 创建的会话
                 return SessionResolution(createNewSession(ctx), true)
             }
             return SessionResolution(s, false)
@@ -151,7 +157,7 @@ public class SessionManager <: JoyMiddlewareHandler {
         var maxAge = _config.cookieMaxAge
         if (session.isInvalidated) {
             newCookie = true
-            maxAge = -1 // delete the cookie
+            maxAge = -1 // 删除 Cookie
         } else {
             session.flush()
         }

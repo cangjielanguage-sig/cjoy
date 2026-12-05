@@ -17,10 +17,21 @@ import std.ast.*
  * 处理 Any 类型字段的序列化和反序列化
  */
 class AnyJsonFieldGenerator <: JsonFieldGenerator {
+    /**
+     * 创建生成器
+     *
+     * @param vd 字段声明
+     * @param info JSON 字段元数据
+     */
     init(vd: VarDecl, info: JsonFieldInfo) {
         super(vd, info)
     }
 
+    /**
+     * 生成字段序列化语句令牌，非 JsonSerializable 值写 null
+     *
+     * @return 序列化语句令牌
+     */
     public override func genSerializeTokens(): Tokens {
         // 非 JsonSerializable 值写 null，避免整个键被静默丢弃
         quote(match ($(varId)) {
@@ -30,6 +41,11 @@ class AnyJsonFieldGenerator <: JsonFieldGenerator {
         )
     }
 
+    /**
+     * 生成字段反序列化 case 分支令牌，raw 为真时读取原始字节，否则读取 JsonSerializable
+     *
+     * @return 反序列化 case 分支令牌
+     */
     public override func genDeserializeTokens(): Tokens {
         if (info.raw) {
             quote(case $(info.jsonKeyName()) => obj.$(varId) = reader.readValueBytes()

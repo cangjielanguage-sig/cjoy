@@ -16,9 +16,18 @@ import std.collection.{HashMap, Map}
  * 应用程序命令行参数配置
  */
 public class ArgConfigLoader <: ConfigLoader {
+    /**
+     * 创建命令行参数配置加载器
+     *
+     * @param args 命令行参数数组，形如 -Dkey=value
+     * @param priorityNum 配置优先级，默认值为 50
+     */
     public ArgConfigLoader(let args: Array<String>, let priorityNum!: Int = 50) {}
 
     /**
+     * 解析命令行参数中的 -Dkey=value 配置项，并将键名转换为 kebab-case
+     *
+     * @return 加载的配置映射
      * @throws ConfigException 如果配置表达式无效
      */
     public func load(): Map<String, Any> {
@@ -40,6 +49,11 @@ public class ArgConfigLoader <: ConfigLoader {
         data
     }
 
+    /**
+     * 配置优先级
+     *
+     * @return 优先级数值
+     */
     public prop priority: Int {
         get() {
             priorityNum

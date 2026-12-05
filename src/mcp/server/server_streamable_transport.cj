@@ -152,7 +152,7 @@ class McpStreamableServerTransport <: McpServerTransport {
             return
         }
 
-        // Handle resumability: 先重放事件，然后继续保持 SSE 流打开
+        // 处理可恢复性：先重放事件，然后继续保持 SSE 流打开
         if (let Some(id) <- ctx.getHeader(McpConsts.HEADER_LAST_EVENT_ID)) {
             relayEvents(ctx, id)
         }
@@ -190,7 +190,7 @@ class McpStreamableServerTransport <: McpServerTransport {
             return
         }
 
-        // read body
+        // 读取请求体
         let data = ctx.readRawData()
         try {
             let message = JSONRPCTool.deserialize(data)
@@ -237,14 +237,14 @@ class McpStreamableServerTransport <: McpServerTransport {
      * 检查和清理超时会话
      */
     private func checkTimeoutSessions(): Unit {
-        let currentTime = DateTime.now().toUnixTimeStamp().toMilliseconds() // Convert to milliseconds
+        let currentTime = DateTime.now().toUnixTimeStamp().toMilliseconds() // 转换为毫秒
         let timeoutThreshold = _sessionTimeoutMs
 
         @JoyLogDebug("[MCP] checking for timeout sessions, current time: ${currentTime}, timeout threshold: ${timeoutThreshold}ms")
 
         let sessionIter = _sessions.iterator()
         while (let Some((sessionId, sessionInfo)) <- sessionIter.next()) {
-            // Get session's last activity time
+            // 获取会话的最后活动时间
             let lastActivityTime = _sessionTimestamps.get(sessionId)
 
             if (let Some(activityTime) <- lastActivityTime) {
@@ -255,7 +255,7 @@ class McpStreamableServerTransport <: McpServerTransport {
                     terminateSession(sessionInfo.session)
                 }
             } else {
-                // Session without timestamp, consider it as timeout and clean up
+                // 没有时间戳的会话视为超时并清理
                 @JoyLogInfo("[MCP] session without timestamp, consider as timeout: ${sessionId}")
                 terminateSession(sessionInfo.session)
             }
@@ -268,7 +268,7 @@ class McpStreamableServerTransport <: McpServerTransport {
      * @param sessionId 会话标识符
      */
     private func updateSessionActivity(sessionId: String): Unit {
-        _sessionTimestamps.add(sessionId, DateTime.now().toUnixTimeStamp().toMilliseconds()) // Convert to milliseconds
+        _sessionTimestamps.add(sessionId, DateTime.now().toUnixTimeStamp().toMilliseconds()) // 转换为毫秒
     }
 
     /**
@@ -277,7 +277,7 @@ class McpStreamableServerTransport <: McpServerTransport {
      * @param sessionId 会话标识符
      */
     private func sessionCreated(sessionId: String): Unit {
-        _sessionTimestamps.add(sessionId, DateTime.now().toUnixTimeStamp().toMilliseconds()) // Convert to milliseconds
+        _sessionTimestamps.add(sessionId, DateTime.now().toUnixTimeStamp().toMilliseconds()) // 转换为毫秒
     }
 
     /**
@@ -286,7 +286,7 @@ class McpStreamableServerTransport <: McpServerTransport {
      * @param _ 要发送的消息
      */
     public func send(_: ByteBuffer): Unit {
-        // nothing
+        // 无需处理
     }
 
     /**
@@ -438,7 +438,7 @@ class McpStreamableServerTransport <: McpServerTransport {
     private func updateTransport(ctx: JoyContext, session: ?McpServerSession): Unit {
         if (let Some(s) <- session) {
             if (let Some(sess) <- (s as DefaultMcpServerSession)) {
-                // update emitter for transport
+                // 更新传输使用的事件发射器
                 sess.updateTransport(createTransport(ctx, sess._sessionId))
             }
         }
@@ -578,7 +578,7 @@ class McpStreamableServerTransport <: McpServerTransport {
                 return
             }
 
-            // Send events
+            // 发送事件
             for ((eventId, data) in events) {
                 try {
                     sendEvent(ctx, eventId, data)

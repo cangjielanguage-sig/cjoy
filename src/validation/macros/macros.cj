@@ -48,10 +48,10 @@ public macro Size(attr: Tokens, input: Tokens): Tokens {
 }
 
 /**
- * 验证字符串的长度
+ * 验证字符串的长度（按 Unicode 字符数，而非 UTF-8 字节数）
  *
- * @attribute min 最小长度
- * @attribute max 最大长度
+ * @attribute min 最小 Unicode 字符数
+ * @attribute max 最大 Unicode 字符数
  * @attribute msg 验证错误提示
  * @attribute when 条件表达式，满足时才执行校验
  */

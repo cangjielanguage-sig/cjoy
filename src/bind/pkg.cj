@@ -10,7 +10,7 @@
 
 package cjoy.bind
 
-// reimport the dependent
+// 重新导出依赖的类型，便于通过 import cjoy.bind.* 使用
 public import std.convert.Parsable
 import cjoy.log.macros.*
 

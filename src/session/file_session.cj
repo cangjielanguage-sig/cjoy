@@ -79,6 +79,12 @@ class FileSession <: AbstractSession {
         }
     }
 
+    /**
+     * 在会话中设置值并记录待写入磁盘的键
+     *
+     * @param key 会话键，须为安全的文件名片段
+     * @param value 要存储的值，必须是 JSON 可序列化的
+     */
     public func set<T>(key: String, value: T): Unit where T <: JsonSerializable & JsonDeserializable<T> {
         checkPathPart(key)
         synchronized(_lock) {
@@ -89,6 +95,12 @@ class FileSession <: AbstractSession {
         super.set(key, value)
     }
 
+    /**
+     * 从会话中删除值并记录待从磁盘删除的键
+     *
+     * @param key 要删除的会话键，须为安全的文件名片段
+     * @return 被删除的值，不存在时返回 None
+     */
     public func remove<T>(key: String): ?T where T <: JsonSerializable & JsonDeserializable<T> {
         checkPathPart(key)
         // 先从磁盘加载，保证返回被删除的值，且缓存的是具体类型而非 Option
@@ -100,6 +112,12 @@ class FileSession <: AbstractSession {
         super.remove(key)
     }
 
+    /**
+     * 获取会话值，未缓存时从磁盘文件加载
+     *
+     * @param key 会话键，须为安全的文件名片段
+     * @return 会话值，不存在时返回 None
+     */
     public func get<T>(key: String): ?T where T <: JsonSerializable & JsonDeserializable<T> {
         checkPathPart(key)
         var v = super.get<T>(key)
@@ -128,6 +146,9 @@ class FileSession <: AbstractSession {
         v
     }
 
+    /**
+     * 将待删除与待更新的键同步到磁盘文件
+     */
     public func flush(): Unit {
         // save to disk
         synchronized(_lock) {
@@ -181,6 +202,9 @@ class FileSession <: AbstractSession {
         super.rekey(newSid)
     }
 
+    /**
+     * 使会话失效并从所属存储中删除
+     */
     public func invalidate(): Unit {
         super.invalidate()
         _storage.delete(_sid)
@@ -217,10 +241,22 @@ public class FileSessionStorage <: AbstractSessionStorage {
         }
     }
 
+    /**
+     * 创建文件会话实例
+     *
+     * @param sid 新会话 ID
+     * @return 文件会话实例
+     */
     protected func createSession(sid: String): AbstractSession {
         FileSession(sid, _path, this)
     }
 
+    /**
+     * 从磁盘加载已有会话
+     *
+     * @param sid 会话 ID
+     * @return 会话实例，ID 非法或目录不存在时返回 None
+     */
     protected func loadSession(sid: String): ?AbstractSession {
         // 非法的会话 ID 视为不存在，让 getOrCreate 生成新的随机 ID
         if (isValidPathPart(sid) && fsExists(_path.join(sid))) {
@@ -229,11 +265,22 @@ public class FileSessionStorage <: AbstractSessionStorage {
         None
     }
 
+    /**
+     * 检查会话是否存在（含尚未加载进内存的磁盘会话）
+     *
+     * @param sid 会话 ID
+     * @return 存在返回 true，否则返回 false
+     */
     public override func exists(sid: String): Bool {
         // 持久化到磁盘但尚未加载进内存的会话同样存在
         super.exists(sid) || (isValidPathPart(sid) && fsExists(_path.join(sid)))
     }
 
+    /**
+     * 删除会话及其磁盘目录
+     *
+     * @param sid 会话 ID
+     */
     public func delete(sid: String): Unit {
         super.delete(sid)
         if (isValidPathPart(sid)) {

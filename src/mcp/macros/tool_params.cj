@@ -19,7 +19,7 @@ import cjoy.utils.ast.{parserAttrs, TypeNodeInfo}
  * 宏中工具参数的参数信息
  */
 open class ParamInfo {
-    let marcroName: String
+    let macroName: String
 
     var name: String = ""
     var description: String = ""
@@ -28,8 +28,8 @@ open class ParamInfo {
     var paramType: ?TypeNode = None
     var typeNode: TypeNodeInfo = TypeNodeInfo("")
 
-    init(marcroName: String) {
-        this.marcroName = marcroName
+    init(macroName: String) {
+        this.macroName = macroName
     }
 
     func parseAttr(attr: Tokens): Unit {
@@ -97,11 +97,11 @@ open class ParamInfo {
 }
 
 class ToolParamInfo <: ParamInfo {
-    init(marcroName: String) {
-        super(marcroName)
+    init(macroName: String) {
+        super(macroName)
     }
 
-    // for tool
+    // 生成工具函数参数变量
     func genVarTokens(): Tokens {
         if (isJoyContext()) {
             if (pid.value == "ctx") {
@@ -202,18 +202,18 @@ class ParamInfoCache {
     }
 }
 
-func parseParam(marcroName: String, attr: ?Tokens, input: Tokens): Unit {
-    let paramInfo: ParamInfo = match (marcroName) {
+func parseParam(macroName: String, attr: ?Tokens, input: Tokens): Unit {
+    let paramInfo: ParamInfo = match (macroName) {
         case "ToolParam" =>
             assertParentContext("Tool")
-            ToolParamInfo(marcroName)
+            ToolParamInfo(macroName)
         case "PromptParam" =>
             assertParentContext("Prompt")
-            PromptParamInfo(marcroName)
+            PromptParamInfo(macroName)
         case "ResourceParam" =>
             assertParentContext("Resource")
-            ResourceParamInfo(marcroName)
-        case _ => ParamInfo(marcroName)
+            ResourceParamInfo(macroName)
+        case _ => ParamInfo(macroName)
     }
 
     paramInfo.parse(input)

@@ -89,7 +89,7 @@ public interface ApplicationContext {
     /**
      * 从应用上下文中获取所有 Bean
      *
-     * @return 所有实现 BeanLifecycle 的 Bean 实例集合
+     * @return 所有 Bean 实例集合，元素实现 BeanLifecycle 接口
      */
     func getAllBeans(): Collection<BeanLifecycle>
 
@@ -135,6 +135,8 @@ const PROTOTYPE: BeanScope = "prototype"
 public interface BeanFactory {
     /**
      * Bean 类型名称。
+     *
+     * @return Bean 类型名称
      */
     prop beanType: String
 
@@ -143,6 +145,8 @@ public interface BeanFactory {
      *
      * 默认与类型名称相同，实现类可覆盖为 @Component[name = "..."] 指定的名称。
      * 该属性不创建 Bean 实例，供按名称查找时先筛选工厂。
+     *
+     * @return Bean 名称
      */
     prop beanName: String {
         get() {
@@ -152,6 +156,8 @@ public interface BeanFactory {
 
     /**
      * Bean 作用域（单例或原型）。
+     *
+     * @return Bean 作用域
      */
     prop beanScope: BeanScope
 

@@ -15,9 +15,21 @@ import std.collection.{map, collectArray}
 import cjoy.utils.ast.{ClassGenentor, parserAttrs, }
 import cjoy.utils.{MapToString, MapListGetFunc}
 
+/**
+ * @Controller 宏的类信息，在 Bean 工厂基础上生成 Restful 处理器注册令牌
+ */
 class ControllerClassInfo <: ComponentClassInfo {
+    // Restful API 的基路径
     private let _path: String
 
+    /**
+     * 创建控制器类信息并解析 path 属性
+     *
+     * @param attr 宏属性令牌，可为空
+     * @param classId 类的标识符令牌
+     * @param initFunc 构造函数声明，可为空
+     * @param fn 用于解析宏属性的函数
+     */
     init(attr: ?Tokens, classId: Token, initFunc: ?FuncDecl, fn: (attr: Tokens) -> MapToString) {
         super(attr, classId, initFunc, fn)
         if (attr.isSome()) {
@@ -63,6 +75,13 @@ class ControllerClassInfo <: ComponentClassInfo {
     }
 }
 
+/**
+ * 解析 @Controller 宏，生成 Bean 工厂及处理器注册令牌
+ *
+ * @param attr 宏属性令牌，可为空
+ * @param input 宏输入令牌，应为类或结构体声明
+ * @return 装饰后的类声明及工厂、处理器注册令牌
+ */
 func parseController(attr: ?Tokens, input: Tokens): Tokens {
     let (decl, pos) = parseDeclFragment(input)
     let classGen = ClassGenentor("Component", decl)
@@ -70,10 +89,10 @@ func parseController(attr: ?Tokens, input: Tokens): Tokens {
     let classInfo = ControllerClassInfo(attr, ident, getInitFunc(classGen)) {
         attr: Tokens => parserAttrs(attr, validKeys: ["name", "scope", "extends", "path"], macroName: "Controller")
     }
-    let supperTokens = quote(BeanLifecycle)
+    let superTokens = quote(BeanLifecycle)
     let (handlerFuns, register) = classInfo.getHanldersTokens()
     let otherTokens = register + Token(TokenKind.NL) + classInfo.getSubMacroTokens()
-    let tokens = classGen.genTokens(supperTokens, handlerFuns, createCtor: false)
+    let tokens = classGen.genTokens(superTokens, handlerFuns, createCtor: false)
 
     tokens + Token(TokenKind.NL) + input[pos..] + Token(TokenKind.NL) + classInfo.getFactoryTokens() + otherTokens
 }

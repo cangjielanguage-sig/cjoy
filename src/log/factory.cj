@@ -23,7 +23,9 @@ import cjlog.{getLogger as cjGetLogger, MDC}
 public type LoggerCreatorFunc = (name: String) -> Logger
 
 /**
- * 外部日志框架MDC Hook
+ * 外部日志框架 MDC Hook 函数类型。
+ *
+ * 接受键名和值，写入外部框架的 MDC。
  */
 public type LoggerMDCHookFunc = (name: String, value: LogValue) -> Unit
 
@@ -120,19 +122,17 @@ public class JoyLoggerFactory {
  *
  * <p>{@code MDC} 提供了一种在多线程环境中追踪上下文信息的机制。
  * 它为每个线程维护一个独立的键值对映射，可以在日志输出中包含这些上下文信息。</p>
- *
  */
 public class JoyLogMDC {
-    // 默认使用cjlog框架的MDC
+    // 默认使用 cjlog 框架的 MDC
     private static var _HOOK: ?LoggerMDCHookFunc = {name, value => MDC.put(name, value)}
 
     /**
-     * 在当前线程的 MDC 中设置一个键值对。
+     * 在当前线程的 MDC 中批量设置键值对。
      *
      * <p>如果当前线程尚未初始化 MDC 存储，会自动创建。</p>
      *
-     * @param name 键名
-     * @param value 键值
+     * @param mdcs 要设置的键值对数组
      */
     public static func put(mdcs: Array<(String, LogValue)>): Unit {
         for ((name, value) in mdcs) {
@@ -141,11 +141,11 @@ public class JoyLogMDC {
     }
 
     /**
-     * 注册外部日志框架MDC Hook。
+     * 注册外部日志框架 MDC Hook 函数。
      *
      * 调用此方法与您首选的日志框架集成。
      *
-     * @param fn 外部日志框架MDC Hook 函数
+     * @param fn 外部日志框架 MDC Hook 函数
      */
     public static func registerCreator(fn: LoggerMDCHookFunc): Unit {
         _HOOK = fn

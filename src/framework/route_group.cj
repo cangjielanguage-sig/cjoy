@@ -22,6 +22,9 @@ import cjoy.framework.api.{JoyHttpConsts, JoyWebSocketHandler}
 import cjoy.framework.fs.{JoyFileServeHandler, JoyFileSystemServeHandler}
 import cjoy.log.macros.*
 
+/**
+ * 基于压缩前缀树的路由组实现，提供路由器接口的具体实现
+ */
 class JoyRouteGroup <: JoyRouters {
     let _path: String
     let _distributor: TreeRouteDistributor
@@ -38,6 +41,11 @@ class JoyRouteGroup <: JoyRouters {
         this("", TreeRouteDistributor(config, services), ArrayList())
     }
 
+    /**
+     * 获取路由分发器。
+     *
+     * @return 当前分组使用的路由分发器
+     */
     public prop distributor: HttpRequestDistributor {
         get() {
             _distributor
@@ -89,7 +97,7 @@ class JoyRouteGroup <: JoyRouters {
         checkPath(relativePath)
 
         var path = _path + relativePath
-        // don't want trailing slash as all sub-paths start with slash
+        // 去掉结尾斜杠，因为所有子路径都以斜杠开头
         path = path.removeSuffix("/")
 
         // 分组路径与当前路径相同（例如根分组调用 group("/")），直接返回当前分组
@@ -142,7 +150,7 @@ class JoyRouteGroup <: JoyRouters {
     /**
      * 递归从给定路径创建一组嵌套的路由组
      *
-     * @param path: 用于创建分组的路径（示例："/a/b/c" 将创建三个嵌套分组）
+     * @param path 用于创建分组的路径（示例："/a/b/c" 将创建三个嵌套分组）
      * @return 最后创建的路由组
      */
     public func createGroups(path: String): JoyRouters {
@@ -168,7 +176,10 @@ class JoyRouteGroup <: JoyRouters {
     }
 
     /**
-     * @throws IllegalArgumentException 如果路径不是以斜杠结尾
+     * 校验路径格式：非空路径需以斜杠开头，且不能包含连续斜杠
+     *
+     * @param path 待校验的路径
+     * @throws IllegalArgumentException 如果路径不是以斜杠开头或包含连续斜杠
      */
     private static func checkPath(path: String): Unit {
         if (path.size > 1 && path[0] != b'/') {
@@ -180,7 +191,9 @@ class JoyRouteGroup <: JoyRouters {
     }
 
     /**
-     * @throws IllegalArgumentException 如果分组路径已存在
+     * 为分组路径注册默认处理器，用于响应分组内未显式注册的路径
+     *
+     * @throws IllegalArgumentException 如果分组路径上已存在处理器
      */
     private func setGroupDefaultHandler(): Unit {
         if (_distributor._root.findPattern(_path + "*") || _distributor._root.findPattern(_path + "/*")) {
@@ -196,6 +209,11 @@ class JoyRouteGroup <: JoyRouters {
         groupHandle(allMethods, xpattern, JoyGroupRouteHandler.INSTANCE)
     }
 
+    /**
+     * 获取路由基础前缀路径
+     *
+     * @return 基础前缀路径
+     */
     public func basePath(): String {
         _path
     }
@@ -210,7 +228,12 @@ class JoyRouteGroup <: JoyRouters {
     }
 
     /**
-     * @throws IllegalArgumentException if the path is empty
+     * 校验并注册一个处理器到路由树
+     *
+     * @param method HTTP 方法
+     * @param path 路由路径
+     * @param handler 请求处理器
+     * @throws IllegalArgumentException 如果路径为空、不是以斜杠开头或包含连续斜杠
      */
     private func addHandler(method: String, path: String, handler: JoyRequestHandler): Unit {
         checkPath(path)
@@ -239,41 +262,98 @@ class JoyRouteGroup <: JoyRouters {
         res
     }
 
+    /**
+     * 添加匹配 `GET` HTTP 方法的路由 `pattern` 来执行 `handler`
+     *
+     * @param pattern 路由模式
+     * @param handler 请求处理器
+     * @return 当前路由器实例，用于方法链式调用
+     */
     public func get(pattern: String, handler: JoyRequestHandler): JoyRouters {
         handle([JoyHttpConsts.METHOD_GET], pattern, handler)
         this
     }
 
+    /**
+     * 添加匹配 `POST` HTTP 方法的路由 `pattern` 来执行 `handler`
+     *
+     * @param pattern 路由模式
+     * @param handler 请求处理器
+     * @return 当前路由器实例，用于方法链式调用
+     */
     public func post(pattern: String, handler: JoyRequestHandler): JoyRouters {
         handle([JoyHttpConsts.METHOD_POST], pattern, handler)
         this
     }
 
+    /**
+     * 添加匹配 `PUT` HTTP 方法的路由 `pattern` 来执行 `handler`
+     *
+     * @param pattern 路由模式
+     * @param handler 请求处理器
+     * @return 当前路由器实例，用于方法链式调用
+     */
     public func put(pattern: String, handler: JoyRequestHandler): JoyRouters {
         handle([JoyHttpConsts.METHOD_PUT], pattern, handler)
         this
     }
 
+    /**
+     * 添加匹配 `DELETE` HTTP 方法的路由 `pattern` 来执行 `handler`
+     *
+     * @param pattern 路由模式
+     * @param handler 请求处理器
+     * @return 当前路由器实例，用于方法链式调用
+     */
     public func delete(pattern: String, handler: JoyRequestHandler): JoyRouters {
         handle([JoyHttpConsts.METHOD_DELETE], pattern, handler)
         this
     }
 
+    /**
+     * 添加匹配 `PATCH` HTTP 方法的路由 `pattern` 来执行 `handler`
+     *
+     * @param pattern 路由模式
+     * @param handler 请求处理器
+     * @return 当前路由器实例，用于方法链式调用
+     */
     public func patch(pattern: String, handler: JoyRequestHandler): JoyRouters {
         handle([JoyHttpConsts.METHOD_PATCH], pattern, handler)
         this
     }
 
+    /**
+     * 添加匹配 `OPTIONS` HTTP 方法的路由 `pattern` 来执行 `handler`
+     *
+     * @param pattern 路由模式
+     * @param handler 请求处理器
+     * @return 当前路由器实例，用于方法链式调用
+     */
     public func options(pattern: String, handler: JoyRequestHandler): JoyRouters {
         handle([JoyHttpConsts.METHOD_OPTIONS], pattern, handler)
         this
     }
 
+    /**
+     * 添加匹配 `HEAD` HTTP 方法的路由 `pattern` 来执行 `handler`
+     *
+     * @param pattern 路由模式
+     * @param handler 请求处理器
+     * @return 当前路由器实例，用于方法链式调用
+     */
     public func head(pattern: String, handler: JoyRequestHandler): JoyRouters {
         handle([JoyHttpConsts.METHOD_HEAD], pattern, handler)
         this
     }
 
+    /**
+     * 添加匹配 `methods` 中 HTTP 方法的路由 `pattern` 来执行 `handler`
+     *
+     * @param methods HTTP 方法数组
+     * @param pattern 路由模式
+     * @param handler 请求处理器
+     * @return 当前路由器实例，用于方法链式调用
+     */
     public func handle(methods: Array<String>, pattern: String, handler: JoyRequestHandler): JoyRouters {
         let mws: ArrayList<JoyMiddlewareHandler> = ArrayList(_middlewares)
         mws.add(all: _applyMWs)
@@ -291,6 +371,13 @@ class JoyRouteGroup <: JoyRouters {
         this
     }
 
+    /**
+     * 从给定的文件系统 `root` 提供 URL 路径为 `relativePath` 的文件
+     *
+     * @param relativePath 相对 URL 路径
+     * @param root 本地文件系统根目录
+     * @return 当前路由器实例，用于方法链式调用
+     */
     public func staticFs(relativePath: String, root: String): JoyRouters {
         if (relativePath.isEmpty()) {
             throw IllegalArgumentException("staticFs relativePath must not be empty")
@@ -316,6 +403,13 @@ class JoyRouteGroup <: JoyRouters {
         this
     }
 
+    /**
+     * 使用 URL 路径 `relativePath` 提供本地文件系统中的单个文件
+     *
+     * @param relativePath 相对 URL 路径
+     * @param filepath 本地文件系统文件路径
+     * @return 当前路由器实例，用于方法链式调用
+     */
     public func staticFile(relativePath: String, filepath: String): JoyRouters {
         let fp = canonicalize(filepath)
         if (!exists(fp)) {
@@ -332,6 +426,13 @@ class JoyRouteGroup <: JoyRouters {
         this
     }
 
+    /**
+     * 添加匹配 `GET` HTTP 方法的路由 `pattern` 来处理 WebSocket 请求
+     *
+     * @param pattern 路由模式
+     * @param handler WebSocket 处理器
+     * @return 当前路由器实例，用于方法链式调用
+     */
     public func websocket(pattern: String, handler: JoyWebSocketHandler): JoyRouters {
         handle([JoyHttpConsts.METHOD_GET], pattern, JoyWebSocketUpgradeHandler(handler))
         this

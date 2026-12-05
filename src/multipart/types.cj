@@ -66,6 +66,8 @@ public struct JoyDataSize {
 
     /**
      * 获取数据大小的原始整数值
+     *
+     * @return 以字节为单位的整数值
      */
     public prop value: Int {
         get() {

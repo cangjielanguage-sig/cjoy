@@ -232,10 +232,12 @@ extend HashMap<String, String> <: JoyBindSource {
     }
 
     /**
-     * 从 HashMap 获取列表（始终返回空）
+     * 从 HashMap 获取列表。
      *
-     * @param _ 键名称（未使用）
-     * @return 空集合
+     * 字符串值按逗号拆分为多个元素（如 path/cookie 参数）。
+     *
+     * @param name 键名称
+     * @return 值的集合，未找到时为空集合
      */
     public func getList<T>(name: String): Collection<T> {
         let res = ArrayList<T>()

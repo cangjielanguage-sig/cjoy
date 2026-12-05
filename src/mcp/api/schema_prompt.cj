@@ -127,6 +127,3 @@ public class GetPromptResult <: BaseMessage {
     public var messages: ArrayList<PromptMessage> = ArrayList()
 }
 
-// ---------------------------------------------------------------------------------------
-// Const
-

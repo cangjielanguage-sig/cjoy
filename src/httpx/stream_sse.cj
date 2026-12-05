@@ -17,45 +17,61 @@ import cjoy.log.macros.*
 
 @Derive[ToString]
 public struct JoySSEvent {
-    var _id: String = ""
-    var _event: String = ""
-    var _data: String = ""
-    var _retry: UInt = 0
-    var _comment: String = ""
-
+    /**
+     * 事件 ID（对应 id 字段）
+     */
     public prop id: String {
         get() {
             _id
         }
     }
 
+    /**
+     * 事件类型（对应 event 字段）
+     */
     public prop event: String {
         get() {
             _event
         }
     }
 
+    /**
+     * 事件数据（多条 data 行以换行符连接）
+     */
     public prop data: String {
         get() {
             _data
         }
     }
 
+    /**
+     * 重连时间（对应 retry 字段，单位毫秒；无效值记为 0）
+     */
     public prop retry: UInt {
         get() {
             _retry
         }
     }
 
+    /**
+     * 最后一条注释行的内容（以冒号开头的行）
+     */
     public prop comment: String {
         get() {
             _comment
         }
     }
+
+    var _id: String = ""
+    var _event: String = ""
+    var _data: String = ""
+    var _retry: UInt = 0
+    var _comment: String = ""
+
 }
 
 /**
- * 服务器发送事件流迭代器
+ * 服务器发送事件（SSE）流迭代器，按空行分隔逐条解析事件
  */
 public class JoySSEventStream <: Iterator<JoySSEvent> {
     JoySSEventStream(private let httpStream: JoyHttpStream) {}
@@ -83,7 +99,7 @@ public class JoySSEventStream <: Iterator<JoySSEvent> {
     /**
      * 从流中读取下一个 SSE 事件
      *
-     * @return SSE 事件，如果到达文件末尾返回 None
+     * @return 下一个 SSE 事件，到达流末尾返回 None
      */
     public func next(): Option<JoySSEvent> {
         if (this.eofDispatched) {

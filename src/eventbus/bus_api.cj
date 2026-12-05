@@ -199,7 +199,7 @@ public class EventBusException <: Exception {
 }
 
 /**
- * 常量配置的常量。
+ * 事件总线使用的常量，包括优先级和通配符模式。
  */
 public struct EventConsts {
     /**

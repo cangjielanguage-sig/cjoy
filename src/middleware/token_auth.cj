@@ -62,18 +62,16 @@ public class TokenAuth <: JoyMiddlewareHandler {
     private let _authFunc: AuthFunc
 
     /**
-     * @param validator: 验证令牌的函数
-     * @param lookupKey: 格式为 "<source>:<name>" 的字符串，用于从请求中提取密钥。
-     *      可能的值：
-     *       - "header:<name>"
-     *       - "query:<name>"
-     *       - "form:<name>"
-     *       - "param:<name>"
-     *       - "cookie:<name>"
-     * @param errorHandleFunc: 为无效密钥执行的函数。
-     * @param successHandleFunc: 为有效密钥执行的函数。
-     * @param authSchema: 用于 Authorization 头。
-     * @param filterHandleFunc: 跳过中间件的函数。
+     * 创建令牌认证中间件
+     *
+     * @param validator 验证令牌的函数
+     * @param lookupKey 令牌提取位置，格式为 "<source>:<name>"，默认 "header:Authorization"
+     *       支持 header、query、form、param、cookie 五种来源
+     * @param errorHandleFunc 认证失败时执行的处理器，默认返回 401 Unauthorized
+     * @param successHandleFunc 认证成功时执行的处理器，默认不执行
+     * @param authSchema Authorization 头中的认证方案名，默认 "Bearer"；大小写不敏感，为空时不校验前缀
+     * @param filterHandleFunc 返回 true 时跳过认证的过滤器，默认不过滤
+     * @throws IllegalArgumentException 当 lookupKey 格式或来源无效时
      */
     public init(validator: TokenAuthValidatorFunc, lookupKey!: String = "header:Authorization",
         errorHandleFunc!: ?JoyRequestHandlerFunc = None, successHandleFunc!: ?JoyRequestHandlerFunc = None,
@@ -94,6 +92,16 @@ public class TokenAuth <: JoyMiddlewareHandler {
         _authFunc = createAuthFunc(validator, lookupKey, authSchema)
     }
 
+    /**
+     * 使用预定义令牌列表创建令牌认证中间件
+     *
+     * @param tokens 允许通过的令牌列表
+     * @param lookupKey 令牌提取位置，格式同另一构造函数
+     * @param errorHandleFunc 认证失败时执行的处理器，默认返回 401 Unauthorized
+     * @param successHandleFunc 认证成功时执行的处理器，默认不执行
+     * @param authSchema Authorization 头中的认证方案名，默认 "Bearer"
+     * @param filterHandleFunc 返回 true 时跳过认证的过滤器，默认不过滤
+     */
     public init(tokens: Array<String>, lookupKey!: String = "header:Authorization",
         errorHandleFunc!: ?JoyRequestHandlerFunc = None, successHandleFunc!: ?JoyRequestHandlerFunc = None,
         authSchema!: String = "Bearer", filterHandleFunc!: ?JoyRequestFilterFunc = None) {
@@ -101,6 +109,12 @@ public class TokenAuth <: JoyMiddlewareHandler {
             successHandleFunc: successHandleFunc, authSchema: authSchema, filterHandleFunc: filterHandleFunc)
     }
 
+    /**
+     * 校验请求令牌，成功时调用成功处理器并继续链路，失败时调用失败处理器
+     *
+     * @param ctx 请求上下文
+     * @param chain 请求处理链
+     */
     public func handle(ctx: JoyContext, chain: JoyRequestHandlerChain): Unit {
         if (let Some(fn) <- _filterHandler) {
             if (fn(ctx)) {

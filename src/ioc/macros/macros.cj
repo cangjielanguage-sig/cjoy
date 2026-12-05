@@ -12,7 +12,7 @@ macro package cjoy.ioc.macros
 
 import std.ast.Tokens
 
-/*
+/**
  * 此宏适用于要发布为 Bean 的类或结构体。
  * 当一个 Bean 可以通过其基类和接口注入时，需要指定 extends 属性
  *
@@ -24,8 +24,8 @@ public macro Component(attr: Tokens, input: Tokens): Tokens {
     parseComponent(attr, input)
 }
 
-/*
- * 此宏适用于要发布为 Bean 的类或结构体。
+/**
+ * 此宏适用于要发布为 Bean 的类或结构体，使用默认 Bean 名称和作用域。
  */
 public macro Component(input: Tokens): Tokens {
     parseComponent(None, input)
@@ -49,7 +49,7 @@ public macro Autowired(input: Tokens): Tokens {
     input
 }
 
-/*
+/**
  * 此宏适用于要发布为用于发布 Restful 接口的 Bean 的类或结构体，
  * 接口方法使用 @Get 等宏标记。
  * 当一个 Bean 可以通过其基类和接口注入时，需要指定 extends 属性
@@ -63,16 +63,16 @@ public macro Controller(attr: Tokens, input: Tokens): Tokens {
     parseController(attr, input)
 }
 
-/*
+/**
  * 此宏适用于要发布为用于发布 Restful 接口的 Bean 的类或结构体，
- * 接口方法使用 @Get 等宏标记。
+ * 接口方法使用 @Get 等宏标记，使用默认属性。
  */
 public macro Controller(input: Tokens): Tokens {
     parseController(None, input)
 }
 
 /**
- * 此宏适用于类或结构体的字段，用于引用配置值，
+ * 此宏适用于类或结构体的字段，用于引用配置值。
  *
  * @attribute value 配置表达式
  */

@@ -52,6 +52,17 @@ type Endpoints<T> = HashMap<String, Endpoint<T>>
  * @param T 处理器的类型
  */
 public class RouteInfo<T> {
+    /**
+     * 创建路由信息。
+     *
+     * @param pattern 匹配到的路由模式
+     * @param patterns 同一路径下匹配到的所有路由模式
+     * @param routeParamKeys 路由参数名列表
+     * @param routeParamValues 路由参数值列表，与参数名一一对应
+     * @param methodsAllowed 该路径允许的方法列表
+     * @param methodNotAllowed 是否因方法不匹配而拒绝
+     * @param handler 匹配到的处理器
+     */
     public RouteInfo(
         public var pattern!: String = "",
         public let patterns!: ArrayList<String> = ArrayList(),
@@ -97,6 +108,11 @@ const NT_CATCH_ALL: NodeType = 3
 const METHOD_OPTIONS: String = "OPTIONS"
 
 extend NodeType {
+    /**
+     * 获取节点类型的字符串表示
+     *
+     * @return 节点类型名称（static/regex/param/catchAll，未知类型返回空字符串）
+     */
     public func str(): String {
         match (this) {
             case 0 => "static"

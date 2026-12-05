@@ -19,14 +19,30 @@ import stdx.encoding.json.stream.{JsonDeserializable, JsonSerializable, JsonWrit
  * JWT 相关错误的 JWT 异常
  */
 public class JwtException <: Exception {
+    /**
+     * 创建 JWT 异常
+     *
+     * @param message 异常信息
+     */
     public init(message: String) {
         super(message)
     }
 }
 
+/**
+ * 控制单元素 ClaimStrings 是否序列化为 JSON 数组，默认 true
+ */
 public var serializableSingleStringAsArray: Bool = true
 
+/**
+ * JWT 数值日期声明类型，按 Unix 秒序列化为 JSON
+ */
 public class NumberData <: JsonSerializable & JsonDeserializable<NumberData> {
+    /**
+     * 创建数值日期声明
+     *
+     * @param value 日期时间值
+     */
     public NumberData(public let value: DateTime) {}
 
     /**
@@ -51,23 +67,45 @@ public class NumberData <: JsonSerializable & JsonDeserializable<NumberData> {
         NumberData(DateTime.ofEpoch(second: number, nanosecond: 0))
     }
 
+    /**
+     * 将数值日期序列化为 Unix 秒
+     *
+     * @param writer JSON 写入器
+     */
     public func toJson(writer: JsonWriter): Unit {
         let uts = value.toUnixTimeStamp()
-        // let time = Float64(uts.toNanoseconds()) / 1e9
-        // writer.writeValue(time)
         writer.writeValue(uts.toSeconds())
     }
 
+    /**
+     * 从 JSON 数值反序列化数值日期
+     *
+     * @param reader JSON 读取器
+     * @return 数值日期声明
+     */
     public static func fromJson(reader: JsonReader): NumberData {
         let number = reader.readValue<Float64>()
         NumberData.of(number)
     }
 }
 
+/**
+ * JWT 字符串数组声明类型，可序列化为 JSON 数组或单个字符串
+ */
 public class ClaimStrings <: JsonSerializable & JsonDeserializable<ClaimStrings> {
+    /**
+     * 创建字符串数组声明
+     *
+     * @param claims 声明值数组
+     */
     public ClaimStrings(public let claims: Array<String>) {
     }
 
+    /**
+     * 将声明序列化为 JSON：单元素时受 serializableSingleStringAsArray 控制
+     *
+     * @param writer JSON 写入器
+     */
     public func toJson(writer: JsonWriter): Unit {
         if (claims.size == 1 && !serializableSingleStringAsArray) {
             writer.writeValue(claims[0])
@@ -77,6 +115,10 @@ public class ClaimStrings <: JsonSerializable & JsonDeserializable<ClaimStrings>
     }
 
     /**
+     * 从 JSON 数组或单个字符串反序列化声明
+     *
+     * @param reader JSON 读取器
+     * @return 字符串数组声明
      * @throws JwtException 如果负载 JSON 无效
      */
     public static func fromJson(reader: JsonReader): ClaimStrings {
@@ -88,7 +130,7 @@ public class ClaimStrings <: JsonSerializable & JsonDeserializable<ClaimStrings>
                 return ClaimStrings(reader.readValue<String>())
             }
         }
-        throw JwtException("deserializable claim strings failed")
+        throw JwtException("deserialize claim strings failed")
     }
 
     /**
@@ -104,6 +146,9 @@ public class ClaimStrings <: JsonSerializable & JsonDeserializable<ClaimStrings>
     }
 }
 
+/**
+ * JWT 声明接口
+ */
 public interface Claims {
     /**
      * 获取过期时间
@@ -229,6 +274,9 @@ public interface Claims {
     func claim(name: String, value: Array<String>): Claims
 }
 
+/**
+ * JWT 声明的映射类型：声明名到可序列化 JSON 值
+ */
 public type MapClaims = HashMap<String, JsonSerializable>
 
 extend MapClaims <: Claims {

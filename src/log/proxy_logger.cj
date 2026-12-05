@@ -47,6 +47,8 @@ public class ProxyLogger <: Logger {
 
     /**
      * 日志级别，直接转发给被委托的日志记录器。
+     *
+     * @return 当前日志级别
      */
     public mut prop level: LogLevel {
         get() {

@@ -16,7 +16,7 @@ import cjoy.utils.{MapToString, MapListGetFunc}
 import cjoy.utils.ast.{parserAttrs, TypeNodeInfo}
 
 open class ParamInfo {
-    let marcroName: String
+    let macroName: String
 
     // 内容中的参数名称
     var name: String = ""
@@ -38,9 +38,9 @@ open class ParamInfo {
     // 是否有具有默认值的函数参数的变量初始化节点
     var initExpr: ?Expr = None
 
-    init(marcroName: String) {
-        this.marcroName = marcroName
-        let supportTypes = "String, PrimitiveType, T <: JsonDeserializable, Opition<T> where T <: JsonDeserializable>, Opition<String>, ArrayList<String>, Array<Strng>"
+    init(macroName: String) {
+        this.macroName = macroName
+        let supportTypes = "String, PrimitiveType, T <: JsonDeserializable, Option<T> where T <: JsonDeserializable>, Option<String>, ArrayList<String>, Array<String>"
         this.typeNode = TypeNodeInfo(supportTypes)
     }
 
@@ -57,7 +57,10 @@ open class ParamInfo {
     }
 
     /**
-     * @throws Exception 如果没有宏参数
+     * 生成参数绑定语句。
+     *
+     * @return 生成的绑定语句标记
+     * @throws Exception 如果未使用参数宏注解且参数不是 JoyContext ctx
      */
     public open func genTokens(): Tokens {
         if (typeNode.vtype.value == "JoyContext") {
@@ -104,7 +107,7 @@ open class ParamInfo {
     }
 
     func parseAttr(attr: Tokens): Unit {
-        let map: MapToString = parserAttrs(attr, validKeys: ["name", "timeformat", "default"], macroName: marcroName)
+        let map: MapToString = parserAttrs(attr, validKeys: ["name", "timeformat", "default"], macroName: macroName)
         this.name = map.getString("name") ?? ""
         this.timeformat = map.getString("timeformat") ?? ""
         this.defValue = map.getString("default") ?? ""
@@ -117,7 +120,7 @@ class PathParamVarGenerator <: ParamInfo {
     }
 
     public override func genTokens(): Tokens {
-        let msg = "@PathParam ${pname.value} bind value failed"
+        let msg = "@PathParam ${pname.value} bind value failed, expected path parameter with a value"
         if (let Some(expr) <- this.initExpr) {
             quote(let $(pname) = $(getType()).bind(ctx.params, $(getName()), $(getDefValue()), $(getTimeformat())) ?? $expr )
         } else {
@@ -132,7 +135,7 @@ class QueryParamVarGenerator <: ParamInfo {
     }
 
     public override func genTokens(): Tokens {
-        let msg = "@QueryParam ${pname.value} bind value failed"
+        let msg = "@QueryParam ${pname.value} bind value failed, expected query parameter with a value"
         if (let Some(expr) <- this.initExpr) {
             quote(let $(pname) = $(getType()).bind(ctx.httpContext.request.url.queryForm, $(getName()), $(getDefValue()), $(getTimeformat())) ?? $expr)
         } else {
@@ -147,7 +150,7 @@ class PostFormParamVarGenerator <: ParamInfo {
     }
 
     public override func genTokens(): Tokens {
-        let msg = "@PostFormParam ${pname.value} bind value failed"
+        let msg = "@PostFormParam ${pname.value} bind value failed, expected form parameter with a value"
         if (let Some(expr) <- this.initExpr) {
             quote(let $(pname) = $(getType()).bind(ctx.httpContext.request.form, $(getName()), $(getDefValue()), $(getTimeformat())) ?? $expr)
         } else {
@@ -162,7 +165,7 @@ class HeaderParamVarGenerator <: ParamInfo {
     }
 
     public override func genTokens(): Tokens {
-        let msg = "@HeaderParam ${pname.value} bind value failed"
+        let msg = "@HeaderParam ${pname.value} bind value failed, expected request header with a value"
         if (let Some(expr) <- this.initExpr) {
             quote(let $(pname) = $(getType()).bind(ctx.httpContext.request.headers, $(getName()), $(getDefValue()), $(getTimeformat())) ?? $expr)
         } else {
@@ -177,7 +180,7 @@ class CookieParamVarGenerator <: ParamInfo {
     }
 
     public override func genTokens(): Tokens {
-        let msg = "@CookieParam ${pname.value} bind value failed"
+        let msg = "@CookieParam ${pname.value} bind value failed, expected cookie with a value"
         if (let Some(expr) <- this.initExpr) {
             quote(let $(pname) = $(getType()).bind(ctx.cookies, $(getName()), $(getDefValue()), $(getTimeformat())) ?? $expr)
         } else {
@@ -199,7 +202,7 @@ class ContextParamVarGenerator <: ParamInfo {
                 quote(let $(pname): ?$(typeNode.genericType)= ctx.getCtxParam<$(typeNode.genericType)>($(getName())))
             }
         } else {
-            let msg = "@ContextParam ${pname.value} bind value failed"
+            let msg = "@ContextParam ${pname.value} bind value failed, expected context parameter with a value"
             if (let Some(expr) <- this.initExpr) {
                 quote(let $(pname): $(typeNode.vtype)= ctx.getCtxParam<$(typeNode.vtype)>($(getName())) ?? $expr)
             } else {
@@ -230,7 +233,7 @@ class BodyParamVarGenerator <: ParamInfo {
                 quote(let $(pname): ?$(typeNode.genericType) = ctx.readJson<$(typeNode.genericType)>())
             }
         } else {
-            let msg = "@BodyParam ${pname.value} bind value failed"
+            let msg = "@BodyParam ${pname.value} bind value failed, expected request body with a value"
             if (let Some(expr) <- this.initExpr) {
                 quote(let $(pname): $(typeNode.vtype) = ctx.readJson<$(typeNode.vtype)>() ?? $expr)
             } else {
@@ -253,7 +256,7 @@ class QueryBindParamVarGenerator <: ParamInfo {
                 quote(let $(pname): ?$(typeNode.genericType) = ctx.bindQuery<$(typeNode.genericType)>())
             }
         } else {
-            let msg = "@QueryBindParam ${pname.value} bind value failed"
+            let msg = "@QueryBindParam ${pname.value} bind value failed, expected query parameter with a value"
             if (let Some(expr) <- this.initExpr) {
                 quote(let $(pname): $(typeNode.vtype) = ctx.bindQuery<$(typeNode.vtype)>() ?? $expr)
             } else {
@@ -276,7 +279,7 @@ class PostFormBindParamVarGenerator <: ParamInfo {
                 quote(let $(pname): ?$(typeNode.genericType) = ctx.bindPostForm<$(typeNode.genericType)>())
             }
         } else {
-            let msg = "@PostFormBindParam ${pname.value} bind value failed"
+            let msg = "@PostFormBindParam ${pname.value} bind value failed, expected form parameter with a value"
             if (let Some(expr) <- this.initExpr) {
                 quote(let $(pname): $(typeNode.vtype) = ctx.bindPostForm<$(typeNode.vtype)>() ?? $expr)
             } else {
@@ -299,7 +302,7 @@ class HeaderBindParamVarGenerator <: ParamInfo {
                 quote(let $(pname): ?$(typeNode.genericType) = ctx.bindHeader<$(typeNode.genericType)>())
             }
         } else {
-            let msg = "@HeaderBindParam ${pname.value} bind value failed"
+            let msg = "@HeaderBindParam ${pname.value} bind value failed, expected request header with a value"
             if (let Some(expr) <- this.initExpr) {
                 quote(let $(pname): $(typeNode.vtype) = ctx.bindHeader<$(typeNode.vtype)>() ?? $expr)
             } else {

@@ -21,6 +21,11 @@ class ConfigData <: ToString {
     ConfigData(let data: Map<String, Any>, let priority: Int) {
     }
 
+    /**
+     * 返回配置数据的字符串表示，包含映射内容和优先级
+     *
+     * @return 配置数据的字符串表示
+     */
     public func toString(): String {
         "{data:${MapContainer.mapToString(data)},priority:${priority}}"
     }
@@ -141,6 +146,12 @@ public class ConfigManager <: Config {
         envData.get(key) ?? envData.get(convertKey(key))
     }
 
+    /**
+     * 判断配置键是否存在（包括环境变量）
+     *
+     * @param key 配置键
+     * @return 键存在则返回 true，否则返回 false
+     */
     public func hashKey(key: String): Bool {
         if (getEnvValue(key).isSome()) {
             return true
@@ -155,6 +166,12 @@ public class ConfigManager <: Config {
         false
     }
 
+    /**
+     * 根据键获取配置值，并展开值中嵌入的占位符
+     *
+     * @param key 配置键
+     * @return 配置值，未找到则返回 None
+     */
     public func getValue(key: String): ?String {
         match (getValueInner(key)) {
             case Some(val) =>
@@ -167,6 +184,13 @@ public class ConfigManager <: Config {
         }
     }
 
+    /**
+     * 根据键获取配置值，未找到时返回默认值
+     *
+     * @param key 配置键
+     * @param defaultValue 默认值
+     * @return 配置值或默认值
+     */
     public func getValue(key: String, defaultValue: String): String {
         getValue(key) ?? defaultValue
     }
@@ -187,6 +211,12 @@ public class ConfigManager <: Config {
         }
     }
 
+    /**
+     * 将配置绑定到指定类型的对象
+     *
+     * @param key 配置键
+     * @return 绑定后的对象，未找到或绑定失败则返回 None
+     */
     public func bind<T>(key: String): ?T where T <: JoyBindable<T> {
         let v = getEnvValue(key)
         match (v) {
@@ -213,12 +243,23 @@ public class ConfigManager <: Config {
         None
     }
 
+    /**
+     * 解析配置表达式中的占位符，例如 ${host}:${port} -> 127.0.0.1:18881
+     *
+     * @param exp 带占位符的表达式字符串
+     * @return 解析后的字符串
+     */
     public func resolve(exp: String): String {
         // 传入“原始值访问器”，所有占位符在同一个 ResolveHelp 实例内一次展开，
         // 深度计数不会因重新进入 getValue 而被重置，从而可靠地检测循环引用
         ResolveHelp({key => getValueInner(key)}).resolveString(exp)
     }
 
+    /**
+     * 添加配置加载器，并按优先级合并到统一的配置集
+     *
+     * @param loaders 要添加的配置加载器
+     */
     public func addLoader(loaders: Array<ConfigLoader>): Unit {
         for (loader in loaders) {
             let ld = loader.load()

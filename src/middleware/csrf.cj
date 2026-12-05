@@ -37,7 +37,10 @@ class DefaultCsrfErrorHandler <: JoyRequestHandler {
 }
 
 /**
- * obtain or generate one CSRF token
+ * 获取或生成 CSRF 令牌：令牌绑定的密钥与当前会话不一致时重新生成
+ *
+ * @param ctx 请求上下文，必须已通过会话中间件
+ * @return 当前会话的 CSRF 令牌
  */
 public func getCsrfToken(ctx: JoyContext): String {
     let session = getSession(ctx).getOrThrow()
@@ -74,16 +77,16 @@ public class CsrfProtect <: JoyMiddlewareHandler {
     private let _errorHandler: JoyRequestHandler
 
     /**
-     * @param secret: 用于生成令牌的密钥
-     * @param ignoreMethods: 将被视为不需要保护的HTTP方法列表
-     * @param lookupKey: 用于从请求中提取令牌的字符串，格式为 "<source>:<key>"。
-     *       可能的值:
-     *        - "header:<name>"（从请求头中提取）
-     *        - "query:<name>"（从查询参数中提取）
-     *        - "param:<name>"（从路径参数中提取）
-     *        - "form:<name>"（从表单数据中提取）
-     * @param filterHandler: 用于跳过此中间件的函数
-     * @param errorHandler: 发生错误时执行的函数
+     * 创建 CSRF 保护中间件
+     *
+     * @param secret 用于生成令牌的密钥
+     * @param ignoreMethods 视为无需保护的方法列表，默认 GET、HEAD、OPTIONS
+     * @param lookupKey 令牌提取位置，格式为 "<source>:<name>"，默认 "header:X-CSRF-TOKEN"。
+     *       支持 "header:<name>"（请求头）、"query:<name>"（查询参数）、
+     *       "param:<name>"（路径参数）、"form:<name>"（表单数据）
+     * @param filterHandler 返回 true 时跳过此中间件的过滤器，默认不过滤
+     * @param errorHandler 校验失败时执行的处理器，默认返回 403 Forbidden
+     * @throws IllegalArgumentException 当 lookupKey 格式或来源无效时
      */
     public init(secret: String,
         ignoreMethods!: Array<String> = [JoyHttpConsts.METHOD_GET, JoyHttpConsts.METHOD_HEAD,
@@ -148,6 +151,12 @@ public class CsrfProtect <: JoyMiddlewareHandler {
         rawBase64URLEncode(md)
     }
 
+    /**
+     * 校验请求中的 CSRF 令牌，失败时调用错误处理器，成功则继续处理链
+     *
+     * @param ctx 请求上下文
+     * @param chain 请求处理链
+     */
     public func handle(ctx: JoyContext, chain: JoyRequestHandlerChain): Unit {
         if (let Some(fn) <- _filterHandler) {
             if (fn(ctx)) {
@@ -156,7 +165,7 @@ public class CsrfProtect <: JoyMiddlewareHandler {
             }
         }
 
-        // Set secret to generate token in getCSRFToken func
+        // 将密钥写入会话，供 getCsrfToken 生成令牌时使用
         let session = getSession(ctx).getOrThrow()
         session.set(csrfSecretCtxKey, _secret)
 

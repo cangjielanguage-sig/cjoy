@@ -113,6 +113,12 @@ public class JoyMultiPartForm <: JoyMultiPartHandler & Resource & Iterable<JoyMu
         throw IllegalStateException("parse multipart error, can't iterate the multi parts")
     }
 
+    /**
+     * 接收解析器回调的部分数据，按名称分派到已注册处理器或保存到内存/磁盘
+     *
+     * @param part 正在处理的多部分
+     * @param data 当前部分的数据字节
+     */
     public func onPart(part: JoyMultiPart, data: Array<Byte>): Unit {
         // if the user registers a handler, prioritize calling the handler
         if (let Some(handler) <- _handlers.get(part.name)) {
@@ -181,6 +187,7 @@ public class JoyMultiPartForm <: JoyMultiPartHandler & Resource & Iterable<JoyMu
         _isClosed = true
     }
 
+    /** 判断表单是否已关闭并清理了临时文件 */
     public func isClosed(): Bool {
         _isClosed
     }

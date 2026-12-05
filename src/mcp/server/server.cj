@@ -110,12 +110,12 @@ public class McpServer {
         updateFeatures(serverFeatures)
 
         let transport = McpSseServerTransport(messagePath, disableLocalhostProtection: disableLocalhostProtection)
-        // sse
+        // 注册 SSE 连接端点
         let rg1 = joy.router.findGroup(ssePath)
         let rpath1 = ssePath[rg1.basePath().size..]
         rg1.get(rpath1, transport.handleSseRequest)
 
-        // messages
+        // 注册消息交换端点
         let rg2 = joy.router.findGroup(messagePath)
         let rpath2 = messagePath[rg2.basePath().size..]
         rg2.post(rpath2, transport.handlePostRequest)

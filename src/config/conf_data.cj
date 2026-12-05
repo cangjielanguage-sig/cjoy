@@ -13,7 +13,12 @@ package cjoy.config
 import std.collection.{Map, List, HashMap, ArrayList}
 
 /**
- * 将键和值添加到数据
+ * 将解析后的配置键和值添加到配置数据映射中
+ *
+ * @param data 目标配置数据映射
+ * @param key 原始配置键，用于异常信息
+ * @param cfgKey 解析后的配置键
+ * @param value 配置值
  */
 public func addToData(data: Map<String, Any>, key: String, cfgKey: ConfigKey, value: String): Unit {
     // 有子节点
@@ -119,7 +124,11 @@ private func addLastToData(data: Map<String, Any>, key: String, cfgKey: ConfigKe
 }
 
 /**
- * 从 MapData 中获取对应的值，支持 key 采用前缀获取
+ * 从配置数据映射中获取对应的值，支持按键路径逐层获取
+ *
+ * @param data 配置数据映射
+ * @param cfgKey 解析后的配置键
+ * @return 找到的配置值，未找到则返回 None
  */
 func getDataValue(data: Map<String, Any>, cfgKey: ConfigKey): ?Any {
     if (let Some(sub) <- cfgKey.sub) {

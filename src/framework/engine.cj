@@ -3,7 +3,7 @@
  * CJoy is licensed under Mulan PSL v2.
  * You can use this software according to the terms and conditions of the Mulan PSL v2.
  * You may obtain a copy of Mulan PSL v2 at:
- *          http://license.coscl.org.cn/MulansPSL2
+ *          http://license.coscl.org.cn/MulanPSL2
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
  * See the Mulan PSL v2 for more details.
  */
@@ -39,8 +39,17 @@ public class Joy {
     private var _server: ?Server = None
     private let _services: ServiceContainer = ServiceContainer()
 
+    /**
+     * Joy 引擎的全局配置
+     */
     public let config: JoyConfig
+    /**
+     * 实例名称
+     */
     public let name: String
+    /**
+     * 路由器实例，用于注册路由与中间件
+     */
     public let router: JoyRouters
 
     private init(config: JoyConfig, name: String) {
@@ -52,7 +61,9 @@ public class Joy {
     }
 
     /**
-     * 返回 net.http.Server 实例
+     * 获取底层 net.http.Server 实例
+     *
+     * @return 已构建的 Server 实例，未运行时调用会抛出异常
      */
     public prop server: Server {
         get() {

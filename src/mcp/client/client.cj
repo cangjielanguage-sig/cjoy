@@ -17,6 +17,13 @@ import cjoy.log.macros.*
 
 @JoyCreateLogger("cjoy.mcp.client")
 
+/**
+ * 创建基于 SSE 传输的 MCP 客户端
+ *
+ * @param url MCP SSE 端点地址
+ * @param features 客户端配置
+ * @return MCP 客户端实例
+ */
 public func createMcpSseClient(url: String, features!: McpClientFeatures = McpClientFeatures()): McpClient {
     let transport = McpSseClientTransport(url)
     DefaultMcpClient(features, transport)
@@ -34,10 +41,17 @@ public func createMcpStreamableClient(url: String, features!: McpClientFeatures 
     DefaultMcpClient(features, transport)
 }
 
+/**
+ * MCP 客户端的可选配置
+ */
 public class McpClientFeatures {
+    /** 客户端支持的协议版本列表（默认：最新协议版本） */
     public var protocolVesions: Array<String> = [McpConsts.LASTEST_PROTOCOL_VERSION]
+    /** 请求超时时间（默认：30 秒） */
     public var requestTimeout = Duration.second * 30
+    /** 客户端实现信息（默认：cjoy 1.0） */
     public var clientInfo: Implementation = Implementation(name: "cjoy", version: "1.0")
+    /** 客户端能力声明（默认：空能力集） */
     public var clientCapabilities: ClientCapabilities = ClientCapabilities()
 }
 

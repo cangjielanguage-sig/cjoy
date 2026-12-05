@@ -20,7 +20,7 @@ enum StreamData {
 }
 
 /**
- * HTTP 字节流，支持逐行迭代和原始字节读取
+ * HTTP 字节流，支持按字节读取、逐行迭代及错误/结束标记
  */
 public class JoyHttpStream <: Iterator<String> & InputStream {
     private let _queue = LinkedBlockingQueue<StreamData>()
@@ -37,7 +37,7 @@ public class JoyHttpStream <: Iterator<String> & InputStream {
     /**
      * 从流中读取字节
      *
-     * @return 如果成功读取字节返回 true，如果到达文件末尾返回 false
+     * @return 成功取出数据块返回 true，遇到结束标记或已结束返回 false
      * @throws Exception 如果接收到错误
      */
     private func readBytes(): Bool {
@@ -100,7 +100,7 @@ public class JoyHttpStream <: Iterator<String> & InputStream {
     /**
      * 从流中读取下一行
      *
-     * @return 行字符串，如果到达文件末尾返回 None
+     * @return 下一行文本，到达流末尾返回 None
      */
     public func next(): Option<String> {
         return this.reader.readln()
@@ -116,7 +116,7 @@ public class JoyHttpStream <: Iterator<String> & InputStream {
     }
 
     /**
-     * 标记文件结束
+     * 标记流结束（无更多数据）
      */
     public func markEOF(): Unit {
         _queue.add(StreamData.EOF)

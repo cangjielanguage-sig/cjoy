@@ -16,6 +16,9 @@ import cjoy.log.macros.*
 
 @JoyCreateLogger("cjoy.jsonrpc.api")
 
+/**
+ * JSON-RPC 消息的序列化与反序列化工具类
+ */
 public class JSONRPCTool {
     /**
      * 将 JSON 对象序列化为字节缓冲区
@@ -109,7 +112,10 @@ public class JSONRPCTool {
 }
 
 /**
- * @throws JSONRPCException
+ * 校验 JSON-RPC 版本字段
+ *
+ * @param reader JSON 读取器
+ * @throws JSONRPCException 版本不匹配时抛出
  */
 private func checkVersion(reader: JsonReader): Unit {
     let jsonrpc = reader.readValue<String>()
@@ -119,7 +125,11 @@ private func checkVersion(reader: JsonReader): Unit {
 }
 
 /**
- * @throws JSONRPCException
+ * 读取 JSON-RPC 消息 ID（仅支持字符串或数字）
+ *
+ * @param reader JSON 读取器
+ * @return 消息 ID
+ * @throws JSONRPCException ID 类型非法或读取失败时抛出
  */
 private func readId(reader: JsonReader): JsonSerializable {
     if (let Some(next) <- reader.peek()) {

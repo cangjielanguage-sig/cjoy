@@ -42,8 +42,8 @@ public class LocalEventBus <: EventBus {
     /**
      * 创建新的 LocalEventBus
      *
-     * @param queueSize: 内部事件队列的容量（默认：500）
-     * @param consumerNum: 消费者线程数（默认：20）
+     * @param queueSize 内部事件队列的容量，默认为 500
+     * @param consumerNum 消费者线程数，默认为 20
      */
     public init(
         queueSize!: Int = 500,
@@ -87,6 +87,15 @@ public class LocalEventBus <: EventBus {
         }
     }
 
+    /**
+     * 注册订阅者，同名订阅者会替换旧订阅者。
+     *
+     * @param pattern 匹配模式，详见 EventBus.onEvent
+     * @param name 订阅者名称
+     * @param subcriber 事件订阅者
+     * @param priority 优先级数组，取第一个元素作为优先级，为空时使用正常优先级
+     * @throws EventBusException 如果模式无效
+     */
     public func onEvent(pattern: String, name: String, subcriber: EventSubscriber, priority: Array<Int>): Unit {
         checkPattern(pattern, name)
         let pr = if (priority.size == 0) {
@@ -105,6 +114,12 @@ public class LocalEventBus <: EventBus {
         @JoyLogInfo("[EventBus] register subscriber, pattern=${pattern},name=${name},priority=${pr}")
     }
 
+    /**
+     * 通过模式和名称移除订阅者。
+     *
+     * @param pattern 匹配模式
+     * @param name 订阅者名称
+     */
     public func removeSubscriber(pattern: String, name: String): Unit {
         if (let Some(sg) <- _subcribers.get(pattern)) {
             sg.del(name)
@@ -112,6 +127,13 @@ public class LocalEventBus <: EventBus {
         }
     }
 
+    /**
+     * 将事件入队以异步处理，忽略传入的上下文并使用新建的 MapContext。
+     *
+     * @param _ 上下文参数，被忽略
+     * @param evts 要触发的事件
+     * @throws EventBusException 如果事件总线正在关闭，拒绝新事件
+     */
     public func fireEventAsync(_: Context, evts: Array<Event>): Unit {
         // 关闭过程中入队的事件不会被排空，直接拒绝，避免事件静默丢失
         if (_closing.load()) {
@@ -127,6 +149,12 @@ public class LocalEventBus <: EventBus {
         }
     }
 
+    /**
+     * 在调用线程上同步触发事件。
+     *
+     * @param ctx 应用上下文
+     * @param evts 要触发的事件
+     */
     public func fireEvent(ctx: Context, evts: Array<Event>): Unit {
         initConsumers()
         for (e in evts) {
@@ -170,6 +198,11 @@ public class LocalEventBus <: EventBus {
      *
      * 先排空队列中已入队的事件，再取消消费者线程，避免已接受的异步事件被丢弃
      */
+    /**
+     * 关闭事件总线并等待所有异步事件完成。
+     *
+     * @throws InterruptedException 如果在等待消费者线程结束时被中断
+     */
     public func closeAndWait(): Unit {
         // 停止接受新事件，随后由当前线程排空剩余事件
         _closing.store(true)
@@ -192,7 +225,11 @@ public class LocalEventBus <: EventBus {
 }
 
 /**
- * @throws EventBusException
+ * 校验事件订阅模式是否合法
+ *
+ * @param pattern 待校验的订阅模式
+ * @param name 订阅者名称，仅用于错误信息
+ * @throws EventBusException 当模式包含畸形通配符时抛出
  */
 private func checkPattern(pattern: String, name: String): Unit {
     // 通配符必须独占一个节点：只接受 "*" 或 "**"，

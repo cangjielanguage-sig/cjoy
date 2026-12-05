@@ -46,6 +46,9 @@ class SessionInfo {
 
     /**
      * 初始化会话信息
+     *
+     * @param session MCP 服务器会话
+     * @param userID 关联的用户标识符
      */
     init(session: McpServerSession, userID: String) {
         this.session = session
@@ -96,7 +99,7 @@ class McpServerSessionState {
     }
 
     /**
-     * Marks the stream as completed
+     * 将流标记为已完成
      */
     public func markStreamCompleted(): Unit {
         _streamCompleted = true
@@ -111,14 +114,18 @@ class McpServerSessionState {
     }
 
     /**
-     * Checks if the stream is completed
+     * 检查流是否已完成
+     *
+     * @return 流已完成时返回 true
      */
     public func isStreamCompleted(): Bool {
         _streamCompleted
     }
 
     /**
-     * Adds a stream completion handler
+     * 添加流完成回调
+     *
+     * @param handler 流完成时要执行的回调
      */
     public func addStreamCompletionHandler(handler: () -> Unit): Unit {
         _streamCompletionHandlers.add(handler)
@@ -126,10 +133,9 @@ class McpServerSessionState {
 }
 
 /**
- * Default implementation of MCP server session
+ * MCP 服务器会话的默认实现
  *
- * Handles all MCP session operations including request handling,
- * response sending, notification processing, and event management.
+ * 处理所有 MCP 会话操作，包括请求处理、响应发送、通知处理与事件管理。
  */
 class DefaultMcpServerSession <: McpServerSession & McpRequestHandler & McpResponseHandler & McpNotificationHandler {
     let _sessionId: String
@@ -154,29 +160,19 @@ class DefaultMcpServerSession <: McpServerSession & McpRequestHandler & McpRespo
      */
     private let _streamCompletionHandlers: ArrayList<() -> Unit> = ArrayList()
 
-    /**
-     * Keepalive interval in milliseconds
-     */
+    /** 保活间隔（毫秒） */
     private var _keepaliveIntervalMs: Int64 = 0
 
-    /**
-     * Keepalive timeout in milliseconds
-     */
+    /** 保活超时（毫秒） */
     private var _keepaliveTimeoutMs: Int64 = 0
 
-    /**
-     * Last time a ping was sent
-     */
+    /** 上次发送 ping 的时间 */
     private var _lastPingTime: Int64 = 0
 
-    /**
-     * Flag indicating if a ping response was received
-     */
+    /** 是否已收到 ping 响应 */
     private var _pingResponseReceived: Bool = true
 
-    /**
-     * Timer for sending ping messages
-     */
+    /** 发送 ping 消息的定时器 */
     private var _keepaliveTimer: ?Any = None
 
     public prop sessionId: String {
@@ -202,13 +198,17 @@ class DefaultMcpServerSession <: McpServerSession & McpRequestHandler & McpRespo
 
     /**
      * 检查流是否已完成
+     *
+     * @return 流已完成或会话已关闭时返回 true
      */
     public func isStreamCompleted(): Bool {
         _streamCompleted || _isClosed
     }
 
     /**
-     * 添加流完成处理程序
+     * 添加流完成回调，若流已完成则立即执行
+     *
+     * @param handler 流完成时要执行的回调
      */
     public func addStreamCompletionHandler(handler: () -> Unit): Unit {
         if (_streamCompleted) {
@@ -234,9 +234,9 @@ class DefaultMcpServerSession <: McpServerSession & McpRequestHandler & McpRespo
         _streamable = streamable
         _eventStore = eventStore
 
-        // Open default event stream when event store is available
+        // 存在事件存储时打开默认事件流
         if (let Some(store) <- eventStore) {
-            let streamId = "default" // TODO: support multiple streams per session
+            let streamId = "default" // TODO: 支持每个会话多个流
             store.open(_sessionId, streamId)
             @JoyLogDebug("[MCP] opened event stream, streamId: ${streamId}, sessionId: ${_sessionId}")
         }
@@ -283,10 +283,11 @@ class DefaultMcpServerSession <: McpServerSession & McpRequestHandler & McpRespo
      * 存储事件以供检索
      *
      * @param data 要存储的事件数据
+     * @param ctx 请求的 JoyContext（可选，默认：None）
      * @return <streamID>_<index> 格式的唯一事件标识符
      */
     public func storeEvent(data: ByteBuffer, ctx!: ?JoyContext = None): String {
-        let streamId = "default" // TODO: support multiple streams per session
+        let streamId = "default" // TODO: 支持每个会话多个流
         var eventId: String = ""
         // 计数与追加必须在同一临界区完成，否则并发请求会拿到相同的索引
         synchronized(_eventLock) {
@@ -332,12 +333,13 @@ class DefaultMcpServerSession <: McpServerSession & McpRequestHandler & McpRespo
      * 检索特定事件 ID 之后的所有事件
      *
      * @param lastEventId 用作起点的最后一个事件 ID
+     * @param ctx 请求的 JoyContext（可选，默认：None）
      * @return 包含事件 ID 和数据的列表
      */
     public func retrieveEvents(lastEventId: String, ctx!: ?JoyContext = None): ArrayList<(String, ByteBuffer)> {
-        // If event store is available, use it for event retrieval
+        // 存在事件存储时使用它检索事件
         if (let Some(eventStore) <- _eventStore) {
-            let streamId = "default" // TODO: support multiple streams per session
+            let streamId = "default" // TODO: 支持每个会话多个流
 
             // 非法事件 ID 不回放历史事件，避免断线重连时重复投递全部事件
             let (_, lastIndex) = parseEventId(lastEventId)
@@ -357,7 +359,7 @@ class DefaultMcpServerSession <: McpServerSession & McpRequestHandler & McpRespo
             return events
         }
 
-        // Fallback to in-memory storage
+        // 回退到内存存储
         let events = ArrayList<(String, ByteBuffer)>()
         let (_, lastIndex) = parseEventId(lastEventId)
         // 非法事件 ID 不回放历史事件
@@ -594,7 +596,7 @@ class DefaultMcpServerSession <: McpServerSession & McpRequestHandler & McpRespo
      * @return 初始化结果
      */
     private func onRecvInitRequest(request: InitializeRequest): InitializeResult {
-        // Protocol version negotiation
+        // 协议版本协商
         let negotiatedVersion = negotiateProtocolVersion(request.protocolVersion)
         let result = McpServer.exchangeInit()
         result.protocolVersion = negotiatedVersion
@@ -609,12 +611,12 @@ class DefaultMcpServerSession <: McpServerSession & McpRequestHandler & McpRespo
      * @return 协商后的协议版本
      */
     private func negotiateProtocolVersion(clientVersion: String): String {
-        // Check if client version is supported
+        // 检查客户端请求的版本是否受支持
         if (McpConsts.supportedProtocolVersions().contains(clientVersion)) {
             return clientVersion
         }
 
-        // If client version is not supported, return latest supported version
+        // 客户端版本不受支持时，返回最新的受支持版本
         @JoyLogWarn("[MCP] client requested unsupported protocol version")
         return McpConsts.LASTEST_PROTOCOL_VERSION
     }
