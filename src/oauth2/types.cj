@@ -205,15 +205,15 @@ public class ServerConfig {
      * @param forcePKCE 是否强制要求 PKCE，默认 false
      */
     public ServerConfig(
-        var tokenType!: String = "Bearer",
-        var allowGetAccessRequest!: Bool = false,
-        var allowResponseTypes!: Array<ResponseType> = [OAuthConsts.RESPONSE_TYPE_TOKEN, OAuthConsts.RESPONSE_TYPE_CODE],
-        var allowGrantTypes!: Array<GrantType> = [OAuthConsts.GRANT_TYPE_AUTHORIZATION_CODE,
+        public var tokenType!: String = OAuthConsts.DEFAULT_TOKEN_TYPE,
+        public var allowGetAccessRequest!: Bool = false,
+        public var allowResponseTypes!: Array<ResponseType> = [OAuthConsts.RESPONSE_TYPE_TOKEN, OAuthConsts.RESPONSE_TYPE_CODE],
+        public var allowGrantTypes!: Array<GrantType> = [OAuthConsts.GRANT_TYPE_AUTHORIZATION_CODE,
             OAuthConsts.GRANT_TYPE_PASSWORD_CREDENTIALS, OAuthConsts.GRANT_TYPE_CLIENT_CREDENTIALS,
             OAuthConsts.GRANT_TYPE_REFRESHING],
-        var allowedCodeChallengeMethods!: Array<CodeChallengeMethod> = [OAuthConsts.CODE_CHALLENGE_S256,
+        public var allowedCodeChallengeMethods!: Array<CodeChallengeMethod> = [OAuthConsts.CODE_CHALLENGE_S256,
             OAuthConsts.CODE_CHALLENGE_PLAIN],
-        var forcePKCE!: Bool = false
+        public var forcePKCE!: Bool = false
     ) {
     }
 }
@@ -305,4 +305,43 @@ public struct OAuthConsts {
     // ResponseType
     public static const RESPONSE_TYPE_CODE: ResponseType = "code"
     public static const RESPONSE_TYPE_TOKEN: ResponseType = "token"
+
+    // 请求表单参数名
+    public static const PARAM_CLIENT_ID: String = "client_id"
+    public static const PARAM_CLIENT_SECRET: String = "client_secret"
+    public static const PARAM_RESPONSE_TYPE: String = "response_type"
+    public static const PARAM_REDIRECT_URI: String = "redirect_uri"
+    public static const PARAM_SCOPE: String = "scope"
+    public static const PARAM_STATE: String = "state"
+    public static const PARAM_CODE_CHALLENGE: String = "code_challenge"
+    public static const PARAM_CODE_CHALLENGE_METHOD: String = "code_challenge_method"
+    public static const PARAM_GRANT_TYPE: String = "grant_type"
+    public static const PARAM_CODE: String = "code"
+    public static const PARAM_CODE_VERIFIER: String = "code_verifier"
+    public static const PARAM_USERNAME: String = "username"
+    public static const PARAM_PASSWORD: String = "password"
+    public static const PARAM_REFRESH_TOKEN: String = "refresh_token"
+    public static const PARAM_ACCESS_TOKEN: String = "access_token"
+
+    // 令牌存储类型标记
+    public static const TOKEN_TYPE_CODE: String = "code"
+    public static const TOKEN_TYPE_ACCESS: String = "access"
+    public static const TOKEN_TYPE_REFRESH: String = "refresh"
+
+    // 默认令牌类型及 Authorization 头前缀
+    public static const DEFAULT_TOKEN_TYPE: String = "Bearer"
+    public static const PREFIX_BEARER: String = "bearer "
+
+    // 令牌响应字段名
+    public static const PARAM_TOKEN_TYPE: String = "token_type"
+    public static const PARAM_EXPIRES_IN: String = "expires_in"
+
+    // 响应缓存头值
+    public static const CACHE_NO_STORE: String = "no-store"
+    public static const CACHE_NO_CACHE: String = "no-cache"
+
+    // 错误响应字段名
+    public static const PARAM_ERROR: String = "error"
+    public static const PARAM_ERROR_DESCRIPTION: String = "error_description"
+    public static const PARAM_ERROR_URI: String = "error_uri"
 }

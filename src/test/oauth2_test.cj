@@ -191,10 +191,10 @@ public class OAuth2ServerTestCaseSuit {
      */
     @TestCase
     public func testAuthorizeCode() {
-        _server.setUserAuthorizationHandleFunc({
+        _server.handlers.userAuthorizationHandleFunc = {
             ctx: JoyContext => _clientId
-        })
-        _server.setClientInfoHandleFunc(clientBasicHandleFunc)
+        }
+        _server.handlers.clientInfoHandleFunc = clientBasicHandleFunc
         let cli = ClientInfo(id: _clientId, secret: _clientSecret, domain: "http://127.0.0.1:31888", isPublic: true)
         _clientStore.add(cli)
 
@@ -225,10 +225,10 @@ public class OAuth2ServerTestCaseSuit {
      */
     @TestCase
     public func testAuthorizeCodeWithChallengePlain() {
-        _server.setUserAuthorizationHandleFunc({
+        _server.handlers.userAuthorizationHandleFunc = {
             ctx: JoyContext => _clientId
-        })
-        _server.setClientInfoHandleFunc(clientFormHandleFunc)
+        }
+        _server.handlers.clientInfoHandleFunc = clientFormHandleFunc
 
         let cli = ClientInfo(id: _clientId, secret: "", domain: "http://127.0.0.1:31888", isPublic: true)
         _clientStore.add(cli)
@@ -261,10 +261,10 @@ public class OAuth2ServerTestCaseSuit {
      */
     @TestCase
     public func testAuthorizeCodeWithChallengeS256() {
-        _server.setUserAuthorizationHandleFunc({
+        _server.handlers.userAuthorizationHandleFunc = {
             ctx: JoyContext => _clientId
-        })
-        _server.setClientInfoHandleFunc(clientFormHandleFunc)
+        }
+        _server.handlers.clientInfoHandleFunc = clientFormHandleFunc
 
         let cli = ClientInfo(id: _clientId, secret: "", domain: "http://127.0.0.1:31888", isPublic: true)
         _clientStore.add(cli)
@@ -302,10 +302,10 @@ public class OAuth2ServerTestCaseSuit {
      */
     @TestCase
     public func testImplicit() {
-        _server.setUserAuthorizationHandleFunc({
+        _server.handlers.userAuthorizationHandleFunc = {
             ctx: JoyContext => _clientId
-        })
-        _server.setClientInfoHandleFunc(clientFormHandleFunc)
+        }
+        _server.handlers.clientInfoHandleFunc = clientFormHandleFunc
 
         let cli = ClientInfo(id: _clientId, secret: "", domain: "http://127.0.0.1:31888", isPublic: false)
         _clientStore.add(cli)
@@ -337,16 +337,15 @@ public class OAuth2ServerTestCaseSuit {
      */
     @TestCase
     public func testPasswordCredentials() {
-        _server.setClientInfoHandleFunc(clientBasicHandleFunc)
-        _server.setPasswordAuthorizationHandleFunc(
-            {
-                ctx: JoyContext, clientId: String, username: String, password: String => if (username == "admin" &&
-                    password == "123456") {
-                    _clientId
-                } else {
-                    "user not found"
-                }
-            })
+        _server.handlers.clientInfoHandleFunc = clientBasicHandleFunc
+        _server.handlers.passwordAuthorizationHandleFunc = {
+            ctx: JoyContext, clientId: String, username: String, password: String => if (username == "admin" &&
+                password == "123456") {
+                _clientId
+            } else {
+                "user not found"
+            }
+        }
 
         let cli = ClientInfo(id: _clientId, secret: _clientSecret, domain: "http://127.0.0.1:31888", isPublic: false)
         _clientStore.add(cli)
@@ -371,14 +370,14 @@ public class OAuth2ServerTestCaseSuit {
      */
     @TestCase
     public func TestClientCredentials() {
-        _server.setClientInfoHandleFunc(clientFormHandleFunc)
-        _server.setAllowGetAccessRequest(true)
-        _server.setAuthorizeScopeHandleFunc({
+        _server.handlers.clientInfoHandleFunc = clientFormHandleFunc
+        _server.cfg.allowGetAccessRequest = true
+        _server.handlers.authorizeScopeHandleFunc = {
             ctx: JoyContext => ""
-        })
-        _server.setClientScopeHandleFunc({
+        }
+        _server.handlers.clientScopeHandleFunc = {
             request: TokenGenerateRequest => true
-        })
+        }
 
         let cli = ClientInfo(id: _clientId, secret: _clientSecret, domain: "http://127.0.0.1:31888", isPublic: false)
         _clientStore.add(cli)
@@ -402,10 +401,10 @@ public class OAuth2ServerTestCaseSuit {
      */
     @TestCase
     public func testRefreshing() {
-        _server.setUserAuthorizationHandleFunc({
+        _server.handlers.userAuthorizationHandleFunc = {
             ctx: JoyContext => _clientId
-        })
-        _server.setClientInfoHandleFunc(clientBasicHandleFunc)
+        }
+        _server.handlers.clientInfoHandleFunc = clientBasicHandleFunc
         let cli = ClientInfo(id: _clientId, secret: _clientSecret, domain: "http://127.0.0.1:31888", isPublic: true)
         _clientStore.add(cli)
 
@@ -543,9 +542,9 @@ public class OAuth2ServerTestCaseSuit {
      */
     @TestCase
     public func testInvalidRedirectUri() {
-        _server.setUserAuthorizationHandleFunc({
+        _server.handlers.userAuthorizationHandleFunc = {
             ctx: JoyContext => _clientId
-        })
+        }
         let cli = ClientInfo(id: _clientId, secret: _clientSecret, domain: "http://127.0.0.1:31888", isPublic: true)
         _clientStore.add(cli)
 
@@ -577,16 +576,15 @@ public class OAuth2ServerTestCaseSuit {
     @TestCase
     @Skip
     public func testPasswordGrantFailure() {
-        _server.setClientInfoHandleFunc(clientBasicHandleFunc)
-        _server.setPasswordAuthorizationHandleFunc(
-            {
-                ctx: JoyContext, clientId: String, username: String, password: String => if (username == "admin" &&
-                    password == "123456") {
-                    _clientId
-                } else {
-                    "user not found"
-                }
-            })
+        _server.handlers.clientInfoHandleFunc = clientBasicHandleFunc
+        _server.handlers.passwordAuthorizationHandleFunc = {
+            ctx: JoyContext, clientId: String, username: String, password: String => if (username == "admin" &&
+                password == "123456") {
+                _clientId
+            } else {
+                "user not found"
+            }
+        }
 
         let cli = ClientInfo(id: _clientId, secret: _clientSecret, domain: "http://127.0.0.1:31888", isPublic: false)
         _clientStore.add(cli)
@@ -608,8 +606,8 @@ public class OAuth2ServerTestCaseSuit {
      */
     @TestCase
     public func testRefreshTokenCookieResolver() {
-        _server.setClientInfoHandleFunc(clientFormHandleFunc)
-        _server.setRefreshTokenResolveHandleFunc(refreshTokenCookieResolveHandleFunc)
+        _server.handlers.clientInfoHandleFunc = clientFormHandleFunc
+        _server.handlers.refreshTokenResolveHandleFunc = refreshTokenCookieResolveHandleFunc
         let cli = ClientInfo(id: "cookie-client", secret: "cookie-secret", domain: "http://127.0.0.1:31888",
             isPublic: false)
         _clientStore.add(cli)

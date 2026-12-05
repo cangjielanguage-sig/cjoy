@@ -205,12 +205,12 @@ public type AccessTokenResolveHandleFunc = (ctx: JoyContext) -> String
  * @throws OAuthException 如果客户端 ID 缺失或无效
  */
 public func clientFormHandleFunc(ctx: JoyContext): (String, String) {
-    let clientId = ctx.getForm("client_id").getOrThrow {
+    let clientId = ctx.getForm(OAuthConsts.PARAM_CLIENT_ID).getOrThrow {
         =>
             @JoyLogError("[OAuth2] get client_id from form failed")
             throw OAuthException(OAuthErrors.INVALID_CLIENT)
     }
-    let clientSecret = ctx.getForm("client_secret") ?? ""
+    let clientSecret = ctx.getForm(OAuthConsts.PARAM_CLIENT_SECRET) ?? ""
     return (clientId, clientSecret)
 }
 
@@ -237,7 +237,7 @@ public func clientBasicHandleFunc(ctx: JoyContext): (String, String) {
  * @throws OAuthException 如果刷新令牌缺失
  */
 public func refreshTokenFormResolveHandleFunc(ctx: JoyContext): String {
-    ctx.getForm("refresh_token") ?? throw OAuthException(OAuthErrors.INVALID_REQ)
+    ctx.getForm(OAuthConsts.PARAM_REFRESH_TOKEN) ?? throw OAuthException(OAuthErrors.INVALID_REQ)
 }
 
 /**
@@ -248,10 +248,10 @@ public func refreshTokenFormResolveHandleFunc(ctx: JoyContext): String {
  * @throws OAuthException 如果刷新令牌 Cookie 缺失
  */
 public func refreshTokenCookieResolveHandleFunc(ctx: JoyContext): String {
-    ctx.getCookie("refresh_token") ?? throw OAuthException(OAuthErrors.INVALID_REQ)
+    ctx.getCookie(OAuthConsts.PARAM_REFRESH_TOKEN) ?? throw OAuthException(OAuthErrors.INVALID_REQ)
 }
 
-private const PREFIX: String = "bearer "
+private const PREFIX: String = OAuthConsts.PREFIX_BEARER
 
 /**
  * accessTokenDefaultResolveHandleFunc 从授权头部或表单数据中获取访问令牌
@@ -266,7 +266,7 @@ public func accessTokenDefaultResolveHandleFunc(ctx: JoyContext): String {
     if (let Some(h) <- auth && h.toAsciiLower().startsWith(PREFIX)) {
         h[PREFIX.size..]
     } else {
-        ctx.getForm("access_token") ?? ""
+        ctx.getForm(OAuthConsts.PARAM_ACCESS_TOKEN) ?? ""
     }
 }
 
@@ -277,7 +277,7 @@ public func accessTokenDefaultResolveHandleFunc(ctx: JoyContext): String {
  * @return 访问令牌
  */
 public func accessTokenCookieResolveHandleFunc(ctx: JoyContext): String {
-    ctx.getCookie("access_token") ?? ""
+    ctx.getCookie(OAuthConsts.PARAM_ACCESS_TOKEN) ?? ""
 }
 
 /**

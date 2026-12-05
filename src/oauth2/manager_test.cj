@@ -453,12 +453,12 @@ public class OAuth2RegressionTestCaseSuit {
         let hookCalled = AtomicBool(false)
         let statusSet = AtomicBool(false)
 
-        server.setPreRedirectErrorHandleFunc({
+        server.handlers.preRedirectErrorHandleFunc = {
             _: JoyContext, req: ?AuthorizeRequest, _: ErrorInfo =>
             if (req.isNone()) {
                 hookCalled.store(true)
             }
-        })
+        }
 
         let ctx = mock<JoyContext>()
         // 非法方法会在解析请求之前抛出 OAuthException，确保钩子拿到 None
@@ -469,6 +469,41 @@ public class OAuth2RegressionTestCaseSuit {
 
         @Assert(hookCalled.load())
         @Assert(statusSet.load())
+    }
+
+    /**
+     * 测试通过配置对象与公开句柄构造 OAuth2Server - 自定义配置与钩子均生效
+     */
+    @TestCase
+    public func testConfigObjectAndPublicHandlers() {
+        let manager = DefaultOAuth2Manager(clientStore: MemoryClientStore())
+        let called = AtomicBool(false)
+        let handlers = OAuth2Handlers(
+            userAuthorizationHandleFunc: {_: JoyContext => "injected-user"},
+            preRedirectErrorHandleFunc: {
+                _: JoyContext, _: ?AuthorizeRequest, _: ErrorInfo => called.store(true)
+            }
+        )
+        let cfg = ServerConfig(tokenType: "CustomToken", allowGetAccessRequest: true)
+        let server = OAuth2Server(manager, cfg: cfg, handlers: handlers)
+
+        @Assert(server.cfg.tokenType, "CustomToken")
+        @Assert(server.cfg.allowGetAccessRequest)
+        @Assert(server.handlers.userAuthorizationHandleFunc(mock<JoyContext>()), "injected-user")
+
+        // 直接替换句柄后新函数立即生效
+        server.handlers.userAuthorizationHandleFunc = {_: JoyContext => "replaced-user"}
+        @Assert(server.handlers.userAuthorizationHandleFunc(mock<JoyContext>()), "replaced-user")
+
+        // 直接修改配置后外部持有的同一对象同步生效（证明是同一对象而非副本）
+        server.cfg.tokenType = "UpdatedToken"
+        @Assert(cfg.tokenType, "UpdatedToken")
+
+        let ctx = mock<JoyContext>()
+        @On(ctx.method).returns(JoyHttpConsts.METHOD_DELETE)
+        @On(ctx.status(_)).returns({ => ctx }).anyTimes()
+        server.authorizeRequestHandleFunc(ctx)
+        @Assert(called.load())
     }
 
     /**
@@ -483,6 +518,31 @@ public class OAuth2RegressionTestCaseSuit {
         let mixedCtx = mock<JoyContext>()
         @On(mixedCtx.getHeader("Authorization")).returns(Option<String>.Some("BeArEr ABC"))
         @Assert(accessTokenDefaultResolveHandleFunc(mixedCtx), "ABC")
+    }
+
+    /**
+     * 测试 OAuthConsts 协议参数常量 - 常量值与协议字面量一致
+     */
+    @TestCase
+    public func testOAuthProtocolConstants() {
+        @Assert(OAuthConsts.PARAM_REDIRECT_URI, "redirect_uri")
+        @Assert(OAuthConsts.PARAM_CLIENT_ID, "client_id")
+        @Assert(OAuthConsts.PARAM_CLIENT_SECRET, "client_secret")
+        @Assert(OAuthConsts.PARAM_RESPONSE_TYPE, "response_type")
+        @Assert(OAuthConsts.PARAM_GRANT_TYPE, "grant_type")
+        @Assert(OAuthConsts.PARAM_CODE, "code")
+        @Assert(OAuthConsts.PARAM_CODE_VERIFIER, "code_verifier")
+        @Assert(OAuthConsts.PARAM_REFRESH_TOKEN, "refresh_token")
+        @Assert(OAuthConsts.PARAM_ACCESS_TOKEN, "access_token")
+        @Assert(OAuthConsts.PARAM_TOKEN_TYPE, "token_type")
+        @Assert(OAuthConsts.PARAM_EXPIRES_IN, "expires_in")
+        @Assert(OAuthConsts.PARAM_ERROR, "error")
+        @Assert(OAuthConsts.PARAM_ERROR_DESCRIPTION, "error_description")
+        @Assert(OAuthConsts.PARAM_ERROR_URI, "error_uri")
+        @Assert(OAuthConsts.CACHE_NO_STORE, "no-store")
+        @Assert(OAuthConsts.CACHE_NO_CACHE, "no-cache")
+        @Assert(OAuthConsts.DEFAULT_TOKEN_TYPE, "Bearer")
+        @Assert(OAuthConsts.PREFIX_BEARER, "bearer ")
     }
 
     /**

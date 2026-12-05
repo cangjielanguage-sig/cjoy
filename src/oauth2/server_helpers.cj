@@ -33,7 +33,7 @@ func buildRedirectURI(req: AuthorizeRequest, data: HashMap<String, JsonSerializa
         case "code" =>
             let q = Form()
             if (req.state != "") {
-                q.add("state", req.state)
+                q.add(OAuthConsts.PARAM_STATE, req.state)
             }
             for ((k, v) in data) {
                 match (v) {
@@ -47,7 +47,7 @@ func buildRedirectURI(req: AuthorizeRequest, data: HashMap<String, JsonSerializa
             // 片段中的参数同样要通过 Form 编码，防止 state 中的 &/= 注入伪造的令牌参数
             let q = Form()
             if (req.state != "") {
-                q.add("state", req.state)
+                q.add(OAuthConsts.PARAM_STATE, req.state)
             }
             for ((k, v) in data) {
                 match (v) {
@@ -99,13 +99,15 @@ func buildErrorData(
     let er = ErrorResponse(err)
     responseErrorHandleFunc(ctx, er)
 
-    let data = HashMap<String, JsonSerializable>(
-        [("error_code", er.errorInfo.code), ("error_description", er.errorInfo.description)])
+    let data = HashMap<String, JsonSerializable>([
+        (OAuthConsts.PARAM_ERROR, er.errorInfo.code),
+        (OAuthConsts.PARAM_ERROR_DESCRIPTION, er.errorInfo.description)
+    ])
     if (er.error != "") {
-        data.add("error", er.error)
+        data.add(OAuthConsts.PARAM_ERROR, er.error)
     }
     if (er.uri != "") {
-        data.add("error_uri", er.uri)
+        data.add(OAuthConsts.PARAM_ERROR_URI, er.uri)
     }
     for ((k, v) in er.header) {
         ctx.header(k, v)
@@ -124,7 +126,7 @@ func buildErrorData(
  * @throws OAuthException 缺少或为空时抛出
  */
 func validateClientId(ctx: JoyContext): String {
-    let clientId = ctx.getForm("client_id").getOrThrow {
+    let clientId = ctx.getForm(OAuthConsts.PARAM_CLIENT_ID).getOrThrow {
         =>
             @JoyLogError("[OAuth2] invalid request, client_id is not existed")
             OAuthException(OAuthErrors.INVALID_REQ)

@@ -180,7 +180,7 @@ public class MemoryTokenStore <: TokenStore {
      */
     public func create(tokenInfo: TokenInfo): Unit {
         if (tokenInfo.code != "") {
-            _data.add(tokenInfo.code, TokenStoreItem(tokenInfo, "code"))
+            _data.add(tokenInfo.code, TokenStoreItem(tokenInfo, OAuthConsts.TOKEN_TYPE_CODE))
         }
 
         if (tokenInfo.access != "") {
@@ -190,11 +190,11 @@ public class MemoryTokenStore <: TokenStore {
                     tokenInfo.accessExpiredIn = rexp.toSeconds()
                 }
             }
-            _data.add(tokenInfo.access, TokenStoreItem(tokenInfo, "access"))
+            _data.add(tokenInfo.access, TokenStoreItem(tokenInfo, OAuthConsts.TOKEN_TYPE_ACCESS))
         }
 
         if (tokenInfo.refresh != "") {
-            _data.add(tokenInfo.refresh, TokenStoreItem(tokenInfo, "refresh"))
+            _data.add(tokenInfo.refresh, TokenStoreItem(tokenInfo, OAuthConsts.TOKEN_TYPE_REFRESH))
         }
     }
 
