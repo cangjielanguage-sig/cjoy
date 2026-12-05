@@ -22,9 +22,10 @@ class AnyJsonFieldGenerator <: JsonFieldGenerator {
     }
 
     public override func genSerializeTokens(): Tokens {
+        // 非 JsonSerializable 值写 null，避免整个键被静默丢弃
         quote(match ($(varId)) {
             case obj: JsonSerializable => writer.writeName($(info.jsonKeyName())).writeValue(obj)
-            case _ => ()
+            case _ => writer.writeName($(info.jsonKeyName())).writeNullValue()
         }
         )
     }

@@ -98,7 +98,7 @@ func getUser(ctx: JoyContext, @PathParam id: String): Unit {
 | `timeformat` | DateTime默认格式 | DateTime格式化 | `@JsonField[timeformat = "yyyy-MM-dd"]` |
 | `raw` | `false` | 原始字节处理 | `@JsonField[raw = true]` |
 | `description` | - | 字段描述 | `@JsonField[description = "用户ID"]` |
-| `required` | Option时为false | Schema必填字段 | `@JsonField[required = true]` |
+| `required` | Option时为false | Schema必填字段，显式配置以注解为准 | `@JsonField[required = true]` |
 | `schema` | - | 完整Schema定义 | `@JsonField[schema = {...}]` |
 
 ### 1.4 支持的数据类型
@@ -230,6 +230,8 @@ public class DynamicData {
 | JsonNumber | `Int64` 或 `Float64` | 自动判断 |
 | JsonString | `String` | 直接转换 |
 | JsonNull | `Option<T>.None` | 转换为None |
+
+序列化 `Any` 字段时，值为 `JsonSerializable` 则正常输出；其它类型写出 `null`，不会丢失键。
 
 ### 2.3 原始数据获取
 
@@ -540,13 +542,15 @@ func getSchema(ctx: JoyContext, @PathParam type: String): Unit {
       "description": "用户年龄"
     },
     "address": {
-      "type": ["string", "null"],
+      "type": "string",
       "description": "用户地址，可选字段"
     }
   },
   "required": ["id", "name", "age"]
 }
 ```
+
+`Option<T>` 字段的 `type` 使用 `T` 的类型，默认不列入 `required`；显式声明 `@JsonField[required = true]` 可强制要求该字段出现（值允许为 `null`）。
 
 ## 四、性能优化与注意事项
 

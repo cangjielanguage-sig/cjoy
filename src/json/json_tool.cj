@@ -156,7 +156,7 @@ public class JsonTool {
                 case _ => throw Exception("the token is invalid")
             }
         }
-        throw Exception("unreable")
+        throw Exception("unreadable")
     }
 
     /**
@@ -206,7 +206,7 @@ public class JsonTool {
                 case _ => throw Exception("the token is invalid")
             }
         }
-        throw Exception("unreable")
+        throw Exception("unreadable")
     }
 
     /**

@@ -37,9 +37,10 @@ class JsonFieldInfo {
     var timeformat: String = ""
     var raw: Bool = false
 
-    // 
+    //
     var description: String = ""
     var required: Bool = true
+    var requiredSet: Bool = false
     var schema: String = ""
 
     init(name: String) {
@@ -67,7 +68,12 @@ class JsonFieldInfo {
         this.timeformat = map.getString("timeformat") ?? ""
 
         this.description = map.getString("description") ?? ""
-        this.required = map.getBool("required") ?? true
+        match (map.getBool("required")) {
+            case Some(value) =>
+                this.required = value
+                this.requiredSet = true
+            case None => ()
+        }
         /* the schama like 
         {
             "type": "interger",
@@ -148,7 +154,8 @@ open class JsonFieldGenerator {
             return Tokens()
         }
 
-        let required = !isOption && info.required
+        // 未显式配置时 Option 字段默认不要求出现；显式配置以注解为准
+        let required = if (info.requiredSet) { info.required } else { !isOption }
         quote(JsonSchemaInfo($(info.jsonKeyName()), schemaType:JsonTool.getSchema<$(varType)>(), description:$(info.description), required: $required))
     }
 }

@@ -224,6 +224,39 @@ public struct CustomSchemaData {
     var email: String = "test@example.com"
 }
 
+// 显式配置 required 的 Option 字段
+@Json
+public struct RequiredOptionData {
+    @JsonField[required = true]
+    public var name: ?String = None
+    @JsonField[required = false]
+    public var age: Int32 = 0
+}
+
+// subTypeAs 方案：按字段存在性确定子类
+@Json[subTypeAs = true, subTypes = { "hasText": "AsTextContent", "hasBlob": "AsBlobContent" }]
+private open class AsBaseContent {
+    public var id: String = ""
+}
+
+@Json[superClass = AsBaseContent]
+private class AsTextContent <: AsBaseContent {
+    public var text: String = ""
+}
+
+@Json[superClass = AsBaseContent]
+private class AsBlobContent <: AsBaseContent {
+    public var blob: String = ""
+}
+
+// 未实现 JsonSerializable 的普通值，用于验证 Any 字段的降级序列化
+private class PlainValue {}
+
+@Json
+private class AnyUnsupportedData {
+    public var value: Any = 0
+}
+
 @Test
 public class JsonTestCaseSuit {
     /**
@@ -836,5 +869,83 @@ public class JsonTestCaseSuit {
     public func testNumericSchemaTypes(): Unit {
         @Assert(JsonTool.toJson(JsonTool.getSchema<BigInt>().toJson()).contains("number"), true)
         @Assert(JsonTool.toJson(JsonTool.getSchema<Decimal>().toJson()).contains("number"), true)
+    }
+
+    /**
+     * 测试显式 required 覆盖 Option 字段的默认行为
+     */
+    @TestCase
+    public func testExplicitRequiredOption(): Unit {
+        let schema = JsonTool.toJson(RequiredOptionData.toJsonSchema())
+        @Assert(schema.contains("\"required\":[\"name\"]"), true)
+        @Assert(schema.contains("\"age\""), true)
+    }
+
+    /**
+     * 测试 subTypeAs 按字段存在性选择子类，以及无匹配字段时抛异常
+     */
+    @TestCase
+    public func testSubTypeAs(): Unit {
+        let json = "{\"id\":\"1\",\"hasText\":true,\"text\":\"hello\"}"
+        let r = JsonTool.fromJson<AsBaseContent>(json)
+        @Assert(r is AsTextContent)
+        @Assert((r as AsTextContent).getOrThrow().text, "hello")
+        try {
+            JsonTool.fromJson<AsBaseContent>("{\"id\":\"1\"}")
+            @Assert(false)
+        } catch (e: Exception) {
+            @Assert(e.message.contains("unknown subtype"))
+        }
+    }
+
+    /**
+     * 测试 toJsonSchema(description:) 重载
+     */
+    @TestCase
+    public func testToJsonSchemaWithDescription(): Unit {
+        let schema = JsonTool.toJson(UserSchema.toJsonSchema("custom description"))
+        @Assert(schema.contains("\"description\":\"custom description\""), true)
+    }
+
+    /**
+     * 测试非法 JSON 与字段类型不匹配时抛出异常
+     */
+    @TestCase
+    public func testInvalidJson(): Unit {
+        try {
+            JsonTool.fromJson<DataClass>("{invalid")
+            @Assert(false)
+        } catch (e: Exception) {
+            @Assert(true)
+        }
+        try {
+            JsonTool.fromJson<DataClass>("{\"width\":\"abc\",\"height\":2}")
+            @Assert(false)
+        } catch (e: Exception) {
+            @Assert(true)
+        }
+    }
+
+    /**
+     * 测试未知子类型值抛出异常
+     */
+    @TestCase
+    public func testUnknownSubType(): Unit {
+        try {
+            JsonTool.fromJson<ResourceContents>("{\"mimeType\":\"unknown\",\"id\":\"1\"}")
+            @Assert(false)
+        } catch (e: Exception) {
+            @Assert(e.message.contains("unknown field value"))
+        }
+    }
+
+    /**
+     * 测试 Any 字段值为非 JsonSerializable 时写 null 而非静默丢弃整个键
+     */
+    @TestCase
+    public func testAnyUnsupportedValue(): Unit {
+        let data = AnyUnsupportedData()
+        data.value = PlainValue()
+        @Assert(JsonTool.toJson(data), "{\"value\":null}")
     }
 }
