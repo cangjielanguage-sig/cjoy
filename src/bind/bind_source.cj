@@ -112,7 +112,11 @@ public class MapContainer <: JoyBindSource & ToString {
                         builder.append(",")
                     }
                     builder.append("${k}:${colToString(x)}")
-                case x: ToString => builder.append("${k}:${x.toString()}")
+                case x: ToString =>
+                    if (builder.size > 1) {
+                        builder.append(",")
+                    }
+                    builder.append("${k}:${x.toString()}")
                 case _ => ()
             }
         }

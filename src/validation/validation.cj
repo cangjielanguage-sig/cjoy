@@ -62,7 +62,9 @@ extend String <: JoyValidatable {
         for (condition in constraints) {
             match (condition) {
                 case c: LengthConstraint =>
-                    if (this.size < c.min || this.size > c.max) {
+                    // String.size 统计的是 UTF-8 字节数，按 Unicode 字符数校验
+                    let length = this.toRuneArray().size
+                    if (length < c.min || length > c.max) {
                         throw JoyValidationException(c.message, field, c)
                     }
                 case c: NotEmptyConstraint =>

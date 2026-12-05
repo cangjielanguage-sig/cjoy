@@ -184,6 +184,16 @@ public class ComplexDetailsBind {
     var tags: Array<String> = []
 }
 
+@Bind
+public struct SOptionalArrayBind {
+    var values: Array<Option<Int32>> = []
+}
+
+@Bind
+public struct SOptionalArrayListBind {
+    var values: ArrayList<Option<Int32>> = ArrayList()
+}
+
 @Test
 public class BindTestCaseSuit {
     /**
@@ -586,5 +596,44 @@ public class BindTestCaseSuit {
         let map = HashMap<String, String>()
         map.add("ids", "1,2,3")
         @Assert(Array<String>.bind(map, "ids", None, None).getOrThrow(), ["1", "2", "3"])
+    }
+
+    /**
+     * 测试元素类型为 Option 的数组绑定
+     */
+    @TestCase
+    public func testOptionalArrayBind(): Unit {
+        let map = HashMap<String, Any>()
+        map.add("values", [1, 2])
+        let obj = SOptionalArrayBind.bind(MapContainer(map), "").getOrThrow()
+        @Assert(obj.values.size, 2)
+        @Assert(obj.values[0] == Some(1))
+        @Assert(obj.values[1] == Some(2))
+    }
+
+    /**
+     * 测试元素类型为 Option 的 ArrayList 绑定
+     */
+    @TestCase
+    public func testOptionalArrayListBind(): Unit {
+        let map = HashMap<String, Any>()
+        map.add("values", [1, 2])
+        let obj = SOptionalArrayListBind.bind(MapContainer(map), "").getOrThrow()
+        @Assert(obj.values.size, 2)
+        @Assert(obj.values[0] == Some(1))
+    }
+
+    /**
+     * 测试 MapContainer 的字符串表示用逗号分隔多个普通值
+     */
+    @TestCase
+    public func testMapContainerToString(): Unit {
+        let map = HashMap<String, Any>()
+        map.add("a", "x")
+        map.add("b", "y")
+        let text = MapContainer(map).toString()
+        @Assert(text.contains("a:x"), true)
+        @Assert(text.contains("b:y"), true)
+        @Assert(text.contains("a:xb:y"), false)
     }
 }

@@ -410,5 +410,11 @@ func login(ctx: JoyContext): Unit {
 
 7. **@Bind 和 @Json**：可同时使用，同时启用 JSON 序列化和参数绑定
 
+8. **可选元素**：`Array<Option<T>>` / `ArrayList<Option<T>>` 支持从标量集合绑定，每个元素按 `T` 转换后包装为 `Option`
+
+9. **类级 bind 参数**：`bind(source, name, defaultValue, timeformat)` 的后两个参数仅为接口兼容保留，实际以字段级 `@BindField` 配置为准
+
+10. **嵌套数据源**：`bindField` 仅支持 `MapContainer`、`HashMap<String, Any>`、`Collection<Any>` 等结构化数据源；`HashMap<String, String>` 等扁平映射不支持嵌套绑定
+
 ---
 << [返回](../../README.md#使用指导)

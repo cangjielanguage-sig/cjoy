@@ -326,7 +326,11 @@ extend<T> Array<T> <: JoyBindable<Array<T>> where T <: JoyBindable<T> {
         }
 
         let col: Collection<Any> = source.getList<Any>(name)
-        bindCollection<T>(col).toArray()
+        if (!col.isEmpty()) {
+            return bindCollection<T>(col).toArray()
+        }
+        // 源元素类型与目标类型不一致时（如 Option<T>）逐项绑定
+        bindTypedElements<T>(source, name)
     }
 }
 
@@ -351,7 +355,34 @@ private func bindCollection<T>(col: Collection<Any>): ArrayList<T> where T <: Jo
     res
 }
 
-// 目前未考虑 T 是 Option 类型的情况
+// 源集合元素类型与目标类型不同（如 Array<Option<T>>）时，按元素类型逐项绑定
+private func bindElementsFrom<U, T>(col: Collection<U>): ArrayList<T> where T <: JoyBindable<T> {
+    let res = ArrayList<T>()
+    for (a in col) {
+        let map = HashMap<String, Any>()
+        map[""] = a
+        if (let Some(v) <- T.bind(MapContainer(map), "", None, None)) {
+            res.add(v)
+        }
+    }
+    res
+}
+
+// 泛型上下文中无法表达源集合的元素类型，逐一尝试常用元素类型
+private func bindTypedElements<T>(source: JoyBindSource, name: String): ?Array<T> where T <: JoyBindable<T> {
+    let ints: Collection<Int64> = source.getList<Int64>(name)
+    if (!ints.isEmpty()) { return bindElementsFrom<Int64, T>(ints).toArray() }
+    let strings: Collection<String> = source.getList<String>(name)
+    if (!strings.isEmpty()) { return bindElementsFrom<String, T>(strings).toArray() }
+    let bools: Collection<Bool> = source.getList<Bool>(name)
+    if (!bools.isEmpty()) { return bindElementsFrom<Bool, T>(bools).toArray() }
+    let doubles: Collection<Float64> = source.getList<Float64>(name)
+    if (!doubles.isEmpty()) { return bindElementsFrom<Float64, T>(doubles).toArray() }
+    let uints: Collection<UInt64> = source.getList<UInt64>(name)
+    if (!uints.isEmpty()) { return bindElementsFrom<UInt64, T>(uints).toArray() }
+    None
+}
+
 /**
  * 扩展 ArrayList 类型：将绑定源绑定到 ArrayList 类型
  */
@@ -375,7 +406,13 @@ extend<T> ArrayList<T> <: JoyBindable<ArrayList<T>> where T <: JoyBindable<T> {
         }
 
         let col: Collection<Any> = source.getList<Any>(name)
-        bindCollection<T>(col)
+        if (!col.isEmpty()) {
+            return bindCollection<T>(col)
+        }
+        if (let Some(items) <- bindTypedElements<T>(source, name)) {
+            return ArrayList(items)
+        }
+        None
     }
 }
 

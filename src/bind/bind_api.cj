@@ -25,8 +25,8 @@ public interface JoyBindable<T> {
      *
      * @param source 绑定源对象
      * @param name 绑定字段名
-     * @param defaultValue 字段默认值
-     * @param timeformat 日期时间字段格式
+     * @param defaultValue 字段默认值（由 @Bind 宏生成的类级 bind 忽略，以字段级 @BindField 为准）
+     * @param timeformat 日期时间字段格式（同上，以字段级 @BindField 为准）
      * @return 对象，如果绑定失败则返回 None
      */
     static func bind(source: JoyBindSource, name: String, defaultValue: ?String, timeformat: ?String): ?T
@@ -52,7 +52,8 @@ public interface JoyBindable<T> {
                 let container = MapContainer(data)
                 bind(container, "", None, None)
             case _ =>
-                // 这里后续得优化
+                // 仅支持 HashMap<String, Any> 与 Collection<Any> 数据源的嵌套绑定，
+                // HashMap<String, String> 等扁平数据源不支持点路径嵌套
                 let col = source.getOne<Collection<Any>>(name)
                 match (col) {
                     case Some(data) =>

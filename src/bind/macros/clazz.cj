@@ -39,6 +39,8 @@ class BindClassInfo {
         // 对于结构体和类，我们需要确保所有非可选字段都能成功绑定
         // 但是为了简化实现，我们将直接创建对象，让字段绑定逻辑自行处理
         // 如果字段绑定失败，它会返回默认值或抛出异常
+        // 类级 bind 的 defaultValue/timeformat 仅为接口兼容保留，
+        // 实际生效的是字段级 @BindField 配置（见 genBindTokens）
         quote(
             public static func bind(source: JoyBindSource, name: String, _: ?String, _: ?String): ?$(classId) {
                 if (name.isEmpty()) {

@@ -207,6 +207,14 @@ public struct TestAllWhenPropertiesData {
     var confirmPasswordField: String = "abc123"
 }
 
+// 多字节字符的长度约束
+@Valid
+@Json
+public struct UnicodeLengthData {
+    @Length[min = 2, max = 3]
+    var name: String = ""
+}
+
 @Validated
 func testEqualFieldDataValidation(@NestedValid data1: TestEqualFieldData): Unit {
 }
@@ -694,5 +702,23 @@ public class ValidateTestCaseSuit {
         } catch (ex: JoyValidationException) {
             @Assert(ex.message != "", true)
         }
+    }
+
+    /**
+     * 测试多字节字符长度按 Unicode 字符数而非 UTF-8 字节数计算
+     */
+    @TestCase
+    public func testUnicodeLength(): Unit {
+        var data = UnicodeLengthData()
+        data.name = "你好啊"
+        data.validate()
+        data.name = "你好啊好"
+        var threw = false
+        try {
+            data.validate()
+        } catch (ex: JoyValidationException) {
+            threw = true
+        }
+        @Assert(threw, true)
     }
 }
