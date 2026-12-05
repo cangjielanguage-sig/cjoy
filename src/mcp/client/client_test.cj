@@ -115,4 +115,23 @@ public class McpClientRegressionTestCaseSuit {
         @Assert(thrown, true)
         client.close()
     }
+
+    /**
+     * JSON-RPC 响应中 result 与 error 不得同时存在
+     */
+    @TestCase
+    public func testRejectResponseWithBothResultAndError() {
+        let json = #"{"jsonrpc":"2.0","id":1,"result":1,"error":{"code":-1,"message":"bad"}}"#
+        let buffer = ByteBuffer()
+        unsafe { buffer.write(json.rawData()) }
+        var thrown = false
+        try {
+            JSONRPCTool.deserialize(buffer)
+        } catch (ex: JSONRPCException) {
+            thrown = true
+            @Assert(ex.error.code, JSONRPCConsts.ERR_INVALID_REQUEST)
+        }
+        @Assert(thrown, true)
+    }
+
 }

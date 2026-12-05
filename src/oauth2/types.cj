@@ -17,7 +17,7 @@ import stdx.crypto.digest.SHA256
 import cjoy.json.*
 import cjoy.json.macros.*
 import cjoy.framework.JoyContext
-import cjoy.utils.rawBase64URLEncode
+import cjoy.utils.{rawBase64URLEncode, constantTimeEqual}
 
 /**
  * TokenBody 表示调用 /token 路径时返回的基础令牌信息

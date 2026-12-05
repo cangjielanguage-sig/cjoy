@@ -11,7 +11,9 @@
 macro package cjoy.json.macros
 
 import std.ast.*
+import std.io.ByteBuffer
 import std.collection.ArrayList
+import stdx.encoding.json.stream.JsonWriter
 import cjoy.utils.ast.{ClassGenentor, parserAttrs}
 import cjoy.utils.{MapToString, MapListGetFunc}
 
@@ -195,12 +197,13 @@ class JsonClassInfo {
                                 buffer.writeByte(b'"')
                                 buffer.writeByte(b':')
                                 match (name) {
-                                    case $subTypeField => 
+                                    case $subTypeField =>
                                         subType = reader.readValue<String>()
-                                        buffer.writeByte(b'"')
-                                        buffer.write(subType.toArray())
-                                        buffer.writeByte(b'"')
-                                    case _ => 
+                                        // 鉴别器值已解码，需重新转义后写回中间 JSON
+                                        let sw = JsonWriter(buffer)
+                                        sw.writeValue(subType)
+                                        sw.flush()
+                                    case _ =>
                                         buffer.write(reader.readValueBytes())
                                 }
                             })

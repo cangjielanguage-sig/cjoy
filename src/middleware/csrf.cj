@@ -16,7 +16,7 @@ import stdx.net.http.HttpStatusCode
 import cjoy.{JoyMiddlewareHandler, JoyRequestHandlerChain, JoyContext, JoyHttpConsts, JoyRequestHandler, 
     JoyRequestHandlerFunc, JoyFuncHandler, JoyRequestFilterFunc}
 import cjoy.log.macros.*
-import cjoy.utils.{secureRandStr, rawBase64URLEncode}
+import cjoy.utils.{secureRandStr, rawBase64URLEncode, constantTimeEqual}
 
 const csrfSecretCtxKey = "__csrf_secret__"
 const csrfTokenCtxKey = "__csrf_token__"

@@ -84,6 +84,14 @@ func testNumberRangeConstraint(@NumberRange[min = 1, max = 100] num: Int): Unit 
 }
 
 @Validated
+func testNarrowNumberRangeConstraint(@NumberRange[min = 0, max = 1000] num: Int8): Unit {
+}
+
+@Validated
+func testUnsignedNarrowNumberRangeConstraint(@NumberRange[min = 0, max = 300] num: UInt8): Unit {
+}
+
+@Validated
 func testPatternConstraint(@Pattern[regex = "^[0-9]+$"] num: String): Unit {
 }
 
@@ -331,6 +339,21 @@ public class ValidateTestCaseSuit {
             @Fail("shoud throw a validate exception")
         } catch (ex: JoyValidationException) {
             @Assert(ex.message, "this constraint of value is NumberRange[1, 100]")
+        }
+    }
+
+    /**
+     * 窄整型边界超出目标类型时可正常验证，不抛出转换异常
+     */
+    @TestCase
+    public func testNarrowNumberRangeWithOutOfTypeBounds() {
+        testNarrowNumberRangeConstraint(1)
+        testUnsignedNarrowNumberRangeConstraint(200)
+        try {
+            testNarrowNumberRangeConstraint(-101)
+            @Fail("shoud throw a validate exception")
+        } catch (ex: JoyValidationException) {
+            @Assert(ex.message.contains("NumberRange"), true)
         }
     }
 

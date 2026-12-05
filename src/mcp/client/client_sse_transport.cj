@@ -23,6 +23,8 @@ import cjoy.httpx.{JoySSEventStream, JoySimpleHttpClient}
 class McpSseClientTransport <: McpClientTransport {
     private let _url: String
     private let _baseUrl: String
+    // 由调用方决定是否跳过 TLS 校验，默认开启校验
+    private let _verify: Bool
     private var _lastInitTime: DateTime
     private var _endpoint: String = ""
     private var _consumer: ?(ByteBuffer) -> Unit = None
@@ -38,8 +40,9 @@ class McpSseClientTransport <: McpClientTransport {
         }
     }
 
-    init(url: String) {
+    init(url: String, verify!: Bool = true) {
         _url = url
+        _verify = verify
         _lastInitTime = DateTime.now()
         var u = URL.parse(url)
         u = u.replace(path: "")
@@ -106,7 +109,7 @@ class McpSseClientTransport <: McpClientTransport {
         checkConnected()
         let header = HashMap<String, String>([("Content-Type", "application/json")])
         let resp: Option<String> = JoySimpleHttpClient.post("${_baseUrl}${_endpoint}", message.bytes(), header: header,
-            verify: false)
+            verify: _verify)
         if (let Some(v) <- resp) {
             if (v != "") {
                 @JoyLogInfo("[MCP]http request response ${v}")

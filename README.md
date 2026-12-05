@@ -102,7 +102,7 @@ git clone https://gitcode.com/Cangjie-SIG/cjoy.git
 cd cjoy
 
 # 更新依赖
-cjpm udpate
+cjpm update
 
 # 运行测试
 cjpm test
@@ -112,7 +112,7 @@ cjpm build
 
 # 运行示例
 cd examples
-cjpm udpate
+cjpm update
 cjpm run --name examples.tls
 ```
 

@@ -22,10 +22,11 @@ import cjoy.log.macros.*
  *
  * @param url MCP SSE 端点地址
  * @param features 客户端配置
+ * @param verify 是否验证 TLS 证书，默认验证
  * @return MCP 客户端实例
  */
-public func createMcpSseClient(url: String, features!: McpClientFeatures = McpClientFeatures()): McpClient {
-    let transport = McpSseClientTransport(url)
+public func createMcpSseClient(url: String, features!: McpClientFeatures = McpClientFeatures(), verify!: Bool = true): McpClient {
+    let transport = McpSseClientTransport(url, verify: verify)
     DefaultMcpClient(features, transport)
 }
 

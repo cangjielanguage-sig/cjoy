@@ -463,7 +463,7 @@ public class FileServerTestCaseSuit {
     }
 
     /**
-     * 测试越界 Range 请求 - 验证越界范围被忽略并返回完整文件
+     * 测试越界 Range 请求 - 验证不可满足范围返回 416 与 Content-Range 头
      */
     @TestCase
     public func testOutOfRangeRequestIgnored() {
@@ -472,9 +472,8 @@ public class FileServerTestCaseSuit {
             .header("Range", "bytes=999999999-")
             .build()
         let rsp = _client.send(req)
-        @Assert(rsp.status, 200)
-        @Assert(rsp.headers.getFirst("Content-Type").isSome(), true)
-        @Assert(rsp.headers.getFirst("Content-Range").isNone(), true)
+        @Assert(rsp.status, 416)
+        @Assert(rsp.headers.getFirst("Content-Range").getOrThrow().startsWith("bytes */"), true)
         drain(rsp)
     }
 

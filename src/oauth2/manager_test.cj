@@ -17,6 +17,7 @@ import stdx.encoding.json.stream.JsonSerializable
 import stdx.encoding.url.URL
 import std.collection.HashMap
 import std.time.DateTime
+import cjoy.utils.constantTimeEqual
 import cjoy.framework.*
 
 class AcceptPwVerifier <: ClientPasswordVerifier {
@@ -90,7 +91,8 @@ public class DefaultOAuth2ManagerTestCaseSuit {
             @Assert(ex.errorInfo.code, OAuthErrors.INVALID_REFRESH_TOKEN.code)
         }
 
-        let refreshParam = TokenGenerateRequest(request: mock<JoyContext>(), refresh: cti.refresh, scope: "owner")
+        let refreshParam = TokenGenerateRequest(request: mock<JoyContext>(), clientId: cti.clientId,
+            clientSecret: "11", refresh: cti.refresh, scope: "owner")
         let rti = manager.refreshAccessToken(refreshParam)
         @Assert(rti.access != "")
 
@@ -292,7 +294,8 @@ public class DefaultOAuth2ManagerTestCaseSuit {
         let token = manager.generateAccessToken(OAuthConsts.GRANT_TYPE_AUTHORIZATION_CODE, atgr)
 
         manager.setRefreshingConfig(RefreshingConfig(Duration.hour, Duration.day, true, false, true, true))
-        let refreshed = manager.refreshAccessToken(TokenGenerateRequest(request: mock<JoyContext>(), refresh: token.refresh))
+        let refreshed = manager.refreshAccessToken(TokenGenerateRequest(request: mock<JoyContext>(), clientId: "1",
+            clientSecret: "11", refresh: token.refresh))
         @Assert(refreshed.refreshExpiredIn, Duration.day.toSeconds())
     }
 
@@ -356,6 +359,31 @@ public class DefaultOAuth2ManagerTestCaseSuit {
 
         let loaded = manager.loadAccessToken(info.access)
         @Assert(loaded.access, info.access)
+    }
+
+    /**
+     * 测试刷新令牌必须认证客户端 - 机密客户端缺少或提供错误密钥时必须拒绝
+     */
+    @TestCase
+    public func testRefreshRequiresClientSecret() {
+        let store = MemoryTokenStore()
+        let manager = DefaultOAuth2Manager(clientStore: createManagerClientStore(), tokenStore: store)
+        let info = TokenInfo(clientId: "1", userId: "u")
+        info.refresh = "refresh-with-secret"
+        info.refreshCreateAt = DateTime.now()
+        info.refreshExpiredIn = Duration.hour.toSeconds()
+        store.create(info)
+
+        for (secret in ["", "wrong"]) {
+            let tgr = TokenGenerateRequest(request: mock<JoyContext>(), clientId: "1", clientSecret: secret,
+                refresh: info.refresh)
+            try {
+                manager.refreshAccessToken(tgr)
+                @Fail("refresh without valid client secret must be rejected")
+            } catch (ex: OAuthException) {
+                @Assert(ex.errorInfo.code, OAuthErrors.INVALID_CLIENT.code)
+            }
+        }
     }
 
     /**
@@ -441,6 +469,36 @@ public class OAuth2RegressionTestCaseSuit {
         @Assert(form.getAll("access_token").size == 1)
         @Assert(form.get("access_token").getOrThrow(), "REAL")
         @Assert(form.get("state").getOrThrow(), "foo&access_token=ATTACKER")
+    }
+
+    /**
+     * 测试授权码重定向保留原 redirect_uri 的查询参数
+     */
+    @TestCase
+    public func testCodeRedirectPreservesExistingQuery() {
+        let manager = DefaultOAuth2Manager(clientStore: MemoryClientStore())
+        let server = OAuth2Server(manager)
+        let req = AuthorizeRequest(
+            responseType: OAuthConsts.RESPONSE_TYPE_CODE,
+            clientId: "client",
+            scope: "",
+            redirectURI: "https://app.example/cb?tenant=acme&lang=en#section",
+            state: "x&y=z",
+            userId: "u",
+            codeChallenge: "",
+            codeChallengeMethod: "",
+            accessTokenExp: Duration.Zero,
+            request: mock<JoyContext>()
+        )
+        let data = HashMap<String, JsonSerializable>([("code", "CODE")])
+
+        let uri = server.getRedirectURI(req, data)
+        let parsed = URL.parse(uri)
+        @Assert(parsed.queryForm.get("tenant").getOrThrow(), "acme")
+        @Assert(parsed.queryForm.get("lang").getOrThrow(), "en")
+        @Assert(parsed.queryForm.get("code").getOrThrow(), "CODE")
+        @Assert(parsed.queryForm.get(OAuthConsts.PARAM_STATE).getOrThrow(), "x&y=z")
+        @Assert(parsed.rawFragment.getOrThrow(), "section")
     }
 
     /**

@@ -145,7 +145,11 @@ func validateNumber<T>(value: T, field: String, constraints: Array<JoyConstraint
     for (condition in constraints) {
         match (condition) {
             case c: RangeConstraint =>
-                if (value < T.parse(c.min) || value > T.parse(c.max)) {
+                // 边界值以 Float64 比较，避免约束边界超出目标类型（如 Int8 的 -1000）时转换异常
+                let num = Float64.parse(value.toString())
+                let min = Float64.parse(c.min)
+                let max = Float64.parse(c.max)
+                if (num < min || num > max) {
                     throw JoyValidationException(c.message, field, c)
                 }
             case c: PatternConstraint =>

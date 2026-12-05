@@ -112,7 +112,9 @@ protected class TokenStrValueVisitor <: TokenVisitor<ToString> {
             case INTEGER_LITERAL => Int64.parse(value.value)
             case FLOAT_LITERAL => Float64.parse(value.value)
             case BOOL_LITERAL => Bool.parse(value.value)
-            case _ => ""
+            // MUL 作为通配符用于 @PathParam[name = *] 等，保持空串标记语义
+            case MUL => ""
+            case _ => throw Exception("invalid macro attribute value token: ${value.value}")
         }
     }
 }

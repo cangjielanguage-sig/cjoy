@@ -10,6 +10,8 @@
 
 package cjoy.middleware
 
+import cjoy.utils.constantTimeEqual
+
 @Test
 public class AuthMiddlewareRegressionTestCaseSuit {
     /**

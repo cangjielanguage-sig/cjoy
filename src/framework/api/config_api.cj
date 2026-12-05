@@ -19,7 +19,6 @@ public class JoyConfig {
      * 使用默认值或指定值创建 JoyConfig 实例
      *
      * @param remoteIPHeaders 用于检查真实客户端 IP 的头部名称列表（例如 "X-Forwarded-For"）
-     * @param enableDebugLog 启用调试日志（已弃用，请使用 JoyLoggerFactory）
      * @param caseInsensitive 路由匹配是否大小写不敏感（默认 false，即区分大小写）
      * @param escapeAddedRoutes 是否对路由模式中的特殊字符进行转义
      * @param notFoundHandler 404 Not Found 响应的处理器
@@ -28,7 +27,6 @@ public class JoyConfig {
      */
     public JoyConfig(
         public let remoteIPHeaders!: Array<String> = [],
-        @Deprecated["Use JoyLoggerFactory", since: "v0.90.0"] public var enableDebugLog!: Bool = true,
         public let caseInsensitive!: Bool = false,
         public let escapeAddedRoutes!: Bool = false,
         public var notFoundHandler!: JoyRequestHandler = JoyNotFoundHandler(),

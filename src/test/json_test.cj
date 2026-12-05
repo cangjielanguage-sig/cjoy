@@ -175,7 +175,7 @@ class UserSchema {
     var arr: Array<String> = Array()
 }
 
-@Json[subTypeField = "mimeType", subTypes = { "text": "TextResourceContents", "blob": "BlobResourceContents" }]
+@Json[subTypeField = "mimeType", subTypes = { "text": "TextResourceContents", "blob": "BlobResourceContents", "a\"b\\c": "TextResourceContents" }]
 private open class ResourceContents {
     public var mimeType: String = ""
 }
@@ -655,6 +655,21 @@ public class JsonTestCaseSuit {
         @Assert(r2.mimeType, t2.mimeType)
         @Assert(r2.blob, t2.blob)
         @Assert(r2.blob2, t2.blob2)
+    }
+
+    /**
+     * 测试子类型鉴别器包含引号和反斜杠时能正确反序列化
+     */
+    @TestCase
+    public func testSubTypeDiscriminatorEscaping(): Unit {
+        let t = TextResourceContents(text: "escaped", text2: "disc")
+        // 鉴别器值本身含双引号与反斜杠，序列化后必须重新转义回中间 JSON
+        t.mimeType = "a\"b\\c"
+        let json = JsonTool.toJson(t)
+        let r = JsonTool.fromJson<ResourceContents>(json)
+        @Assert(r.mimeType, t.mimeType)
+        let r2 = (r as TextResourceContents).getOrThrow()
+        @Assert(r2.text, t.text)
     }
 
     /**

@@ -10,7 +10,7 @@
   `cangjie_stdx-*/src/stdx` tree under `$HOME/cangjiestdx`, and for `std` sources in the
   official `Cangjie/cangjie_runtime` repo (`stdlib/`). Do not expect source under
   `$CANGJIE_HOME` (binary SDK) or `$CANGJIE_STDX_PATH` (compiled binaries).
-- README says `cjpm udpate`; the real command is `cjpm update`. `cjpm.lock` is gitignored.
+- The dependency update command is `cjpm update`. `cjpm.lock` is gitignored.
 - `src/**/*.macrocall` are generated macro-expansion artifacts and gitignored — never edit them by hand.
 
 ## Commands

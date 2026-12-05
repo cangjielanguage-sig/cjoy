@@ -13,6 +13,7 @@ package cjoy.oauth2
 import std.collection.HashMap
 import std.time.DateTime
 import std.sync.Mutex
+import cjoy.utils.constantTimeEqual
 import cjoy.log.macros.*
 
 @JoyCreateLogger("cjoy.oauth2")
@@ -367,6 +368,9 @@ public class DefaultOAuth2Manager <: OAuth2Manager {
             throw OAuthException(OAuthErrors.INVALID_CLIENT)
         }
         let client = getClient(token.clientId)
+        // 刷新令牌同样需要认证客户端（机密客户端必须有正确密钥），
+        // 否则攻击者仅凭窃取的 refresh token 即可用任意 client_id 换取新令牌。
+        validateClientSecret(client, request.clientSecret)
         var (oa, or) = (token.access, token.refresh)
 
         let td = GenerateBasic(client: client, userId: token.userId, createAt: DateTime.now(), tokenInfo: token,
