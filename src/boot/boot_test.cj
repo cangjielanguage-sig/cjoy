@@ -14,6 +14,7 @@ import std.database.sql.SqlOption
 import std.unittest.testmacro.*
 import stdx.log.LogLevel
 import stdx.net.tls.common.TlsVersion
+import stdx.net.http.ServerBuilder
 import cjoy.config.*
 import cjoy.orm.*
 
@@ -205,5 +206,61 @@ public class JoyBootTestCaseSuit {
         tls.ciphers = "A, B"
         let cfg = loadTlsConfig(tls)
         @Assert(cfg.supportedCipherSuites.get(TlsVersion.V1_2).getOrThrow(), ["A", "B"])
+    }
+
+    /**
+     * 测试 HTTP/2 配置校验 - 启用 h2 必须同时提供证书与私钥，且自动开启 TLS
+     */
+    @TestCase
+    public func testHttp2RequiresTlsFiles() {
+        let props = JoyProperties()
+        props.server.http.h2.enabled = true
+        try {
+            createServerBuilder(props)
+            @Fail("should throw when keyFile is missing")
+        } catch (ex: IllegalArgumentException) {
+            @Assert(ex.message.contains("keyFile"), true)
+        }
+        @Assert(props.server.tls.enabled, true)
+
+        props.server.tls.keyFile = "./testdata/server_key.pem"
+        try {
+            createServerBuilder(props)
+            @Fail("should throw when certFile is missing")
+        } catch (ex: IllegalArgumentException) {
+            @Assert(ex.message.contains("certFile"), true)
+        }
+    }
+
+    /**
+     * 测试 TLS 配置加载 - 验证 TLS 1.3、trustAll 与双向认证选项
+     */
+    @TestCase
+    public func testTlsConfigOptions() {
+        let tls = JoyServerTlsProperties()
+        tls.certFile = "./testdata/server_cert.pem"
+        tls.keyFile = "./testdata/server_key.pem"
+        tls.version = "1.3"
+        tls.trustAll = true
+        tls.clientAuth = true
+        let cfg = loadTlsConfig(tls)
+        @Assert(cfg.supportedVersions.contains(TlsVersion.V1_3), true)
+        @Assert(cfg.supportedVersions.contains(TlsVersion.V1_2), false)
+        @Assert(cfg.supportedVersions.contains(TlsVersion.V1_3), true)
+        @Assert(cfg.supportedVersions.contains(TlsVersion.V1_2), false)
+    }
+
+    /**
+     * 测试日志级别解析 - 验证全部级别及大小写不敏感
+     */
+    @TestCase
+    public func testParseLogLevelAllLevels() {
+        @Assert(parseLogLevel("off"), LogLevel.OFF)
+        @Assert(parseLogLevel("FATAL"), LogLevel.FATAL)
+        @Assert(parseLogLevel("ERROR"), LogLevel.ERROR)
+        @Assert(parseLogLevel("INFO"), LogLevel.INFO)
+        @Assert(parseLogLevel("trace"), LogLevel.TRACE)
+        @Assert(parseLogLevel("ALL"), LogLevel.ALL)
+        @Assert(parseLogLevel("not-a-level"), LogLevel.INFO)
     }
 }

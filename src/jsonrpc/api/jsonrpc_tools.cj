@@ -99,14 +99,16 @@ public class JSONRPCTool {
             }
         }
 
+        // JSON-RPC 2.0：result 与 error 不得同时出现，且不得与 method 同时出现
+        let hasResult = result is Array<Byte>
+        if (hasResult && error.isSome() || method != "" && (hasResult || error.isSome())) {
+            throw JSONRPCException(JSONRPCError(
+                code: JSONRPCConsts.ERR_INVALID_REQUEST, message: "result and error must not both exist"))
+        }
+
         if (id.isSome() && method != "") {
             return JSONRPCRequest(id: id.getOrThrow(), method: method, params: params)
-        } else if (id.isSome() && (result is Array<Byte> || error.isSome())) {
-            // JSON-RPC 2.0：result 与 error 不得同时出现
-            if (result is Array<Byte> && error.isSome()) {
-                throw JSONRPCException(JSONRPCError(
-                    code: JSONRPCConsts.ERR_INVALID_REQUEST, message: "result and error must not both exist"))
-            }
+        } else if (id.isSome() && (hasResult || error.isSome())) {
             return JSONRPCResponse(id: id.getOrThrow(), result: result, error: error)
         } else if (id.isNone() && method != "") {
             return JSONRPCNotification(method: method, params: params)

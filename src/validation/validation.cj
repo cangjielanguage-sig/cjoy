@@ -145,11 +145,9 @@ func validateNumber<T>(value: T, field: String, constraints: Array<JoyConstraint
     for (condition in constraints) {
         match (condition) {
             case c: RangeConstraint =>
-                // 边界值以 Float64 比较，避免约束边界超出目标类型（如 Int8 的 -1000）时转换异常
-                let num = Float64.parse(value.toString())
-                let min = Float64.parse(c.min)
-                let max = Float64.parse(c.max)
-                if (num < min || num > max) {
+                // 先按目标数值类型精确比较；约束边界超出目标类型（如 Int8 的 -1000）时，
+                // 再用 Float64 兜底，同时避免大整数在 Float64 下丢失精度。
+                if (!isInRange(value, c.min, c.max)) {
                     throw JoyValidationException(c.message, field, c)
                 }
             case c: PatternConstraint =>
@@ -183,6 +181,20 @@ func validateNumber<T>(value: T, field: String, constraints: Array<JoyConstraint
             case _ => ()
         }
     }
+}
+
+/**
+ * 按目标数值类型精确判断值是否在 [min, max] 范围内。
+ * 边界超出目标类型时回退到 Float64 比较。
+ */
+private func isInRange<T>(value: T, min: String, max: String): Bool where T <: Parsable<T> & Comparable<T> & ToString {
+    try {
+        return value >= T.parse(min) && value <= T.parse(max)
+    } catch (_: Exception) {
+        // 边界无法按目标类型解析时，用 Float64 兜底
+    }
+    let num = Float64.parse(value.toString())
+    num >= Float64.parse(min) && num <= Float64.parse(max)
 }
 
 /**

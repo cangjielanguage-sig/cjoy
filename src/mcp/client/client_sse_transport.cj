@@ -64,7 +64,7 @@ class McpSseClientTransport <: McpClientTransport {
             return
         }
         _lastInitTime = DateTime.now()
-        _sseStream = JoySimpleHttpClient.sseConnect(_url)
+        _sseStream = JoySimpleHttpClient.sseConnect(_url, verify: _verify)
         let seeStream_ = this.seeStream
         match (seeStream_.next()) {
             case Some(evt) =>

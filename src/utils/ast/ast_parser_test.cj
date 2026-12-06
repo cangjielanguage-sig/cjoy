@@ -259,4 +259,23 @@ public class TokenParserTestCaseSuit {
         @Assert(resust.getMap("a")?.getList("a4")?.getInt(0).getOrThrow(), 1)
         @Assert(resust.getList("b")?.getInt(0).getOrThrow(), 1)
     }
+
+    /**
+     * 测试通配符与非法值令牌 - MUL 作为空串标记，其他非法令牌在访问时抛异常
+     */
+    @TestCase
+    public func testWildcardAndInvalidValueToken() {
+        let visitor = TokenStrValueVisitor()
+        let wildcard = (TokenParser(visitor, quote(*)).parse(parseValue: true) as String).getOrThrow()
+        @Assert(wildcard, "")
+
+        var invalidMessage = ""
+        try {
+            TokenParser(visitor, quote(+)).parse(parseValue: true)
+            @Fail("should reject invalid value token")
+        } catch (ex: Exception) {
+            invalidMessage = ex.message
+        }
+        @Assert(invalidMessage.contains("unknown token + in parsing"), true)
+    }
 }

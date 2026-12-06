@@ -121,7 +121,31 @@ public class McpClientRegressionTestCaseSuit {
      */
     @TestCase
     public func testRejectResponseWithBothResultAndError() {
-        let json = #"{"jsonrpc":"2.0","id":1,"result":1,"error":{"code":-1,"message":"bad"}}"#
+        assertInvalidRequest(#"{"jsonrpc":"2.0","id":1,"result":1,"error":{"code":-1,"message":"bad"}}"#)
+    }
+
+    /**
+     * JSON-RPC 请求不得携带 result 或 error
+     */
+    @TestCase
+    public func testRejectRequestWithResultOrError() {
+        assertInvalidRequest(#"{"jsonrpc":"2.0","id":1,"method":"foo","result":1}"#)
+        assertInvalidRequest(#"{"jsonrpc":"2.0","id":1,"method":"foo","error":{"code":-1,"message":"bad"}}"#)
+    }
+
+    /**
+     * JSON-RPC 通知不得携带 result 或 error
+     */
+    @TestCase
+    public func testRejectNotificationWithResultOrError() {
+        assertInvalidRequest(#"{"jsonrpc":"2.0","method":"foo","result":1}"#)
+        assertInvalidRequest(#"{"jsonrpc":"2.0","method":"foo","error":{"code":-1,"message":"bad"}}"#)
+    }
+
+    /**
+     * 断言给定的 JSON-RPC 消息因 INVALID_REQUEST 被拒绝
+     */
+    private func assertInvalidRequest(json: String): Unit {
         let buffer = ByteBuffer()
         unsafe { buffer.write(json.rawData()) }
         var thrown = false

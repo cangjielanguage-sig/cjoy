@@ -92,6 +92,14 @@ func testUnsignedNarrowNumberRangeConstraint(@NumberRange[min = 0, max = 300] nu
 }
 
 @Validated
+func testLargeSignedNumberRangeConstraint(@NumberRange[min = 0, max = 9007199254740992] num: Int64): Unit {
+}
+
+@Validated
+func testLargeUnsignedNumberRangeConstraint(@NumberRange[min = 0, max = 9223372036854775807] num: UInt64): Unit {
+}
+
+@Validated
 func testPatternConstraint(@Pattern[regex = "^[0-9]+$"] num: String): Unit {
 }
 
@@ -352,6 +360,27 @@ public class ValidateTestCaseSuit {
         try {
             testNarrowNumberRangeConstraint(-101)
             @Fail("shoud throw a validate exception")
+        } catch (ex: JoyValidationException) {
+            @Assert(ex.message.contains("NumberRange"), true)
+        }
+    }
+
+    /**
+     * 大整数范围边界必须精确比较，不能因 Float64 精度丢失而接受越界值
+     */
+    @TestCase
+    public func testLargeNumberRangePrecision() {
+        testLargeSignedNumberRangeConstraint(9007199254740992)
+        testLargeUnsignedNumberRangeConstraint(9223372036854775807)
+        try {
+            testLargeSignedNumberRangeConstraint(9007199254740993)
+            @Fail("should throw a validate exception")
+        } catch (ex: JoyValidationException) {
+            @Assert(ex.message.contains("NumberRange"), true)
+        }
+        try {
+            testLargeUnsignedNumberRangeConstraint(9223372036854775808)
+            @Fail("should throw a validate exception")
         } catch (ex: JoyValidationException) {
             @Assert(ex.message.contains("NumberRange"), true)
         }

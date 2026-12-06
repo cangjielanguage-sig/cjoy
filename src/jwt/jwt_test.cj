@@ -352,6 +352,31 @@ public class JwtTestCaseSuit {
         }
     }
 
+    /**
+     * 测试 HMAC 签名长度校验 - 截断或扩展的签名必须被拒绝
+     */
+    @TestCase
+    public func testHmacSignatureLengthMismatch() {
+        let key = "abcd".toArray()
+        let token = createJwt("HS256").signWith(key)
+        let parts = token.split(".")
+        @Assert(parts.size, 3)
+
+        // 长度不足或仅供不同算法使用的签名必须被拒绝，不能因长度差异被当作合法签名
+        for (bad in [
+            "${parts[0]}.${parts[1]}.${parts[2][0..parts[2].size - 4]}",
+            "${parts[0]}.${parts[1]}.${parts[2]}AAAA"
+        ]) {
+            var rejected = false
+            try {
+                Jwt.parse(bad).verifyWith(key)
+            } catch (_: JwtException) {
+                rejected = true
+            }
+            @Assert(rejected, true)
+        }
+    }
+
     private func createJwt(alg: String): Jwt {
         let jwt = Jwt.create()
         jwt.alg(alg)
