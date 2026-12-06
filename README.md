@@ -7,7 +7,7 @@
 </div>
 
 <p align="center">
-  <img alt="Release" src="https://img.shields.io/badge/release-v1.1.0-brightgreen" />
+  <img alt="Release" src="https://img.shields.io/badge/release-v1.1.1-brightgreen" />
   <img alt="Cangjie Version" src="https://img.shields.io/badge/cjc-v1.2.0-brightgreen" />
   <img alt="Code Coverage" src="https://img.shields.io/badge/cjcov-80%25+-brightgreen" />
   <img alt="State" src="https://img.shields.io/badge/state-孵化-brightgreen" />
